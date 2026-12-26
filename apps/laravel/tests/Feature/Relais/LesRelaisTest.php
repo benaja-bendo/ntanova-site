@@ -93,13 +93,15 @@ it('les soldes se lisent en autant de requêtes pour un relais que pour huit', f
 
 it('chacun ne voit que sa part : l’argent à qui décide, les candidatures à qui gère les accès', function () {
     $lou = ($this->relais)('Lou Terrain', 3500);
+    SchoolReport::factory()->create(['author_id' => $lou->id, 'origin' => 'relais', 'school_name' => 'École Relevée']);
+    $this->get(route('admin.relais.voir', $lou))->assertSee('École Relevée');
     RelayApplication::factory()->for(User::factory()->create(['name' => 'Elie Candidat']))->create();
     foreach (['gestionnaire_acces' => ['Elie Candidat', 'FCFA'], 'decideur' => ['FCFA', 'Elie Candidat']] as $role => [$voit, $ignore]) {
         $agent = agentInterne($role);
         $this->actingAs($agent)->withSession(preuveDeSecondFacteur($agent));
         $this->get(route('admin.relais'))->assertOk()->assertSee('Lou Terrain')->assertSee($voit)->assertDontSee($ignore);
         $page = $this->get(route('admin.relais.voir', $lou))->assertOk();
-        $role === 'decideur' ? $page->assertSee('FCFA')->assertDontSee('Suspendre la collecte') : $page->assertDontSee('FCFA')->assertSee('Suspendre la collecte');
+        $role === 'decideur' ? $page->assertSee('FCFA')->assertDontSee('Suspendre la collecte')->assertDontSee('École Relevée') : $page->assertDontSee('FCFA')->assertSee('Suspendre la collecte');
     }
     $relecteur = agentInterne('relecteur');
     $this->actingAs($relecteur)->withSession(preuveDeSecondFacteur($relecteur));

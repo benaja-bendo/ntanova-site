@@ -90,7 +90,7 @@ class SignalementController extends Controller
             'ecole' => $ecole,
             'rapprochement' => $releve && $site ? $rapprocher->handle($releve, $site) : null,
             'photosPage' => $releve && $site ? $proposer->photosPourPageSansPhoto($item, $site) : null,
-            'gain' => $releve && $ouvert ? $gain->evaluer($item, $releve, $site) : null,
+            'gain' => $releve && $ouvert ? $gain->evaluer($item, $releve, $site, $request->user()) : null,
             'ecoleConfirme' => $site !== null && $representation->ecoleConfirme($site),
             'proche' => $proche = $releve ? $lire->ecoleProche($item, $releve) : null,
             'alertes' => $releve ? AlertesReleve::phrases($item, $releve, $proche) : [],
@@ -127,7 +127,7 @@ class SignalementController extends Controller
             default => 'Réponse enregistrée.',
         };
         $fait .= $item->status === 'rattache' && $item->origin !== 'relais' ? ' Personne n’a reçu d’accès à cette école.' : '';
-        $fait .= $item->status === 'rattache' && $item->origin === 'relais' ? $gain->dire($item) : '';
+        $fait .= $item->status === 'rattache' && $item->origin === 'relais' ? $gain->dire($item, $request->user()) : '';
         // Ouvert depuis « À traiter », c'est cette liste qui mène à la suivante, avec ses propres mots.
         $suivant = null;
         if (! Place::portee($request)) {

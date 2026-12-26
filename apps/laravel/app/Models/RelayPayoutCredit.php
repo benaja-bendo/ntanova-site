@@ -19,7 +19,7 @@ class RelayPayoutCredit extends Model
 
     public const GENRES = [
         'releve' => 'Relevé accepté',
-        'mission' => 'Mission validée',
+        'mission' => 'Visite faite',
         'hors_application' => 'Travail hors application',
     ];
 

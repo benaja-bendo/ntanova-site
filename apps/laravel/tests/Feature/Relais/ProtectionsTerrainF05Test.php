@@ -89,6 +89,6 @@ it('F05.2 : une relance à distance prévient un doublon de mission et les règl
 
     $diag2 = app(DiagnostiquerManquesSite::class)->evaluer($site);
     expect($diag2['suivis_ouverts']['missions_ouvertes'])->toBe(1)
-        ->and($diag2['recommandation_terrain'])->toContain('ne pas en ouvrir une seconde en doublon');
+        ->and($diag2['recommandation_terrain'])->toContain('Un relais a déjà une visite à faire ici')->not->toContain('mission');
     expect(RelayMission::query()->where('campus_id', $site->id)->where('status', 'ouverte')->count())->toBe(1);
 });

@@ -4,7 +4,6 @@ namespace App\Support;
 
 use App\Actions\Rubriques\ContenuRubrique;
 use App\Models\CampusPublicationProposal;
-use App\Models\RelayMission;
 
 /**
  * Les valeurs rangées en base, dites en français dans le dossier d'une école.
@@ -25,7 +24,7 @@ final class MotsDuDossier
         'alias_publics' => 'Anciennes adresses de la page', 'medias' => 'Photos et logo', 'accords_et_demandes' => 'Accords de publication',
         'propositions_ouvertes' => 'Changements en cours', 'mandats_de_site' => 'Comptes de ce site', 'mandats_globaux_source' => 'Comptes de tout l’établissement',
         'titres_globaux_source' => 'Promoteurs de l’établissement', 'invitations_ouvertes' => 'Invitations en attente', 'demandes_representation' => 'Demandes pour représenter l’école',
-        'litiges_ouverts' => 'Désaccords ouverts', 'questions_familles' => 'Questions des familles', 'signalements_lies' => 'Relevés et signalements', 'missions_liees' => 'Missions des relais',
+        'litiges_ouverts' => 'Désaccords ouverts', 'questions_familles' => 'Questions des familles', 'signalements_lies' => 'Relevés et signalements', 'missions_liees' => 'Visites confiées à un relais',
     ];
 
     public static function origine(?string $valeur): string
@@ -46,11 +45,6 @@ final class MotsDuDossier
     public static function espace(?string $valeur): string
     {
         return self::ESPACES[$valeur] ?? 'État à vérifier';
-    }
-
-    public static function mission(?string $valeur): string
-    {
-        return RelayMission::ETATS[$valeur] ?? 'État non précisé';
     }
 
     public static function effet(string $valeur): string

@@ -126,7 +126,7 @@ final class DiagnostiquerManquesSite
         $recommandation = match (true) {
             $site->publication === Publication::Retiree => 'La page est retirée : ne relance pas l’école tant que personne n’a décidé de la rouvrir.',
             in_array($blocage['nature'] ?? null, ['desaccord', 'representation'], true) => $blocage['motif'].' Ne relance pas l’école d’ici là.',
-            $suivisOuverts['missions_ouvertes'] > 0 => 'Un relais a déjà une visite à faire. Une mission terrain est déjà ouverte sur ce site : ne pas en ouvrir une seconde en doublon.',
+            $suivisOuverts['missions_ouvertes'] > 0 => 'Un relais a déjà une visite à faire ici : attends son relevé avant d’envoyer quelqu’un d’autre.',
             in_array(false, $attentes, true) => 'Une demande est déjà à traiter chez NTanova : décide-la avant de relancer l’école.',
             $attentes !== [] || $suivisOuverts['invitations_ouvertes'] > 0 => 'C’est à l’école de répondre à une demande en cours : attends sa réponse, ou rappelle-la, avant d’en ouvrir une autre.',
             $aDirection => 'L’école a un compte : passe par son espace ou appelle-la, avant d’envoyer quelqu’un.',

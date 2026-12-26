@@ -19,7 +19,7 @@ use Illuminate\Validation\ValidationException;
  *
  * @phpstan-import-type Releve from LireReleve
  *
- * @phpstan-type Gain array{nom:string, refus:?string, propose:bool, tient:list<string>, manque:list<string>, lu:string}
+ * @phpstan-type Gain array{nom:?string, refus:?string, propose:bool, tient:list<string>, manque:list<string>, lu:string}
  */
 final class GainDuReleve
 {
@@ -30,9 +30,10 @@ final class GainDuReleve
     /**
      * @param  Releve  $releve
      * @param  ?Campus  $connue  L'école déjà enregistrée à laquelle le relevé se rattache ; rien pour une école nouvelle.
+     * @param  ?User  $lecteur  Le nom du relais ne se montre qu'à qui le voit déjà.
      * @return Gain
      */
-    public function evaluer(SchoolReport $item, array $releve, ?Campus $connue): array
+    public function evaluer(SchoolReport $item, array $releve, ?Campus $connue, ?User $lecteur = null): array
     {
         $enseigne = $item->photos()->where('role', 'signboard')->exists();
         $metres = $releve['precision'] === null ? null : (int) ceil($releve['precision']);
@@ -56,7 +57,7 @@ final class GainDuReleve
         };
 
         return [
-            'nom' => $item->auteur->name ?? 'Relais',
+            'nom' => $lecteur?->voitContactsPrives() ? $item->auteur?->name : null,
             'refus' => $refus,
             'propose' => $refus === null && $manque === [],
             'tient' => array_values(array_map(fn (array $point): string => $point[1], array_filter($points, fn (array $point): bool => $point[0]))),
@@ -88,11 +89,11 @@ final class GainDuReleve
     }
 
     /** Ce qui vient d'être compté, dit à la personne qui accepte. */
-    public function dire(SchoolReport $item): string
+    public function dire(SchoolReport $item, User $lecteur): string
     {
         $montant = $this->compte($item)?->amount_xaf;
 
-        return $montant === null ? ' Rien n’a été compté au relais.' : ' '.FraisPublics::argent($montant).' comptés à '.$item->auteur?->name.'.';
+        return $montant === null ? ' Rien n’a été compté au relais.' : ' '.FraisPublics::argent($montant).' comptés '.($lecteur->voitContactsPrives() ? 'à '.$item->auteur?->name : 'au relais').'.';
     }
 
     private function compte(SchoolReport $item): ?RelayPayoutCredit

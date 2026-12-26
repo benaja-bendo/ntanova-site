@@ -40,13 +40,6 @@
             </div>
         @endif
         <div><dt>Avant de relancer l’école</dt><dd>{{ $diagnostic['recommandation_terrain'] }}</dd></div>
-        @if ($missions->isNotEmpty())
-            <div><dt>Missions des relais</dt>
-                @foreach ($missions as $mission)
-                    <dd>{{ $mission->title }} · {{ MotsDuDossier::mission($mission->status) }} · {{ $peutVoirContactsPrives ? $mission->relais?->name ?? 'Relais' : 'Relais' }} · {{ Enseignement::date($mission->created_at) }}</dd>
-                @endforeach
-            </div>
-        @endif
         @if ($signalements->isNotEmpty())
             <div><dt>Relevés et signalements</dt>
                 @foreach ($signalements as $releve)

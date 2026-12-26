@@ -40,11 +40,12 @@ class RelaisController extends Controller
         $actif = $relais->estRelais();
         abort_unless($actif || in_array($candidature?->status, ['acceptee', 'suspendue'], true) || $relais->getAttribute('gagne') > 0 || $relais->getAttribute('decides') > 0
             || $bilans->historique($compte)->total() > 0, 404);
+        // Qui a relevé quelle école ne se lit que par qui voit déjà le nom des relais sur un relevé.
         $releves = fn () => SchoolReport::query()->where('origin', 'relais')->where('author_id', $compte);
 
         return view('admin.relais-un', $droits + [
             'relais' => $relais, 'actif' => $actif, 'candidature' => $candidature,
-            'releves' => $droits['decider'] ? $releves()->latest()->orderByDesc('id')->paginate(8, ['*'], 'releves') : null,
+            'releves' => $droits['decider'] && $request->user()->voitContactsPrives() ? $releves()->latest()->orderByDesc('id')->paginate(8, ['*'], 'releves') : null,
             'aExaminer' => $droits['decider'] ? $releves()->whereIn('status', ['soumis', 'examen'])->count() : 0,
             'historique' => $droits['decider'] ? $bilans->historique($compte) : null,
             'autresAPayer' => $rien = $droits['decider'] && $relais->getAttribute('reste') <= 0 ? $bilans->aVerser()['relais'] : 0,

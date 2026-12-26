@@ -1,6 +1,6 @@
 /**
  * « Une de mes fiches » (lot F du ticket 165) : ce que le relais lit d'une de ses fiches quand il l'ouvre. Où elle en est
- * (envoyée, acceptée, page en ligne), le message de NTanova, ce qui vient de son relevé, et ce qui manque
+ * (envoyée, acceptée, page en ligne), le message de NTanova, ce qu'il a relevé, et ce qui manque
  * encore à la page de l'école. Rien que de l'affichage, calculé dans le téléphone sur ce qu'il garde déjà : l'écran marche
  * hors ligne.
  *
@@ -66,7 +66,7 @@ export interface Rubrique {
 const connu = <C extends keyof typeof listes>(cle: C, v: string): v is Valeur<C> =>
   (listes[cle] as readonly string[]).includes(v);
 
-/** Ce qui vient de son relevé, dans l'ordre de la page de l'école. Une valeur qu'il ne connaît pas encore se dit telle quelle. */
+/** Ce qu'il a relevé, jamais ce que la page montre, dans l'ordre de la page de l'école. Une valeur qu'il ne connaît pas encore se dit telle quelle. */
 export function ceQuiVientDuReleve(r: ReleveRecu): Rubrique[] {
   const lignes: Rubrique[] = [];
   // Une fois le relevé accepté, une photo reçue ne se coche que si la page la montre.

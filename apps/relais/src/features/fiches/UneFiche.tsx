@@ -207,11 +207,12 @@ export function UneFiche({ releveId }: { releveId: string }) {
           className="flex flex-col rounded-lg border border-border bg-card px-3.5 pt-3 pb-1"
         >
           <h2 id="titre-releve" className="m-0 pb-1.5 font-serif text-lg font-bold">
-            Ce qui vient de mon relevé
+            Ce que j’ai relevé
           </h2>
           {enLigne && (
             <p className="m-0 pb-2.5 text-[15px] text-muted-foreground">
-              La page de l’école ne reprend pas toujours tout.
+              La page de l’école peut montrer autre chose : NTanova garde parfois ce qu’elle disait
+              déjà.
             </p>
           )}
           <dl className="m-0">

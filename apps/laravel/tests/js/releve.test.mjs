@@ -56,8 +56,8 @@ test('le cercle ne s’annonce que s’il dépasse le point à ce cadrage', () =
 });
 
 test('la phrase du gain suit la case et le montant', () => {
-    assert.equal(phraseDuGain('Lou', true, '500'), '500\u00a0FCFA seront comptés à Lou.');
-    assert.equal(phraseDuGain('Lou', true, '1 500'), '1\u00a0500\u00a0FCFA seront comptés à Lou.');
-    assert.equal(phraseDuGain('Lou', false, '500'), 'Rien ne sera compté.');
-    assert.equal(phraseDuGain('Lou', true, '5,5'), 'Écris un montant en chiffres.');
+    assert.equal(phraseDuGain('à Lou', true, '500'), '500\u00a0FCFA seront comptés à Lou.');
+    assert.equal(phraseDuGain('à Lou', true, '1 500'), '1\u00a0500\u00a0FCFA seront comptés à Lou.');
+    assert.equal(phraseDuGain('à Lou', false, '500'), 'Rien ne sera compté.');
+    assert.equal(phraseDuGain('à Lou', true, '5,5'), 'Écris un montant en chiffres.');
 });

@@ -200,6 +200,8 @@ final class ProposerRubrique
     public function photoDuReleve(User $acteur, string $siteId, string $photoId, array $champs): CampusSectionProposal
     {
         abort_unless($acteur->peutEnInterne('decider'), 403);
+        // Le refus redit la case, mot pour mot : une photo de relevé est prise par NTanova, elle n'attend pas d'autre droit.
+        Validator::make($champs, ['controle_personnes' => 'accepted'], ['controle_personnes.accepted' => 'Coche « Sans enfant ni personne reconnaissable » pour proposer cette photo.'])->validate();
         $releve = $this->relevesAvecPhotos($acteur, $siteId)->first(fn (SchoolReport $r): bool => $r->photos->contains('id', $photoId));
         $photo = $releve?->photos->find($photoId);
         abort_unless($releve && $photo, 404);

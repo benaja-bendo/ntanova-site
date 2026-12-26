@@ -30,7 +30,6 @@ use App\Models\PageProposal;
 use App\Models\ProgramProposal;
 use App\Models\PublicationAgreement;
 use App\Models\PublicRequest;
-use App\Models\RelayMission;
 use App\Models\SchoolReport;
 use App\Support\Demandes\MotsDEtat;
 use App\Support\Demandes\Place;
@@ -170,7 +169,6 @@ final class CatalogueController extends Controller
         $horaires = PageProposal::query()->where('campus_id', $site->id)->latest('updated_at')->limit(10)->get();
         $accords = PublicationAgreement::query()->where('campus_id', $site->id)->latest('updated_at')->limit(10)->get();
         $publications = CampusPublicationProposal::query()->where('campus_id', $site->id)->latest('updated_at')->limit(10)->get();
-        $missions = RelayMission::query()->with('relais:id,name')->where('campus_id', $site->id)->latest('created_at')->limit(10)->get();
 
         // Les derniers changements, tous confondus : ce qui a changé, où il en est, quand.
         $changements = collect([...$rubriques, ...$formations, ...$horaires, ...$accords, ...$publications])->sortByDesc('updated_at')->take(8)
@@ -245,7 +243,6 @@ final class CatalogueController extends Controller
             'site',
             'peutVoirContactsPrives',
             'signalements',
-            'missions',
             'changements',
             'diagnostic',
             'distinction',

@@ -214,7 +214,8 @@ it('F04.3 : le dossier d’un site réunit provenance, manques, suivis anti-doub
         ->get(route('admin.catalogue.site', $site))
         ->assertOk()
         ->assertSeeText('Répertoire fictif municipal')
-        ->assertSeeText('Une mission terrain est déjà ouverte sur ce site')
+        ->assertSeeText('Un relais a déjà une visite à faire ici')
+        ->assertDontSeeText('Mission')->assertDontSeeText('une mission')
         ->assertDontSeeText('M. Secrétaire Privé')
         ->assertDontSeeText('242068887766')
         ->assertDontSeeText('+242 06 888 77 66');

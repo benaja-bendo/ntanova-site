@@ -360,7 +360,7 @@ test('la photo du relevé se propose à une page sans photo, sans rien de coché
 
     // Une affiche porte des prix ; une photo sans contrôle des personnes ne part pas. Rien n'est décidé à moitié.
     $decider(['photo' => $affiche->id, 'controle_personnes' => '1'])->assertSessionHasErrors('photo');
-    $decider(['photo' => $enseigne->id])->assertSessionHasErrors(['photo' => 'Il manque la confirmation : aucun enfant ni personne reconnaissable n’apparaît, et la photo est autorisée.']);
+    $decider(['photo' => $enseigne->id])->assertSessionHasErrors(['photo' => 'Coche « Sans enfant ni personne reconnaissable » pour proposer cette photo.']);
     expect($releve->refresh()->status)->toBe('soumis')->and(CampusSectionProposal::count())->toBe(0);
 
     $decider(['photo' => $enseigne->id, 'controle_personnes' => '1'])->assertSessionHasNoErrors();

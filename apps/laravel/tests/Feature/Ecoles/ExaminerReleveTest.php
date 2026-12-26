@@ -128,7 +128,7 @@ test('un rattachement nomme l’école choisie, et le relais lit le message de N
         $champs[$champ->getAttribute('name')] = $champ->getAttribute('value');
     }
     $this->post(route('admin.signalements.decider', $item), ['geste' => 'rattacher', 'compare' => '1', 'message' => $message] + $champs)
-        ->assertSessionHasNoErrors()->assertSessionHas('status', 'Relevé rattaché à « École des Tourterelles ». C’était pour : École Les Lauriers. Il n’y a plus rien à examiner.');
+        ->assertSessionHasNoErrors()->assertSessionHas('status', 'Relevé rattaché à « École des Tourterelles ». Rien n’a été compté au relais. C’était pour : École Les Lauriers. Il n’y a plus rien à examiner.');
     Route::middleware('web')->group(base_path('routes/terrain.php'));
     $this->withHeader('X-Relais-Auteur', $this->relais->id)->actingAs($this->relais);
     expect($this->getJson('/api/v1/moi/releves')->assertOk()->json('0'))->toMatchArray(['statut' => 'accepte', 'messageAuRelais' => $message]);
@@ -164,7 +164,7 @@ test('on passe au suivant sans décider, et la fin de la liste se dit', function
 test('après une création, le brouillon reste à portée sur le relevé suivant', function () {
     [$premier, $second] = [releveAExaminer($this->relais, 'École A'), releveAExaminer($this->relais, 'Collège du Fleuve', ['position' => null, 'precisionM' => null])];
     $this->followingRedirects()->post(route('admin.signalements.decider', $premier), ['revision' => 1, 'geste' => 'creer', 'nom' => 'École A', 'type' => 'privee', 'ville' => 'Pointe-Noire', 'compare' => '1', 'message' => 'Merci.'])
-        ->assertOk()->assertSeeText('Collège du Fleuve')->assertSeeText('École créée en brouillon : rien ne paraît encore. C’était pour : École A.')
+        ->assertOk()->assertSeeText('Collège du Fleuve')->assertSeeText('École créée en brouillon : rien ne paraît encore. Rien n’a été compté au relais. C’était pour : École A.')
         ->assertSee(route('admin.catalogue.publier.voir', Campus::sole()));
 });
 

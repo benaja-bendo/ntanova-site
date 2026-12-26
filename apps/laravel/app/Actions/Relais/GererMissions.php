@@ -50,7 +50,7 @@ final class GererMissions
             $mission->save();
 
             activity('relais')->causedBy($agent)->performedOn($mission)->event('mission_confiee')
-                ->withProperties(['relais' => $relais->id, 'montant' => $mission->amount_xaf])->log('Mission confiée au relais');
+                ->withProperties(['relais' => $relais->id, 'montant' => $mission->amount_xaf])->log('Visite confiée à un relais');
 
             return $mission;
         }, 3);
@@ -84,13 +84,13 @@ final class GererMissions
                     $mission->id,
                     $mission->amount_xaf,
                     now('Africa/Brazzaville')->toDateString(),
-                    'Mission : '.$mission->title,
+                    'Visite : '.$mission->title,
                 );
             }
 
             activity('relais')->causedBy($agent)->performedOn($mission)->event('mission_'.$statut)
                 ->withProperties(['relais' => $mission->relay_id, 'montant' => $statut === 'terminee' ? $mission->amount_xaf : 0])
-                ->log('Clôture de mission');
+                ->log('Visite close');
 
             return $mission;
         }, 3);

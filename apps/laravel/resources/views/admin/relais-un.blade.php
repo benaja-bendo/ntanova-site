@@ -17,18 +17,18 @@
         <section aria-labelledby="titre-releves">
             <h2 id="titre-releves">Ses relevés</h2>
             @if ($relais->decides > 0)
-                <p><strong>{{ Enseignement::nombre($relais->acceptes, 'accepté', 'acceptés') }} sur {{ Enseignement::nombre($relais->decides, 'décidé', 'décidés') }}</strong>, corrections comprises{{ $relais->anciens ? ' ('.$relais->anciens.' sur l’ancien site, absent'.($relais->anciens > 1 ? 's' : '').' de cette liste)' : '' }}.{{ $aExaminer ? ' '.$aExaminer.' à examiner.' : '' }}</p>
+                <p><strong>{{ Enseignement::nombre($relais->acceptes, 'accepté', 'acceptés') }} sur {{ Enseignement::nombre($relais->decides, 'décidé', 'décidés') }}</strong>, corrections comprises{{ $releves && $relais->anciens ? ' ('.$relais->anciens.' sur l’ancien site, absent'.($relais->anciens > 1 ? 's' : '').' de cette liste)' : '' }}.{{ $aExaminer ? ' '.$aExaminer.' à examiner.' : '' }}</p>
             @elseif ($aExaminer)
                 <p><strong>Rien de décidé encore.</strong> {{ $aExaminer }} à examiner.</p>
             @endif
-            @if ($releves->isNotEmpty())
+            @if ($releves?->isNotEmpty())
                 <ul class="lignes-relais">
                     @foreach ($releves as $releve)
                         <li><a href="{{ route('admin.signalements.examiner', $releve) }}"><span><strong>{{ $releve->school_name }}</strong><span class="indication">{{ $releve::ETATS[$releve->status] }} · {{ Enseignement::date($releve->created_at) }}</span></span></a></li>
                     @endforeach
                 </ul>
                 {{ $releves->links() }}
-            @elseif ($relais->decides === 0)
+            @elseif ($relais->decides === 0 && $aExaminer === 0)
                 <x-ui.vide>Aucun relevé reçu.</x-ui.vide>
             @endif
         </section>
