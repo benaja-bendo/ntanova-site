@@ -84,7 +84,7 @@ it('F09.1 : chaque nombre de l’accueil concorde avec sa liste, et les soldes i
         ->and($lu['lignes']->pluck('cle')->map(fn (string $cle): string => explode('.', $cle)[0])->all())->toBe(['rubriques', 'releves', 'candidatures']);
 
     // Les brouillons, les missions et le solde ont leur page.
-    ouvrirEnInterne($admin, route('admin.catalogue.index', ['statut' => 'brouillon']))->assertOk()->assertSeeText('1 école');
+    ouvrirEnInterne($admin, route('admin.catalogue.index', ['statut' => 'brouillon']))->assertOk()->assertSeeText('1 lieu');
     $this->get(route('admin.missions.index', ['statut' => 'ouverte']))->assertOk()->assertSeeText('Vérifier le site');
     $this->get(route('admin.paie.index'))->assertOk()->assertSeeText('Reste dû à tous les relais : 600 FCFA');
 

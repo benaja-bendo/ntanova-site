@@ -113,7 +113,8 @@ final class LignesDeMaPage
             $dit[] = ['ton' => 'attente', 'libelle' => match (true) {
                 ! $ecole => Enseignement::nombre($nombre, 'demande en cours', 'demandes en cours'),
                 $enCours->contains('status', 'precision') => 'NTanova attend votre réponse',
-                $nombre === 1 => 'Attend NTanova',
+                // Le même mot que dans « Vos demandes », plus bas.
+                $nombre === 1 => $enCours->first()->etat(true),
                 default => $nombre.' changements attendent NTanova',
             }];
         }

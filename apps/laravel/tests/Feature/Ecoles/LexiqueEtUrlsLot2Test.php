@@ -113,7 +113,7 @@ test('mono-hôte : URL lisibles en tirets, lexique unifié, résolution du manda
         ->assertOk()
         ->assertSeeText('Vos demandes (1)')
         ->assertSeeText('1 changement attend NTanova')
-        ->assertSeeText('Attend NTanova');
+        ->assertSeeText('Envoyée à NTanova');
 
     // Ancien slug en underscore sur la nouvelle URL -> 301 vers le slug en tirets
     $this->get('/mon-ecole/710002/ma-page/mot_direction')

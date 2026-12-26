@@ -29,7 +29,7 @@
                 <p class="m-0">
                     <strong id="proche-{{ $connu->id }}">{{ $connu->institution->name }}</strong><br>
                     {{ $connu->nomEtVille() }}@if ($connu->public_number) · nº {{ $connu->public_number }}@endif
-                    <x-ui.etat :ton="$connu->publication === Publication::Publiee ? 'pastille-publie' : 'pastille-incomplet'">{{ ReconnaitreEcole::etat($connu) }}</x-ui.etat><br>
+                    <x-ui.etat :ton="$connu->publication === Publication::Publiee ? 'pastille-publie' : 'pastille-incomplet'">{{ Str::ucfirst(ReconnaitreEcole::etat($connu)) }}</x-ui.etat><br>
                     <span class="indication">{{ Str::ucfirst(implode(', ', $proche['raisons'])) }}</span>
                 </p>
             </div>

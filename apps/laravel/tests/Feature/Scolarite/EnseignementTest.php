@@ -216,9 +216,31 @@ test('l’appel se choisit puis s’enregistre en une fois : rien n’est coché
     expect(AttendanceRecord::count())->toBe(0);
 
     $this->post($appel, ['jour' => $jour, 'presents' => [$annee->id => '1', $autre->id => '0']])->assertRedirect($vue)
-        ->assertSessionHas('status', 'Appel enregistré : 1 présent, 1 absent.');
+        ->assertSessionHas('status', 'Appel enregistré : 1 présent, 1 absent. Tous les élèves sont pointés.');
     expect(AttendanceRecord::pluck('present', 'enrollment_id')->all())->toEqual([$annee->id => true, $autre->id => false])
         ->and(Activity::where('event', 'appel')->count())->toBe(2)->and($lire()->querySelectorAll('input[type=radio]')->length)->toBe(0);
     $this->get($vue)->assertSeeText('Présence enregistrée')->assertSeeText('Absence enregistrée');
     $this->post($appel, pointageFictif($autre, '1'))->assertConflict();
+});
+
+test('la classe entière tient sur un écran, et l’appel dit combien d’élèves restent à pointer', function () {
+    activerEssaiScolaire('professeur');
+    ['site' => $site, 'direction' => $dir, 'inscription' => $premier] = inscriptionFictive();
+    foreach (range(2, 32) as $i) {
+        $eleves[$i] = inscriptionFictive($site, null, $dir, $premier->groupe)['inscription'];
+    }
+    $cours = TeachingAssignment::factory()->for($premier->groupe, 'groupe')->for($dir, 'mandat')->create(['permissions' => ['appel']]);
+    $vue = route('enseignement.cours', $cours);
+    $page = $this->actingAs($cours->user)->get($vue)->assertOk()->assertSeeText('32 élèves restent à pointer.');
+    $doc = HTMLDocument::createFromString($page->getContent(), LIBXML_NOERROR);
+    expect($doc->querySelectorAll('.eleve-cours')->length)->toBe(32)
+        // Les choix se gardent pour ce cours, ce jour et cette connexion.
+        ->and($doc->querySelector('#appel')->getAttribute('data-appel'))->toBe($cours->id)
+        ->and($doc->querySelector('.sortie-espace')->getAttribute('data-jour'))->toBe(now('Africa/Brazzaville')->toDateString())
+        ->and($doc->querySelector('.sortie-espace')->getAttribute('data-seance'))->not->toBe('')->not->toContain(session()->getId());
+
+    $presents = array_map(fn (): string => '1', array_flip(array_map(fn ($eleve) => $eleve->id, array_slice($eleves, 0, 30))));
+    $this->from($vue)->post(route('enseignement.appel', $cours), ['jour' => now('Africa/Brazzaville')->toDateString(), 'presents' => $presents])
+        ->assertSessionHas('status', 'Appel enregistré : 30 présents, 0 absent. 2 élèves restent à pointer.');
+    $this->get($vue)->assertSeeText('2 élèves restent à pointer.');
 });

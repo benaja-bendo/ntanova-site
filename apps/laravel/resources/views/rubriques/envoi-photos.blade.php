@@ -4,7 +4,7 @@
 @php
     ['format' => $format, 'poids' => $poids] = ContenuRubrique::refusPhoto();
     // Combien de photos cette personne a déjà envoyées : après un rechargement, le compte dit ce qui est vraiment parti.
-    $parties = CampusSectionProposal::query()->where('campus_id', $site->id)->where('section', 'photos')->where('operation', 'enregistrer')->where('author_id', auth()->id())->count();
+    $parties = CampusSectionProposal::photosEnvoyees($site, auth()->user());
     $enGalerie = $site->media->where('kind', 'gallery')->count();
 @endphp
 <form class="envoi-photos" method="post" action="{{ $action }}" hidden data-envoi-photos data-parties="{{ $parties }}" data-retour="{{ $retour }}" data-format="{{ $format }}" data-poids="{{ $poids }}"

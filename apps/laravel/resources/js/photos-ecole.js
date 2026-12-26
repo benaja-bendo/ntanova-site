@@ -14,35 +14,66 @@ export const couvrir = (photos, photo) => {
 };
 
 /** La couverture d'abord, puis la galerie dans l'ordre choisi. Une réponse claire par photo, et les autres continuent, sauf si plus rien ne peut partir. */
-export const envoyerTout = async (photos, poster, progres = () => {}, ferme = () => false) => {
+export const envoyerTout = async (photos, poster, progres = () => {}, ferme = () => '') => {
     const restent = [];
     const file = photos.toSorted((a, b) => b.couverture - a.couverture);
     for (const [rang, photo] of file.entries()) {
         if (ferme()) {
-            photo.refus = restent.at(-1).refus;
+            photo.refus = ferme();
             restent.push(photo);
             continue;
         }
         progres(rang + 1, file.length);
-        photo.refus = await poster(photo).catch(() => 'Le site ne répond pas. Cette photo n’est peut-être pas partie : réessayez dans un moment.');
+        photo.refus = await poster(photo);
         if (photo.refus) restent.push(photo);
     }
     return photos.filter((p) => restent.includes(p));
 };
 
+/**
+ * Un lot, et la note que relira la page si elle est rechargée avant la fin. « compte » : combien de photos le serveur a dit avoir.
+ * Safari abandonne un envoi bien avant de quitter la page. Sans réponse, on ne sait donc pas si la photo est arrivée :
+ * rien d'autre ne part, et la note reste. Le compte du serveur tranchera.
+ */
+export const envoyerLot = async (photos, poster, { compte, nom, noter, progres }) => {
+    const suivies = new Map(photos.toSorted((a, b) => b.couverture - a.couverture).map((p) => [p, { nom: nom(p) }]));
+    const garder = () => noter({ compte, photos: [...suivies.values()] });
+    let arret = '';
+    let coupe = false;
+    garder();
+    const restent = await envoyerTout(photos, async (photo) => {
+        try {
+            const { refus, arrivees, ferme } = await poster(photo);
+            compte = arrivees ?? compte;
+            arret = ferme ? refus : '';
+            suivies.get(photo)[refus ? 'refusee' : 'partie'] = true;
+            garder();
+            return refus;
+        } catch {
+            coupe = true;
+            arret = 'Pas encore envoyée : le site ne répondait plus.';
+            return 'Le site ne répond pas. Cette photo n’est peut-être pas partie : réessayez dans un moment.';
+        }
+    }, progres, () => arret);
+    if (!coupe) noter(undefined);
+    return { restent, compte, coupe };
+};
+
 /** « Photo 2 (« La cour de récréation »)» : sa place, puis le début de sa légende ou le nom de son fichier. */
 export const nommer = (place, legende, fichier) => `${place} (${legende ? `« ${legende.length > 35 ? `${legende.slice(0, 35).replace(/\s+\S*$/, '')}…` : legende} »` : fichier})`;
 
-/** La page rechargée pendant l'envoi : ce qui est parti, et lesquelles remettre. Les fichiers, eux, ne se gardent pas. */
-export const direInterruption = (photos, parties) => {
+/**
+ * La page rechargée pendant l'envoi : ce qui est parti, et lesquelles remettre. Les fichiers, eux, ne se gardent pas.
+ * « sansReponse » : combien sont arrivées sans que leur réponse revienne, d'après le compte du serveur.
+ */
+export const direInterruption = (photos, sansReponse) => {
     const total = photos.length;
-    // Celle qui partait au moment de la coupure est arrivée sans que la réponse revienne : le compte du serveur le dit.
-    let sansReponse = parties - photos.filter((p) => p.partie).length;
     const restent = photos.filter((p) => !p.partie && (p.refusee || sansReponse-- <= 0));
     if (!restent.length) return total > 1 ? `Vos ${total} photos sont bien parties.` : 'Votre photo est bien partie.';
+    const parties = total - restent.length;
     const noms = restent.map((p) => p.nom);
     const suite = `À remettre : ${[noms.slice(0, -1).join(', '), noms.at(-1)].filter(Boolean).join(' et ')}.`;
-    if (parties <= 0) return `L’envoi s’est arrêté en route : ${total > 1 ? 'aucune photo n’est partie' : 'votre photo n’est pas partie'}. ${suite}`;
+    if (!parties) return `L’envoi s’est arrêté en route : ${total > 1 ? 'aucune photo n’est partie' : 'votre photo n’est pas partie'}. ${suite}`;
     return `L’envoi s’est arrêté en route : ${parties > 1 ? `${parties} photos sur ${total} sont parties` : `1 photo sur ${total} est partie`}. ${suite}`;
 };
 
@@ -56,7 +87,7 @@ export const lireRefus = async (reponse) => {
     if (reponse.status === 422) return Object.values((await reponse.json()).errors ?? {})[0]?.[0] ?? 'Cette photo est refusée. Choisissez-en une autre.';
     if (reponse.status === 413) return 'Cette photo est trop lourde. Choisissez-en une plus légère.';
     if (reponse.status === 429) return 'Trop d’envois à la suite. Attendez une minute, puis réessayez.';
-    if (reponse.status === 401 || reponse.status === 419) return 'Votre session a expiré : cette photo n’est pas partie. Rechargez la page, reconnectez-vous, puis choisissez-la de nouveau.';
+    if (reponse.status === 401 || reponse.status === 419) return 'Vous n’êtes plus connecté : cette photo n’est pas partie. Rechargez la page, reconnectez-vous, puis choisissez-la de nouveau.';
     if (reponse.status === 404) {
         const { acces, message } = await reponse.json().catch(() => ({}));
         if (acces) return message;
@@ -73,9 +104,7 @@ const brancher = (formulaire) => {
     let envoyees = 0;
     let occupe = false;
     let quitte = false;
-    // Accès arrêté ou session expirée : les photos suivantes seraient refusées aussi.
-    let ferme = false;
-    let envoi;
+    let compte = Number(formulaire.dataset.parties);
 
     const image = (photo) => Object.assign(document.createElement('img'), { src: photo.url, alt: '' });
     // Écrire ne redessine rien : seule la légende de l'aperçu suit.
@@ -176,36 +205,33 @@ const brancher = (formulaire) => {
         champs.set('subject', lire('subject') || 'autre');
         for (const nom of ['caption', 'alt_text', 'source']) champs.set(nom, lire(nom));
         champs.set('controle_personnes', '1');
-        champs.set('envoyees', String(envoyees + 1));
+        champs.set('avant', formulaire.dataset.parties);
         champs.set('fichier', photo.fichier);
         const reponse = await fetch(formulaire.action, { method: 'POST', body: champs, headers: { Accept: 'application/json' }, redirect: 'error' });
         const refus = await lireRefus(reponse);
-        ferme = [401, 404, 419].includes(reponse.status);
         if (!refus) envoyees++;
-        envoi.photos.get(photo)[refus ? 'refusee' : 'partie'] = true;
-        noter();
-        return refus;
+        // Accès arrêté ou session expirée : les photos suivantes seraient refusées aussi.
+        return { refus, arrivees: refus ? undefined : (await reponse.json()).arrivees, ferme: [401, 404, 419].includes(reponse.status) };
     };
     formulaire.addEventListener('submit', async (evenement) => {
         evenement.preventDefault();
         if (occupe || !photos.length) return;
         occupe = true;
-        ferme = false;
         const place = (p) => p.carte.querySelector('[data-nom]').textContent;
-        envoi = {
-            avant: Number(formulaire.dataset.parties) + envoyees,
-            photos: new Map(photos.toSorted((a, b) => b.couverture - a.couverture).map((p) => [p, { nom: nommer(place(p), p.carte.querySelector('[name=caption]').value.trim(), p.fichier.name) }])),
-        };
-        noter();
         const texte = envoyer.textContent;
         envoyer.setAttribute('aria-disabled', 'true');
         cartes.inert = true;
-        photos = await envoyerTout(photos, poster, (rang, total) => {
-            envoyer.textContent = etat.textContent = total > 1 ? `Envoi de la photo ${rang} sur ${total}…` : 'Envoi en cours…';
-        }, () => ferme);
+        const suite = await envoyerLot(photos, poster, {
+            compte,
+            nom: (p) => nommer(place(p), p.carte.querySelector('[name=caption]').value.trim(), p.fichier.name),
+            noter,
+            progres: (rang, total) => {
+                envoyer.textContent = etat.textContent = total > 1 ? `Envoi de la photo ${rang} sur ${total}…` : 'Envoi en cours…';
+            },
+        });
         if (quitte) return;
-        envoi = undefined;
-        noter();
+        photos = suite.restent;
+        compte = suite.compte;
         occupe = false;
         cartes.inert = false;
         envoyer.removeAttribute('aria-disabled');
@@ -221,10 +247,14 @@ const brancher = (formulaire) => {
 
     // Page quittée ou rechargée pendant l'envoi : la note reste, et le compte vient du serveur.
     window.addEventListener('pagehide', () => { quitte = true; });
+    // Rendue telle quelle par le bouton retour, la page aurait un envoi figé : elle se relit.
+    window.addEventListener('pageshow', (evenement) => { if (evenement.persisted && occupe) location.reload(); });
     const memoire = `photos:${formulaire.action}`;
-    const noter = () => {
+    const noter = (note) => {
+        // Une page déjà quittée n'efface pas la note que la suivante va lire.
+        if (quitte) return;
         try {
-            if (envoi) sessionStorage.setItem(memoire, JSON.stringify({ avant: envoi.avant, photos: [...envoi.photos.values()] }));
+            if (note) sessionStorage.setItem(memoire, JSON.stringify(note));
             else sessionStorage.removeItem(memoire);
         } catch { /* Navigation privée : l'envoi marche sans la note. */ }
     };
@@ -237,7 +267,7 @@ const brancher = (formulaire) => {
         const interrompu = relire();
         if (interrompu?.photos) {
             noter();
-            etat.textContent = direInterruption(interrompu.photos, Number(formulaire.dataset.parties) - interrompu.avant);
+            etat.textContent = direInterruption(interrompu.photos, compte - interrompu.compte);
             etat.classList.add('attention');
             // Après la remise en place du défilement par le navigateur.
             window.addEventListener('load', () => setTimeout(() => etat.scrollIntoView({ block: 'center' })));

@@ -81,7 +81,7 @@
             <summary>Ajouter un lieu à une école déjà enregistrée</summary>
             <form method="get" action="{{ route('admin.catalogue.ajouter') }}#autre-lieu">
                 @foreach ($venue[Place::ECOLES] ?? [] as $cle => $valeur)<input type="hidden" name="ecoles[{{ $cle }}]" value="{{ $valeur }}">@endforeach
-                <x-ui.champ nom="recherche_ecole" libelle="Nom de l’école" type="search" :value="$rechercheEcole" maxlength="120"/>
+                <x-ui.champ nom="recherche_ecole" libelle="Son nom, tel qu’il est enregistré" type="search" :value="$rechercheEcole" maxlength="120"/>
                 <x-ui.bouton second>Chercher</x-ui.bouton>
             </form>
             @if ($rechercheEcole === '' && $etablissements->isNotEmpty())<h2>Enregistrées sans aucun lieu</h2>@endif

@@ -57,7 +57,7 @@ test('l’écran sert d’abord à retrouver : un champ, quatre filtres, puis le
     expect(nomsLus($page))->toBe(['École des Tourterelles', 'Étoile', 'Zénith'])
         ->and($page->querySelectorAll('main form')->length)->toBe(1)
         ->and(array_map(fn ($a): string => trim($a->textContent), iterator_to_array($page->querySelectorAll('[aria-label="Filtrer les écoles"] a'))))->toBe(['Toutes', 'En ligne', 'Brouillons', 'Sans horaires', 'Sans compte'])
-        ->and(texteDe($page))->toContain('3 écoles')->not->toContain('publiee')->not->toContain('mandat')->not->toContain('Libellé');
+        ->and(texteDe($page))->toContain('3 lieux')->not->toContain('publiee')->not->toContain('mandat')->not->toContain('Libellé');
     // Les filtres rares restent à un appui, et se voient quand ils servent.
     expect($page->querySelector('#filtres-rares')->hasAttribute('open'))->toBeFalse()
         ->and(listeDesEcoles(['statut' => 'retiree'])->querySelector('#filtres-rares')->hasAttribute('open'))->toBeTrue();
@@ -116,6 +116,21 @@ test('vingt écoles ne coûtent pas une lecture de plus que deux', function () {
     }
     expect($compter())->toBe($peu)->and($peu)->toBeLessThan(25);
 });
+
+test('chaque ligne dit d’abord ce que le filtre cherche, et l’écran dit quand seules les pages en ligne comptent', function (string $liste, string $manque, ?string $dit) {
+    $site = ecoleNommee('Étoile');
+    $site->update(['publication' => 'publiee', 'latitude' => null, 'longitude' => null]);
+    $site->cycles()->delete();
+    $page = listeDesEcoles(['liste' => $liste]);
+    expect(nomsLus($page))->toBe(['Étoile'])
+        ->and(preg_replace('/\s+/u', ' ', $page->querySelector('[data-ecole] .ligne-etat')->textContent))->toContain('Il manque : '.$manque);
+    $dit ? expect(texteDe($page))->toContain($dit) : expect(texteDe($page))->not->toContain('Pages en ligne');
+})->with([
+    'position' => ['position', 'position sur la carte', 'Pages en ligne absentes de la carte'],
+    'niveau' => ['cycle', 'niveau d’enseignement', 'Écoles sans niveau d’enseignement'],
+    'compte' => ['compte', 'compte', null],
+    'horaires' => ['horaires', 'horaires', 'Pages en ligne sans horaires'],
+]);
 
 test('« Sans compte » suit la règle du dossier, un accès suspendu reste un compte', function () {
     ecoleNommee('Sans personne');

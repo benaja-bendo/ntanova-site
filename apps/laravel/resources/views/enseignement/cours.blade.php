@@ -1,3 +1,4 @@
+@use('App\Actions\Scolarite\CadreDuCours')
 <x-mise-en-page :titre="$cours->subject" :ecole="$cours->groupe->campus->institution">
     <p>Professeur · {{ $cours->groupe->libelle() }} · {{ $cours->groupe->campus->institution->name }} · {{ $cours->groupe->campus->nomEtVille() }}</p>
     <h2>{{ $cours->permet('appel') ? 'Appel du '.now('Africa/Brazzaville')->isoFormat('Do MMMM YYYY') : 'Mon groupe' }}</h2>
@@ -25,16 +26,22 @@
         <x-ui.vide>Aucune inscription à traiter aujourd’hui.</x-ui.vide>
     @endforelse
     @if ($cours->permet('appel') && $liste->contains(fn ($inscription) => ! $appels->has($inscription->id)))
-        <form method="post" id="appel" action="{{ route('enseignement.appel', $cours) }}">
+        <form method="post" id="appel" data-appel="{{ $cours->id }}" action="{{ route('enseignement.appel', $cours) }}">
             @csrf
             <input type="hidden" name="jour" value="{{ $jour }}">
             <x-erreur champ="presents" viser/>
             <x-erreur champ="jour" viser/>
+            {{-- Ceux d'une autre page, dans un très grand groupe, restent aussi à pointer. --}}
+            @php($ici = $liste->filter(fn ($inscription) => ! $appels->has($inscription->id))->count())
+            <p role="status"><strong data-restent="{{ $restent - $ici }}">{{ CadreDuCours::direRestent($restent) }}</strong></p>
             <p>Relisez vos choix. Une fois enregistré, un appel ne se change plus.</p>
             <button>Enregistrer l’appel</button>
         </form>
     @endif
-    {{ $liste->links() }}
+    @if ($liste->hasPages())
+        <p>Ce groupe compte {{ $liste->total() }} élèves : la liste en montre {{ $liste->perPage() }} à la fois. Enregistrez l’appel avant de changer de page.</p>
+        {{ $liste->links() }}
+    @endif
     <p class="indication">Vous voyez seulement les élèves de ce groupe pour lesquels vous pouvez agir.</p>
     <h2>Ce cours</h2>
     @include('enseignement.detail')

@@ -379,7 +379,7 @@ test('« Chercher une école » ouvre le catalogue, seulement pour qui peut l’
     // Écrit comme l'écran l'affiche, ou comme on le tape.
     ecoleATraiter();
     foreach (['nº ', 'n° ', 'Nº', 'no ', "nº\u{a0}", '  '] as $devant) {
-        ouvrirEnInterne(agentInterne('decideur'), route('admin.catalogue.index', ['recherche' => $devant.$site->public_number]))->assertOk()->assertSeeText('1 école')->assertSeeText($site->institution->name);
+        ouvrirEnInterne(agentInterne('decideur'), route('admin.catalogue.index', ['recherche' => $devant.$site->public_number]))->assertOk()->assertSeeText('1 lieu')->assertSeeText($site->institution->name);
     }
     foreach (['relecteur', 'publication', 'gestionnaire_acces', 'assistance'] as $role) {
         ouvrirEnInterne(agentInterne($role), route('admin'))->assertOk()->assertDontSee('role="search"', false);

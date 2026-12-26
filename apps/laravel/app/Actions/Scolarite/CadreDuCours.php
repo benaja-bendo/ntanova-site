@@ -3,11 +3,13 @@
 namespace App\Actions\Scolarite;
 
 use App\Models\AcademicLink;
+use App\Models\AttendanceRecord;
 use App\Models\Campus;
 use App\Models\Enrollment;
 use App\Models\StudentRecord;
 use App\Models\TeachingAssignment;
 use App\Models\User;
+use App\Support\Enseignement;
 use App\Support\ServicesScolaires;
 use Illuminate\Database\Eloquent\Builder;
 
@@ -23,6 +25,19 @@ class CadreDuCours
 
         return Enrollment::query()->enCours()->where('academic_group_id', $cours->academic_group_id)
             ->whereNotIn('student_record_id', $proches);
+    }
+
+    /** Combien d'élèves de ce cours n'ont ni présence ni absence aujourd'hui. */
+    public function aPointer(TeachingAssignment $cours, User $professeur): int
+    {
+        return $this->liste($cours, $professeur)->whereNotIn('id', AttendanceRecord::query()->where('subject', $cours->subject)
+            ->where('lesson_on', now('Africa/Brazzaville')->toDateString())->select('enrollment_id'))->count();
+    }
+
+    /** Les mêmes mots avant et après l'enregistrement ; appel.js les tient à jour pendant l'appel. */
+    public static function direRestent(int $nombre): string
+    {
+        return $nombre === 0 ? 'Tous les élèves sont pointés.' : Enseignement::nombre($nombre, 'élève reste', 'élèves restent').' à pointer.';
     }
 
     /** À appeler dans la transaction du geste. L'inscription est le verrou commun aux professeurs d'une matière.

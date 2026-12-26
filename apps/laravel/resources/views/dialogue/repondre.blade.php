@@ -29,7 +29,7 @@
 @if ($liensMaPage !== [])
     <section class="corriger-page" aria-labelledby="titre-corriger">
         <h2 id="titre-corriger">La réponse manque sur votre page&nbsp;?</h2>
-        <p>Ajoutez-la aussi pour les prochaines familles.@if ($message->peutRepondreEcole()) Envoyez d’abord votre réponse.@endif</p>
+        <p>Ajoutez-la aussi pour les prochaines familles.</p>
         @foreach ($liensMaPage as $lien)
             <p><x-ui.bouton href="{{ RetourQuestion::garder($lien['url'], $message) }}" second>{{ $lien['libelle'] === 'Ma page' ? 'Ouvrir' : 'Corriger' }} « {{ $lien['libelle'] }} »</x-ui.bouton></p>
         @endforeach

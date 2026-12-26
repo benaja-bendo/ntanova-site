@@ -19,7 +19,7 @@ final class ListesDuCatalogue
 {
     public const LISTES = [
         'en_ligne' => 'Pages en ligne',
-        'horaires' => 'Pages sans horaires', 'prix' => 'Pages sans prix', 'position' => 'Pages absentes de la carte',
+        'horaires' => 'Pages en ligne sans horaires', 'prix' => 'Pages en ligne sans prix', 'position' => 'Pages en ligne absentes de la carte',
         'cycle' => 'Écoles sans niveau d’enseignement', 'confirmees' => 'Pages confirmées par l’école', 'compte' => 'Écoles sans compte',
     ];
 
@@ -34,6 +34,9 @@ final class ListesDuCatalogue
         'prix' => ['Sans prix', ['liste' => 'prix']], 'position' => ['Absentes de la carte', ['liste' => 'position']], 'cycle' => ['Sans niveau', ['liste' => 'cycle']],
         'confirmees' => ['Confirmées par l’école', ['liste' => 'confirmees']], 'retiree' => ['Retirées', ['statut' => 'retiree']],
     ];
+
+    /** Ce que ces listes cherchent, et que « Il manque » ne dit pas ailleurs. */
+    public const CHERCHE = ['position' => 'position sur la carte', 'cycle' => 'niveau d’enseignement', 'compte' => 'compte'];
 
     public function __construct(private NiveauDePage $niveaux) {}
 

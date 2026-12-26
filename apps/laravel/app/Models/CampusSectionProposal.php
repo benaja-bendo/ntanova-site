@@ -117,6 +117,12 @@ class CampusSectionProposal extends Model
         ];
     }
 
+    /** Combien de photos cette personne a envoyées pour cette page, quelle que soit leur suite : le nombre ne redescend jamais. */
+    public static function photosEnvoyees(Campus $site, User $auteur): int
+    {
+        return self::query()->where('campus_id', $site->id)->where('section', 'photos')->where('operation', 'enregistrer')->where('author_id', $auteur->id)->count();
+    }
+
     /** @return BelongsTo<Campus,$this> */
     public function campus(): BelongsTo
     {

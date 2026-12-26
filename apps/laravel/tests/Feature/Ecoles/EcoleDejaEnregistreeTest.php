@@ -67,9 +67,10 @@ test('une autre écriture du même nom est montrée avant toute création', func
     $page = $this->from(route('admin.catalogue.ajouter'))->followingRedirects()->post(route('admin.catalogue.creer'), nouvelleEcole($nom, $champs));
 
     expect(Institution::count())->toBe(1)->and(reponsesProposees($page))->toBe(['meme:'.$connue->id, 'site:'.$connue->id, 'autre']);
-    $page->assertSeeText('École des Tourterelles')->assertSeeText('Tié-Tié, Pointe-Noire')->assertSeeText('nº '.$connue->public_number)->assertSeeText('en ligne')
+    $page->assertSeeText('École des Tourterelles')->assertSeeText('Tié-Tié, Pointe-Noire')->assertSeeText('nº '.$connue->public_number)->assertSeeText('En ligne')
         // Rien de ce qui a été saisi n'est à retaper.
         ->assertSee('value="'.$nom.'"', false)->assertSee('value="Répertoire fictif"', false);
+    expect(substr_count($page->getContent(), 'Rien n’est'))->toBe(1)->and(substr_count($page->getContent(), 'Nom de l’école</label>'))->toBe(1);
 })->with([
     'sans accent, au singulier' => ['Ecole Tourterelle'],
     'sans le mot école' => ['Les Tourterelles'],

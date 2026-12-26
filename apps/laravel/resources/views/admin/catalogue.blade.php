@@ -28,11 +28,11 @@
         :adresses="['tout' => route('admin.catalogue.index', $gardee)] + array_map($adresse, $communs)"/>
 
     <div class="tete-liste">
-        <h2>{{ Enseignement::nombre($sites->total(), 'école', 'écoles') }}</h2>
+        <h2>{{ Enseignement::nombre($sites->total(), 'lieu', 'lieux') }}</h2>
         {{-- Une liste vide porte déjà ce geste, en bouton. --}}
         @if ($sites->isNotEmpty() || $filtre)<a class="lien-compte" href="{{ $ajout() }}">Ajouter une école</a>@endif
     </div>
-    @if ($dit && ! isset($communs[$actif]))<p class="indication">{{ $dit }}</p>@endif
+    @if ($dit && ($actif === 'horaires' || ! isset($communs[$actif])))<p class="indication">{{ $dit }}</p>@endif
 
     @if ($sites->isEmpty())
         <div class="vide vide-suite">
@@ -53,7 +53,7 @@
     <div class="lignes-ecoles">
         @foreach ($proches ?: $sites as $site)
             @php($etat = OuvrirDossier::etatCourt($site))
-            @php($absents = array_map(fn (string $cle): string => RubriquesDuDossier::MANQUES[$cle][3], $manques[$site->id] ?? []))
+            @php($absents = [...array_filter([ListesDuCatalogue::CHERCHE[$filtre['liste'] ?? ''] ?? null]), ...array_map(fn (string $cle): string => RubriquesDuDossier::MANQUES[$cle][3], $manques[$site->id] ?? [])])
             <x-ui.ligne :href="route('admin.catalogue.site', ['site' => $site] + $venue)" id="ecole-{{ $site->id }}" data-ecole>
                 <strong>{{ $site->institution->name }}</strong>
                 <span>{{ implode(' · ', array_filter([$site->label, implode(', ', array_unique(array_filter([$site->neighbourhood, $site->district, $site->city]))) ?: 'lieu à préciser', $site->public_number ? "nº\u{a0}".$site->public_number : null])) }}</span>

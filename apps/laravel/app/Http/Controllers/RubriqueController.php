@@ -124,18 +124,18 @@ final class RubriqueController extends Controller
                 $request->file('fichier'),
             );
         } catch (ValidationException $erreur) {
+            // Déjà arrivée, sans que la réponse revienne au navigateur : la renvoyer n'est pas une erreur.
+            if ($request->expectsJson() && $erreur->status === ContenuRubrique::PHOTO_DEJA_ENVOYEE && $mandat !== null) {
+                return $this->photosArrivees($request, $site);
+            }
             if ($request->expectsJson()) {
                 throw $erreur;
             }
 
             return $rendre()->withErrors($erreur->validator);
         }
-        // Des photos envoyées l'une après l'autre : la page se rouvre après la dernière, avec un seul mot pour toutes.
         if ($request->expectsJson() && $mandat !== null) {
-            $envoyees = max(1, $request->integer('envoyees'));
-            $request->session()->flash('status', ($envoyees > 1 ? 'Vos '.$envoyees.' photos sont envoyées. NTanova les vérifiera.' : 'Votre photo est envoyée. NTanova la vérifiera.').' Votre page ne change pas avant.');
-
-            return response()->json(['envoyee' => true]);
+            return $this->photosArrivees($request, $site);
         }
         $this->suivre($request, $item);
 
@@ -152,6 +152,16 @@ final class RubriqueController extends Controller
         };
 
         return redirect($retour.$this->ancre($item, $aPublier))->with('status', $message.$this->remplace($item));
+    }
+
+    /** Des photos envoyées l'une après l'autre : la page se rouvre après la dernière, avec un seul mot pour toutes. Le nombre vient de la base. */
+    private function photosArrivees(Request $request, Campus $site): JsonResponse
+    {
+        $arrivees = CampusSectionProposal::photosEnvoyees($site, $request->user());
+        $lot = $arrivees - $request->integer('avant');
+        $request->session()->flash('status', ($lot > 1 ? 'Vos '.$lot.' photos sont envoyées. NTanova les vérifiera.' : 'Votre photo est envoyée. NTanova la vérifiera.').' Votre page ne change pas avant.');
+
+        return response()->json(['arrivees' => $arrivees]);
     }
 
     /** Ouverte depuis « À traiter » ou un dossier, la place suit la demande qui vient de remplacer la sienne. */

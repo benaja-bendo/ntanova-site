@@ -352,7 +352,7 @@ test('l’annuaire en bas de page : chaque nombre est celui de la liste qu’il 
     $lus = [];
     foreach ($page->querySelectorAll('main .reperes a') as $repere) {
         $nombre = (int) $repere->querySelector('strong')->textContent;
-        ouvrirEnInterne($agent, $repere->getAttribute('href'))->assertOk()->assertSeeText($nombre.($nombre > 1 ? ' écoles' : ' école'));
+        ouvrirEnInterne($agent, $repere->getAttribute('href'))->assertOk()->assertSeeText($nombre.($nombre > 1 ? ' lieux' : ' lieu'));
         $lus[] = $nombre;
     }
     expect($lus)->toBe([3, 0, 1, 2])->and(texteDe($page))->toContain('1 école n’a aucun horaire', '2 n’ont aucun prix');

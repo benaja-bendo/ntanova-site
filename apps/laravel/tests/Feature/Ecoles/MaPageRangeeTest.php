@@ -56,7 +56,7 @@ test('un changement qui attend NTanova se distingue de ce que lisent les famille
     ($this->envoyer)('localisation', ['city' => 'Brazzaville', 'landmark' => 'Face au marché']);
     $page = ($this->maPage)($this->direction);
     expect(($this->texte)($page->querySelector('.etat-page')))->toContain('1 changement attend NTanova', 'Les familles lisent encore')
-        ->and(($this->texte)($page->querySelector('[data-rubrique=localisation]')))->toContain('Portail vert', 'Attend NTanova')->not->toContain('Face au marché')
+        ->and(($this->texte)($page->querySelector('[data-rubrique=localisation]')))->toContain('Portail vert', 'Envoyée à NTanova')->not->toContain('Face au marché')
         ->and(($this->texte)($page->querySelector('.demandes-page')))->toContain('Vos demandes (1)', 'Face au marché', 'Envoyée à NTanova le ');
 
     CampusSectionProposal::query()->update(['status' => 'diffusee', 'published_at' => now(), 'published_by' => agentInterne()->id, 'decided_by' => agentInterne()->id, 'decided_at' => now()]);

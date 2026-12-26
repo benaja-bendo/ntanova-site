@@ -35,6 +35,9 @@ final class ContenuRubrique
         'gallery' => 'Photo de galerie',
     ];
 
+    /** Le code de réponse d'une photo que l'école a déjà envoyée : ni une panne, ni une photo à corriger. */
+    public const PHOTO_DEJA_ENVOYEE = 409;
+
     public const FORMATS_PHOTO = ['image/jpeg', 'image/png', 'image/webp'];
 
     /** Ce qui autorise NTanova à montrer une image. Une image trouvée en ligne n'a pas sa place ici. */
@@ -843,7 +846,8 @@ final class ContenuRubrique
             ->contains(fn (CampusSectionProposal $autre): bool => ($autre->payload['fichier']['sha256'] ?? null) === $empreinte
                 && ($autre->payload['apres']['kind'] ?? null) === $genre);
         if ($enLigne || $enAttente) {
-            throw ValidationException::withMessages(['fichier' => $enLigne ? 'Cette photo est déjà sur la page.' : 'Cette photo est déjà envoyée : elle attend plus bas, dans le suivi.']);
+            throw ValidationException::withMessages(['fichier' => $enLigne ? 'Cette photo est déjà sur la page.' : 'Cette photo est déjà envoyée : elle attend plus bas, dans le suivi.'])
+                ->status($enLigne ? 422 : self::PHOTO_DEJA_ENVOYEE);
         }
     }
 

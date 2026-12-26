@@ -217,11 +217,13 @@ test('plusieurs photos partent une par une, avec les mêmes contrôles, et une p
     $url = route('ecole.rubriques.enregistrer', [$this->mandat, $this->site, 'photos']);
     $envoyer = fn (array $champs) => $this->actingAs($this->mandat->user)->post($url, $champs + ['kind' => 'gallery', 'controle_personnes' => '1'], ['Accept' => 'application/json']);
 
-    $envoyer(['envoyees' => 1, 'kind' => 'cover', 'fichier' => creerImageTest('a.png', 800, 600)])->assertOk()->assertExactJson(['envoyee' => true]);
-    $envoyer(['envoyees' => 2, 'fichier' => UploadedFile::fake()->create('bulletin.pdf', 40, 'application/pdf')])->assertUnprocessable()
+    $envoyer(['avant' => 0, 'kind' => 'cover', 'fichier' => creerImageTest('a.png', 800, 600)])->assertOk()->assertExactJson(['arrivees' => 1]);
+    $envoyer(['avant' => 0, 'fichier' => UploadedFile::fake()->create('bulletin.pdf', 40, 'application/pdf')])->assertUnprocessable()
         ->assertJsonPath('errors.fichier.0', 'Ce fichier n’est pas une photo : il faut une image JPEG, PNG ou WebP.');
-    $envoyer(['envoyees' => 2, 'controle_personnes' => '0', 'fichier' => creerImageTest('b.png', 700, 600)])->assertUnprocessable()->assertJsonValidationErrors('controle_personnes');
-    $envoyer(['envoyees' => 2, 'fichier' => creerImageTest('b.png', 700, 600)])->assertOk();
+    $envoyer(['avant' => 0, 'controle_personnes' => '0', 'fichier' => creerImageTest('b.png', 700, 600)])->assertUnprocessable()->assertJsonValidationErrors('controle_personnes');
+    $envoyer(['avant' => 0, 'fichier' => $b = creerImageTest('b.png', 700, 600)])->assertOk();
+    // Coupée puis renvoyée : elle est déjà là, et le compte reste celui de la base, même si le navigateur en annonce plus.
+    $envoyer(['avant' => 0, 'envoyees' => 3, 'fichier' => $b])->assertOk()->assertExactJson(['arrivees' => 2]);
     expect(CampusSectionProposal::query()->where('status', 'envoyee')->get()->pluck('payload.apres.kind')->sort()->values()->all())->toBe(['cover', 'gallery']);
     $this->get(route('ecole.page.rubrique', [$this->site->public_number, 'photos-et-logo']))->assertOk()
         ->assertSeeText('Vos 2 photos sont envoyées. NTanova les vérifiera. Votre page ne change pas avant.')
