@@ -11,7 +11,7 @@ final class PhotoRetiree
 {
     public const A_DEUX = 'Cette photo a été retirée de la page. Pour la remettre, une autre personne doit la relire et la publier.';
 
-    private const TIENNENT = [...CampusSectionProposal::EN_COURS, ...CampusSectionProposal::A_VERIFIER, 'constatee'];
+    public const TIENNENT = [...CampusSectionProposal::EN_COURS, ...CampusSectionProposal::A_VERIFIER, 'constatee'];
 
     public static function revient(CampusSectionProposal $item, Campus $site): bool
     {

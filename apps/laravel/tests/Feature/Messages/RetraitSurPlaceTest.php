@@ -15,7 +15,9 @@ use App\Models\CampusPublicationProposal;
 use App\Models\CampusSectionProposal;
 use App\Models\PublicationAgreement;
 use App\Models\PublicRequest;
+use App\Models\SchoolMembership;
 use App\Models\User;
+use App\Support\AdressesEcole;
 use Dom\HTMLDocument;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Testing\TestResponse;
@@ -300,6 +302,44 @@ test('le mot ne se retire en urgence que depuis une demande vérifiée qui parle
     expect(CampusSectionProposal::query()->count())->toBe(0);
 });
 
+test('un mot retiré à la demande d’une personne ne revient pas sans que l’école et NTanova le sachent', function (string $texte, string $phrase, bool $parEcole) {
+    $jour = now('Africa/Brazzaville')->toDateString();
+    $mandat = SchoolMembership::factory()->create(['institution_id' => $this->site->institution_id]);
+    $this->site->forceFill(['statement_body' => 'Bienvenue à l’école. Demandez Clarisse Exemple.', 'statement_stated_on' => $jour])->save();
+    $rubrique = [$this->site, 'mot_direction'];
+    $voir = fn (?User $interne, string $adresse) => ($interne ? ouvrirEnInterne($interne, $adresse) : $this->actingAs($mandat->user)->get($adresse))->assertOk();
+    $voir(null, AdressesEcole::rubrique($this->site, 'mot_direction', $mandat))->assertDontSeeText('à la demande d’une personne');
+    ($this->agir)($this->fondateur, ($this->verifiee)($this->fondateur, 'personne'), ['geste' => 'retirer', 'quoi' => 'mot_direction', 'cible' => 'mot'])->assertSessionHasNoErrors();
+    $this->travel(1)->minutes();
+
+    // Avant d'écrire, chacun le lit ; la raison et le nom restent chez NTanova.
+    $voir(null, AdressesEcole::rubrique($this->site, 'mot_direction', $mandat))->assertSeeText('Un mot a été retiré à la demande d’une personne. Relisez que ce texte ne parle plus d’elle.')->assertDontSeeText('Clarisse');
+    $voir($this->fondateur, route('admin.rubriques.site', $rubrique))->assertSeeText('Relis que ce texte ne parle plus d’elle.');
+
+    app(ProposerRubrique::class)->enregistrer($parEcole ? $mandat->user : $this->fondateur, $this->site->id, 'mot_direction', $parEcole ? $mandat->id : null,
+        ['statement_body' => $texte, 'statement_stated_on' => $jour, 'source_reference' => 'Appel fictif']);
+    $item = CampusSectionProposal::query()->where('operation', 'enregistrer')->sole();
+    $avertir = function () use ($voir, $phrase, $rubrique, $mandat): void {
+        $voir($this->fondateur, route('admin.rubriques.site', $rubrique))->assertSeeText($phrase);
+        $voir(null, AdressesEcole::rubrique($this->site, 'mot_direction', $mandat))->assertSeeText($phrase);
+    };
+    $avertir();
+    // Préparé par NTanova : l'école confirme depuis « Ma page », c'est là qu'elle doit le lire.
+    if (! $parEcole) {
+        $voir(null, AdressesEcole::maPage($this->site, $mandat))->assertSeeText($phrase);
+    }
+    expect(fn () => app(PublierRubrique::class)->handle($this->fondateur, $this->site->id, $item->id, 1))->toThrow(Exception::class);
+    app(SuivreRubrique::class)->agir($parEcole ? $this->fondateur : $mandat->user, $this->site->id, $item->id, $parEcole ? null : $mandat->id, ['geste' => $parEcole ? 'approuver' : 'confirmer', 'revision' => 1]);
+    $avertir();
+    app(PublierRubrique::class)->handle($this->fondateur, $this->site->id, $item->id, 2);
+    expect($this->site->refresh()->statement_body)->toBe($texte);
+    // Un nouveau mot a paru à deux : l'avertissement ne suit pas l'école pour toujours.
+    $voir(null, AdressesEcole::rubrique($this->site, 'mot_direction', $mandat))->assertDontSeeText('Un mot a été retiré à la demande d’une personne.');
+})->with([
+    'le même, écrit autrement' => ['BIENVENUE a l’ecole.   Demandez Clarisse Exemple', 'Ce mot a été retiré à la demande d’une personne.'],
+    'un autre' => ['Bienvenue à tous.', 'Un mot a été retiré à la demande d’une personne.'],
+])->with(['préparé par NTanova' => false, 'envoyé par l’école' => true]);
+
 test('l’écran montre les autres textes et n’affirme jamais qu’une personne n’y est plus', function () {
     $this->site->forceFill(['landmark' => 'Derrière la maison de Clarisse Exemple', 'curriculum_note' => 'Cours du soir avec Clarisse Exemple'])->save();
     $demande = ($this->verifiee)($this->fondateur, 'personne');
@@ -356,7 +396,8 @@ test('une fois le retrait fait, la liste, « À traiter » et le dossier disent 
     ouvrirEnInterne($this->fondateur, route('admin.messages.index'))->assertSeeText('Urgent');
     ($this->agir)($this->fondateur, $demande, ['geste' => 'retirer', 'quoi' => 'telephone', 'cible' => NUMERO_RETIRE])->assertSessionHasNoErrors();
 
-    ouvrirEnInterne($this->fondateur, route('admin.messages.index'))->assertDontSeeText('Urgent')->assertSeeText('À répondre');
+    ouvrirEnInterne($this->fondateur, route('admin.messages.index'))->assertDontSeeText('Urgent')->assertSeeText('À répondre')->assertSeeText('Une information retirée de la page');
+    ($this->lire)($this->fondateur, $demande)->assertSeeText('Une information retirée de la page')->assertDontSeeText('Une information à retirer');
     $file = app(DemandesATraiter::class)->lire($this->fondateur, $this->fondateur->gestesInternes());
     expect($file['nombres'])->toMatchArray(['verifier' => 0, 'messages' => 1])->and($file['premierRetrait'])->toBeNull()
         ->and($file['lignes']->items()[0])->etat->toBe('À répondre')->retrait->toBeFalse()->changement->toBe('Retrait fait. Il reste à répondre à la personne.');

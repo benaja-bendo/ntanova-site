@@ -12,6 +12,16 @@ final class MotsDesMessages
         'erreur' => 'Une erreur sur une page', 'retrait' => 'Une information à retirer de la page',
     ];
 
+    /** Le titre suit l'état : une fois décidé, un retrait n'est plus « à retirer ». */
+    public static function titre(string $nature, ?string $decision): string
+    {
+        return match (true) {
+            $nature !== 'retrait' || $decision === null => self::NATURES[$nature],
+            $decision === 'retiree' => 'Une information retirée de la page',
+            default => 'Une demande de retrait',
+        };
+    }
+
     /** Les mêmes, courts, pour un filtre. */
     public const FILTRES = ['retrait' => 'Retraits', 'erreur' => 'Erreurs', 'absente' => 'Écoles absentes', 'contact' => 'Autres messages'];
 

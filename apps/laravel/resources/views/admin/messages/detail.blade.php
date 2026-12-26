@@ -9,7 +9,7 @@
     $fixe = isset(Traiter::LIBELLES[$message->decision]);
     $coordonnee = $message->opened_at ? ($message->contenu()['coordonnee'] ?? null) : null;
 @endphp
-<x-mise-en-page :titre="MotsDesMessages::NATURES[$message->kind]">
+<x-mise-en-page :titre="MotsDesMessages::titre($message->kind, $message->decision)">
     @unless (Place::portee(request()))<a class="lien-compte" href="{{ route('admin.messages.index') }}">Messages</a>@endunless
     <p class="indication">Reçu le {{ Enseignement::date($message->received_at) }} à {{ $message->received_at->timezone('Africa/Brazzaville')->format("G\u{A0}\\h\u{A0}i") }} · Référence {{ $message->id }}</p>
     @if (! $message->opened_at)

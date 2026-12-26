@@ -33,7 +33,7 @@
         @if ($item->urgent && filled($item->urgent_reason))
             <p><strong>Motif d’urgence :</strong> {{ $item->urgent_reason }}</p>
         @endif
-        @if ($suivi->ouverte)<x-photo-retiree :item="$item" :site="$site" :ecole="(bool) $mandat"/>@endif
+        @if ($suivi->ouverte)<x-photo-retiree :item="$item" :site="$site" :ecole="(bool) $mandat"/><x-mot-retire :item="$item" :site="$site" :ecole="(bool) $mandat"/>@endif
     </x-slot:alerte>
     <x-slot:suite>
         @if ($suivi->ouverte && ($photo['kind'] ?? null) === 'cover')

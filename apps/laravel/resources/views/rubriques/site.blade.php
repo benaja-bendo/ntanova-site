@@ -533,6 +533,7 @@
         @if ($autresSitesCommuns->isNotEmpty())
             <p class="indication"><strong>Portée commune :</strong> cette modification concerne aussi {{ $autresSitesCommuns->map(fn ($s) => $s->nomEtVille($autresSitesCommuns))->implode(' ; ') }}.</p>
         @endif
+        <x-mot-retire :site="$site" :ecole="(bool) $mandat"/>
         <form method="post" action="{{ $lienEnregistrer('mot_direction') }}" aria-labelledby="formulaire-rubrique" @if ($repris) data-non-envoye @endif>
             @csrf
             <label for="mot-corps">Mot de la direction (obligatoire, 600 caractères max)</label>
