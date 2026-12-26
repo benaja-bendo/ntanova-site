@@ -82,6 +82,12 @@ class FraisPublics
         return implode(' · ', [$contexte, ...self::prix($ligne)]);
     }
 
+    /** « Autre formation · Anglais · 2026-2027 · 15 000 FCFA… » se lit depuis « Anglais » ; sans nom de cours, rien ne s'ôte. */
+    public static function lue(string $ligne): string
+    {
+        return (string) preg_replace('/^'.self::CYCLES['autre_formation'].' · (?=[^·]+ · [^·]+ · (?:À partir de |De )?[\d\x{A0}]+FCFA )/u', '', $ligne);
+    }
+
     /** Le prix et ce qui l'accompagne, sans la classe ni l'année.
      * @param  array<string,mixed>  $ligne
      * @return non-empty-list<string>

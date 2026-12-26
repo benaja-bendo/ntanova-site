@@ -63,7 +63,7 @@
     @forelse ($accords as $item)
         <article class="dossier">
             <p>
-                <strong>{{ $item->section->titre() }}</strong> · version {{ $item->edition }}
+                <strong>{{ $item->section->titre() }}</strong>
                 · <x-ui.etat :ton="$item->pastille(true)">{{ $item->etat(true) }}</x-ui.etat>
             </p>
             @if (in_array($item->section, $lisibles, true))

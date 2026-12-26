@@ -65,7 +65,26 @@ test('d’autres heures certains jours s’ajoutent sans perdre les premières, 
         ->and(str_replace("\u{A0}", ' ', Enseignement::semaine($this->formation->sessions[0]['slots'])))->toBe(['Mardi et jeudi de 18 h à 20 h', 'Samedi de 9 h à 10 h 30']);
 });
 
-test('deux séances qui se chevauchent restent refusées', function () {
+test('deux cours qui se chevauchent restent refusées', function () {
     $page = ($this->page)(($this->envoyer)([['jours' => ['2'], 'debut' => '18:00', 'fin' => '20:00'], ['jours' => ['2'], 'debut' => '19:00', 'fin' => '21:00']])->assertStatus(422));
-    expect(($this->texte)($page->querySelector('#seances')))->toContain('Deux séances se chevauchent le même jour.');
+    expect(($this->texte)($page->querySelector('#seances')))->toContain('Deux cours se chevauchent le même jour.');
+});
+
+test('ajouter une formation demande l’essentiel ; le reste est replié, facultatif, et garde ce qui y est écrit', function () {
+    $adresse = AdressesEcole::formationsPreparer($this->site, 'creer', null, null, $this->direction);
+    $reponse = $this->actingAs($this->direction->user)->get($adresse)->assertOk();
+    $page = ($this->page)($reponse);
+    $champs = array_map(fn (Element $c): string => $c->getAttribute('name'), array_values(array_filter(iterator_to_array($page->querySelectorAll('#modifier :is(input, select):not([type=hidden])')), fn (Element $c): bool => ! $c->closest('details'))));
+    $reste = $page->querySelector('#modifier details:has([name=diplome])');
+    expect($champs)->toBe(['titre', 'cycle', 'duree', 'unite'])
+        ->and($reste->hasAttribute('open'))->toBeFalse()->and(($this->texte)($reste->querySelector('summary')))->toContain('facultatif')
+        ->and(($this->texte)($page->querySelector('main')))->not->toContain('grille', 'version', 'séance');
+
+    $saisie = ['titre' => 'Lingala', 'cycle' => 'autre_formation', 'duree' => '3', 'unite' => 'mois', 'date' => now('Africa/Brazzaville')->toDateString(), 'geste' => 'apercu', 'preuve' => preuveDeFormation($reponse)];
+    $page = ($this->page)($this->post($adresse, $saisie + ['rythmes' => ['soir']])->assertOk());
+    expect(($this->texte)($page->querySelector('main')))->toContain('Vérifiez votre demande', 'Lingala', '3 mois')
+        ->and($page->querySelector('details:has(> summary) details:has([name=diplome])')->hasAttribute('open'))->toBeTrue();
+
+    $page = ($this->page)($this->post($adresse, ['titre' => ''] + $saisie)->assertStatus(422));
+    expect($page->querySelectorAll('main .erreur')->length)->toBe(1);
 });

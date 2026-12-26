@@ -62,22 +62,40 @@ class AccordController extends Controller
     /**
      * Où en est la préparation des prix : ce qui a été écrit, sinon le refus repris, sinon ce que la page montre.
      *
-     * @return array{tarifs:list<array<string,mixed>>,change:bool,ouvert:int|null,copie:int|null,seul:bool,choix:array<string,string>,cycles:list<string>}
+     * Si d'autres prix ont paru depuis, « depasse » : la personne choisit avant de continuer.
+     *
+     * @return array{tarifs:list<array<string,mixed>>,base:string,depasse:bool,prixEnLigne:list<array<string,mixed>>,actuelle:string,change:bool,ouvert:int|null,copie:int|null,seul:bool,choix:array<string,string>,cycles:list<string>}
      */
     private function prix(Request $request, Campus $lieu, ?PublicationAgreement $reprise, ?PublicationAgreement $enLigne, bool $ancienne, bool $historique): array
     {
-        $prepares = is_array($request->old('tarifs')) && ! $request->old('prix') && ! $request->old('geste') ? BrouillonDeFrais::propres($request->old('tarifs')) : $this->brouillon->lire($lieu);
-        $tarifs = $prepares ?? $reprise->payload['tarifs'] ?? $enLigne->payload['tarifs'] ?? $this->brouillon->anciens($lieu);
+        $enPage = $enLigne->payload['tarifs'] ?? $this->brouillon->anciens($lieu);
+        $actuelle = $this->brouillon->base($lieu, $enLigne);
+        $brouillon = $this->brouillon->lire($lieu);
+        if (is_array($request->old('tarifs')) && ! $request->old('prix') && ! $request->old('geste')) {
+            $brouillon = ['tarifs' => BrouillonDeFrais::propres($request->old('tarifs')), 'base' => $this->base($request->old('base'), $lieu, $actuelle)];
+        }
+        $prepares = $brouillon['tarifs'] ?? $reprise->payload['tarifs'] ?? null;
+        $base = $brouillon['base'] ?? ($reprise ? $this->brouillon->baseDe($reprise, $lieu, $enLigne) : $actuelle);
+        $tarifs = $prepares ?? $enPage;
+        if ($prepares !== null && $base !== $actuelle) {
+            return ['tarifs' => $tarifs, 'base' => $base, 'depasse' => true, 'prixEnLigne' => $enPage, 'actuelle' => $actuelle, 'change' => true, 'ouvert' => null, 'copie' => null, 'seul' => false, 'choix' => [], 'cycles' => []];
+        }
         $rang = fn (string $champ): ?int => ($n = $request->integer($champ)) >= 1 && $n <= count($tarifs) ? $n - 1 : null;
         $ouvert = $tarifs === [] || ($request->query('prix') === 'nouveau' && count($tarifs) < BrouillonDeFrais::MAXIMUM) ? count($tarifs) : $rang('prix');
         $copie = $ouvert === null && ($n = $rang('copier')) !== null && BrouillonDeFrais::phrase($tarifs[$n]) !== null ? $n : null;
 
-        return ['tarifs' => $tarifs, 'change' => $prepares !== null || $reprise !== null, 'ouvert' => $ouvert, 'copie' => $copie, 'seul' => $copie !== null || ($ouvert !== null && ($request->query('prix') !== null || ($enLigne === null && ! $ancienne && ! $historique))),
+        return ['tarifs' => $tarifs, 'base' => $base, 'depasse' => false, 'prixEnLigne' => $enPage, 'actuelle' => $actuelle, 'change' => $prepares !== null, 'ouvert' => $ouvert, 'copie' => $copie, 'seul' => $copie !== null || ($ouvert !== null && ($request->query('prix') !== null || ($enLigne === null && ! $ancienne && ! $historique))),
             'choix' => $this->brouillon->choix($lieu), 'cycles' => $this->brouillon->cycles($lieu)];
     }
 
+    /** La version dont part une liste : ce que dit son formulaire, sinon ce que la préparation avait retenu. */
+    private function base(mixed $envoyee, Campus $lieu, string $actuelle): string
+    {
+        return is_string($envoyee) && $envoyee !== '' ? $envoyee : $this->brouillon->lire($lieu)['base'] ?? $actuelle;
+    }
+
     /** Un prix gardé, copié ou ôté dans la préparation : rien ne part à NTanova, rien ne change sur la page. */
-    public function preparer(Request $request): RedirectResponse
+    public function preparer(Request $request, AccordDePublication $accord): RedirectResponse
     {
         [$lieu, $choix] = $this->resoudreAccord($request, RubriquePublique::Frais);
         $suite = redirect()->to(AdressesEcole::accords($lieu, RubriquePublique::Frais, $choix));
@@ -87,6 +105,8 @@ class AccordController extends Controller
             return $suite->with('status', 'C’est abandonné. Votre page n’a pas changé.');
         }
         $tarifs = BrouillonDeFrais::propres($request->input('tarifs'));
+        // « Garder ma liste » vaut pour les prix en ligne que l'écran montrait, pas pour ceux qui auraient paru depuis.
+        $base = $this->base($request->input('base'), $lieu, $this->brouillon->base($lieu, $accord->enLigne($lieu, RubriquePublique::Frais)));
         $rang = $request->filled('oter') ? $request->integer('oter') : $request->integer('rang');
         $statut = null;
         if ($request->filled('oter')) {
@@ -97,6 +117,8 @@ class AccordController extends Controller
 
                 return $suite->with('status', 'Votre liste est vide. Votre page n’a pas changé.');
             }
+        } elseif ($request->input('geste') === 'maintenir') {
+            abort_if($tarifs === [], 404);
         } elseif ($request->input('geste') === 'copier') {
             abort_unless(isset($tarifs[$rang]), 404);
             $autres = $request->input('autres_classes');
@@ -107,7 +129,7 @@ class AccordController extends Controller
         if (count($tarifs) > BrouillonDeFrais::MAXIMUM) {
             throw ValidationException::withMessages(['classes' => 'Une page montre '.BrouillonDeFrais::MAXIMUM.' prix au plus. Choisissez moins de classes.']);
         }
-        $this->brouillon->garder($lieu, array_values($tarifs));
+        $this->brouillon->garder($lieu, array_values($tarifs), $base);
 
         return $statut ? $suite->with('status', $statut) : $suite;
     }
@@ -128,6 +150,16 @@ class AccordController extends Controller
     {
         $rubrique = $this->rubrique($request);
         [$lieu, $choix] = $this->resoudreAccord($request, $rubrique);
+        if ($rubrique === RubriquePublique::Frais) {
+            $actuelle = $this->brouillon->base($lieu, $accord->enLigne($lieu, $rubrique));
+            $base = $this->base($request->input('base'), $lieu, $actuelle);
+            // D'autres prix ont paru depuis : la liste reste ici, l'écran demande un choix. La preuve couvre ce qui changerait pendant l'envoi.
+            if ($base !== $actuelle) {
+                $this->brouillon->garder($lieu, BrouillonDeFrais::propres($request->input('tarifs')), $base);
+
+                return redirect()->to(AdressesEcole::accords($lieu, $rubrique, $choix));
+            }
+        }
         $accord->donner($request->user(), $choix->id, $lieu->id, $rubrique, $request->validated());
         if ($rubrique === RubriquePublique::Frais) {
             $this->brouillon->oublier($lieu);
@@ -159,14 +191,34 @@ class AccordController extends Controller
         $enLigne = $accord->enLigne($lieu, $rubrique);
         $retire = $accord->retirer($request->user(), $choix->id, $lieu->id, $rubrique, $id, $request->integer('revision'));
         $enseigne = $rubrique === RubriquePublique::Telephone ? $this->enseigne->public($lieu) : null;
+        $rendu = $retire && $rubrique === RubriquePublique::Frais && $this->rendre($id, $lieu, $enLigne);
 
-        return redirect()->to(AdressesEcole::accords($lieu, $rubrique, $choix))->with('status', match (true) {
+        $suite = redirect()->to(AdressesEcole::accords($lieu, $rubrique, $choix));
+        $envoi = PublicationAgreement::query()->findOrFail($id);
+        if ($retire && $rubrique === RubriquePublique::Telephone && $envoi->published_at === null) {
+            $suite->withInput(['numero' => $rubrique->affichage($envoi->payload['numero'])]);
+        }
+
+        return $suite->with('status', match (true) {
             ! $retire => $this->dejaRetire($rubrique, $id, $enseigne, $anciennes),
-            $enLigne?->id !== $id => 'Version retirée. Elle n’était pas en ligne : rien n’a quitté votre page.',
+            $rendu => 'C’est retiré. Vos prix sont toujours là : corrigez-les, puis envoyez-les de nouveau.',
+            $enLigne?->id !== $id => 'C’est retiré. Cet envoi n’était pas en ligne : rien n’a quitté votre page.',
             $enseigne !== null && TelephoneCongo::memesNumeros($enseigne, $enLigne->payload['numero']) => 'Accord retiré. Ce numéro reste sur votre page, comme numéro de l’enseigne. Pour l’ôter aussi, demandez son retrait urgent depuis « Ma page ».',
             $enseigne !== null => 'Retiré. Ce numéro n’est plus sur votre page, qui reste en ligne. Elle montre maintenant le numéro de l’enseigne : '.$rubrique->affichage('+'.$enseigne).'.',
             default => $this->parti($rubrique, count($enLigne->lignes())),
         });
+    }
+
+    /** Un envoi retiré avant de paraître redevient une préparation, sauf si la personne en écrit déjà une autre. */
+    private function rendre(string $id, Campus $lieu, ?PublicationAgreement $enLigne): bool
+    {
+        $envoi = PublicationAgreement::query()->findOrFail($id);
+        if ($envoi->published_at !== null || $envoi->note() || $this->brouillon->lire($lieu) !== null) {
+            return false;
+        }
+        $this->brouillon->garder($lieu, $envoi->payload['tarifs'], $this->brouillon->baseDe($envoi, $lieu, $enLigne));
+
+        return true;
     }
 
     /** Un deuxième appui redit ce qui est vrai de la page, sans laisser croire que ce geste vient d'agir. */
@@ -220,7 +272,7 @@ class AccordController extends Controller
             $confirmation->handle($request->user(), $direction->id, $lieu->id, $champs['preuve']);
 
             return redirect()->to(AdressesEcole::confirmer($lieu, $direction))
-                ->with('status', 'La direction a confirmé cette version de la page.');
+                ->with('status', 'C’est confirmé : la direction a relu la page telle qu’elle est aujourd’hui.');
         }
 
         if ($ancienneUrl && $lieu->public_number) {

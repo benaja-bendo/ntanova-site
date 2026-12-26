@@ -1,6 +1,8 @@
 @use('App\Actions\Pages\BrouillonDeFrais')
 @use('App\Actions\Pages\FraisPublics')
+@use('App\Enums\RubriquePublique')
 @use('App\Support\AdressesEcole')
+@use('App\Support\Enseignement')
 {{-- Les prix d'une école : la liste d'abord, puis un seul prix par écran. « tarifs » voyage dans le formulaire, l'envoi les contrôle tous. --}}
 @php
     $ici = fn (array $ajout = []): string => request()->fullUrlWithQuery(['prix' => null, 'copier' => null, ...$ajout]);
@@ -28,6 +30,7 @@
         @csrf
         <h2 id="titre-prix">{{ $actuel ? 'Changer ce prix' : ($tarifs ? 'Un autre prix' : 'Votre premier prix') }}</h2>
         <x-champs-caches nom="tarifs" :valeurs="$tarifs"/>
+        <input type="hidden" name="base" value="{{ $base }}">
         <input type="hidden" name="rang" value="{{ $ouvert }}">
         <label for="prix-choix">Pour quel cours ou quelle classe ?</label>
         <select id="prix-choix" name="prix[choix]" required data-choix-prix>
@@ -119,6 +122,7 @@
         <h2 id="titre-copie">Le même prix pour d’autres classes</h2>
         <p><strong>{{ BrouillonDeFrais::nom($tarifs[$copie]) }}</strong><br>{{ implode(' · ', BrouillonDeFrais::phrase($tarifs[$copie]) ?? []) }}</p>
         <x-champs-caches nom="tarifs" :valeurs="$tarifs"/>
+        <input type="hidden" name="base" value="{{ $base }}">
         <input type="hidden" name="rang" value="{{ $copie }}">
         @if ($restants = array_diff_key($choix, array_flip($pris)))
             <fieldset class="periodes">
@@ -135,45 +139,63 @@
         <button name="geste" value="copier" data-patience="Un instant…">Copier ce prix</button>
         <p><a class="lien-compte" href="{{ $ici() }}">Revenir à mes prix</a></p>
     </form>
+@elseif ($depasse)
+    {{-- La page a changé depuis la préparation : les deux listes se lisent, et rien ne part sans un choix. --}}
+    @php
+        $noms = fn (array $prix): array => array_values(array_unique(array_map(BrouillonDeFrais::nom(...), $prix)));
+        $perdus = array_values(array_diff($noms($prixEnLigne), $noms($tarifs)));
+    @endphp
+    <section id="page-changee" aria-labelledby="titre-page-changee">
+        <h2 id="titre-page-changee">Votre page a changé</h2>
+        <p>Vous aviez préparé des prix sans les envoyer. Depuis, les prix de votre page ne sont plus les mêmes. Lisez les deux listes, puis choisissez.</p>
+        <x-ui.bloc id="prix-en-ligne" aria-labelledby="titre-prix-en-ligne">
+            <h3 id="titre-prix-en-ligne">Aujourd’hui en ligne</h3>
+            @if ($prixEnLigne)@include('ecole.liste-prix', ['prix' => $prixEnLigne, 'gestes' => false])@else<p>Votre page ne montre aucun prix.</p>@endif
+            <form class="repartir" method="post" action="{{ $action }}">
+                @csrf
+                <button name="geste" value="abandonner" data-patience="Un instant…">{{ $prixEnLigne ? 'Repartir des prix en ligne' : 'Laisser ma page sans prix' }}</button>
+                <p class="indication">Votre liste préparée sera effacée.</p>
+            </form>
+        </x-ui.bloc>
+        <x-ui.bloc id="ma-liste" aria-labelledby="titre-ma-liste">
+            <h3 id="titre-ma-liste">Votre liste, pas encore envoyée</h3>
+            @include('ecole.liste-prix', ['prix' => $tarifs, 'gestes' => false])
+            @if ($perdus)<p><strong>Avec votre liste, {{ count($perdus) > 1 ? 'ces prix ne seraient plus' : 'un prix ne serait plus' }} sur votre page : {{ implode(', ', $perdus) }}.</strong></p>@endif
+            <form class="garder-ma-liste" method="post" action="{{ $action }}">
+                @csrf
+                <x-champs-caches nom="tarifs" :valeurs="$tarifs"/>
+                <input type="hidden" name="base" value="{{ $actuelle }}">
+                <button class="secondaire" name="geste" value="maintenir" data-patience="Un instant…">Garder ma liste</button>
+                <p class="indication">Rien n’est envoyé : vous la relirez d’abord.</p>
+            </form>
+        </x-ui.bloc>
+    </section>
 @else
     <section id="mes-prix" aria-labelledby="titre-mes-prix">
-        <h2 id="titre-mes-prix">{{ $change ? 'Ce que les familles liront' : 'Changer vos prix' }}</h2>
+        <h2 id="titre-mes-prix">{{ $change ? 'Ce que les familles liront' : 'Aujourd’hui en ligne' }}</h2>
         <x-erreur champ="tarifs" viser/>
         <form class="mes-prix" method="post" action="{{ $action }}">
         @csrf
         <x-champs-caches nom="tarifs" :valeurs="$tarifs"/>
-        <ul class="liste-prix">
-            @foreach ($tarifs as $rang => $tarif)
-                <li>
-                    <h3>{{ BrouillonDeFrais::nom($tarif) }}</h3>
-                    @if ($phrase = BrouillonDeFrais::phrase($tarif))
-                        <p class="prix-dit">{{ $phrase[1] }}</p>
-                        <p class="indication">{{ implode(' · ', [$phrase[0], ...array_slice($phrase, 2)]) }}</p>
-                    @else
-                        <p class="erreur">Il manque quelque chose à ce prix. Touchez « Changer ».</p>
-                    @endif
-                    @foreach ($errors->get('tarifs.'.$rang.'.*') as $messages)
-                        <p class="erreur" role="alert">{{ $messages[0] }}</p>
-                    @endforeach
-                    <div class="gestes-prix">
-                        <a href="{{ $ici(['prix' => $rang + 1]) }}">Changer</a>
-                        @if ($phrase && count($tarifs) < BrouillonDeFrais::MAXIMUM)<a href="{{ $ici(['copier' => $rang + 1]) }}">Copier pour d’autres</a>@endif
-                        <button class="secondaire" name="oter" value="{{ $rang }}" data-patience="Un instant…">Ôter</button>
-                    </div>
-                </li>
-            @endforeach
-        </ul>
+        <input type="hidden" name="base" value="{{ $base }}">
+        @include('ecole.liste-prix', ['prix' => $tarifs, 'gestes' => true])
         </form>
+        @if (! $change && $enLigne)
+            <p class="indication">Publication autorisée le {{ Enseignement::date($enLigne->jour()) }}.@isset($enLigne->payload['fin']) Dernier jour autorisé : {{ Enseignement::date($enLigne->payload['fin']) }}.@endisset</p>
+        @elseif (! $change && $ancienne)
+            <p class="indication">Repris de l’ancien site NTanova · Publication autorisée le {{ collect($ancienne['dates'])->map(fn (string $jour): string => Enseignement::date($jour))->join(', ', ' et le ') }}.</p>
+        @endif
         @if (count($tarifs) < BrouillonDeFrais::MAXIMUM)
             <p><x-ui.bouton href="{{ $ici(['prix' => 'nouveau']) }}" second>Ajouter un prix</x-ui.bouton></p>
         @endif
         @if ($change && $tarifs)
-            <form method="post" action="{{ AdressesEcole::accordsDonner($site, \App\Enums\RubriquePublique::Frais, $mandat) }}" aria-labelledby="titre-envoi">
+            <form method="post" action="{{ AdressesEcole::accordsDonner($site, RubriquePublique::Frais, $mandat) }}" aria-labelledby="titre-envoi">
                 @csrf
                 <h2 id="titre-envoi">Envoyer à NTanova</h2>
                 <p>{{ $enLigne || $ancienne ? 'Cette liste remplacera tous les prix de votre page, après vérification.' : 'NTanova vérifie, puis ces prix paraissent sur votre page.' }}</p>
                 <input type="hidden" name="preuve" value="{{ $preuve }}">
                 <x-champs-caches nom="tarifs" :valeurs="$tarifs"/>
+                <input type="hidden" name="base" value="{{ $base }}">
                 <details @if ($errors->has('fin')) open @endif>
                     <summary>Arrêter de montrer ces prix à une date (facultatif)</summary>
                     <label for="fin">Dernier jour sur votre page</label>
@@ -188,6 +210,14 @@
                 @csrf
                 <button class="secondaire" name="geste" value="abandonner" data-patience="Un instant…">Tout abandonner</button>
             </form>
+        @endif
+        @if ($enLigne || $ancienne)
+            <details id="retirer-prix" @if ($errors->has('retrait')) open @endif>
+                <summary>{{ $change ? 'Voir ou retirer les prix en ligne aujourd’hui' : (count($prixEnLigne) > 1 ? 'Retirer ces prix de votre page' : 'Retirer ce prix de votre page') }}</summary>
+                @if ($change)@include('ecole.liste-prix', ['prix' => $prixEnLigne, 'gestes' => false])@endif
+                <x-retirer-en-ligne :action="$enLigne ? AdressesEcole::accordsRetirer($site, RubriquePublique::Frais, $enLigne, $mandat) : AdressesEcole::retirerAncienPrix($site, $mandat)"
+                    :champ="$enLigne ? 'revision' : 'ancienne'" :valeur="$enLigne ? $enLigne->revision : $ancienne['preuve']" :ceci="count($prixEnLigne) > 1 ? 'ces prix' : 'ce prix'"/>
+            </details>
         @endif
     </section>
 @endif

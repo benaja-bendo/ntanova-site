@@ -9,7 +9,8 @@
     @endunless
     @if ($peutEnvoyer)
         @if ($apercu)
-            <h2>Aperçu pour les familles</h2>
+            <h2>Relisez, puis envoyez</h2>
+            <p class="prix-dit">{{ PageProposal::phrase($apercu) }}</p>
             <div class="dossier"><x-comparaison :comparaison="$comparaison"/></div>
             <p>L’équipe NTanova vérifiera cette demande avant publication.</p>
             <form method="POST" action="{{ route('horaires.fiche', [$mandat, $site]) }}">@csrf
@@ -21,15 +22,17 @@
             </form>
         @else
             <form method="POST" action="{{ route('horaires.fiche', [$mandat, $site]) }}">@csrf
-                <fieldset class="dossier">
-                    <legend>Proposer d’autres horaires</legend>
+                <fieldset class="jours">
+                    <legend>À quels moments avez-vous cours ?</legend>
                     @foreach (PageProposal::HORAIRES as $cle => $libelle)
                         <label><input type="checkbox" name="horaires[]" value="{{ $cle }}" @checked(in_array($cle, (array) old('horaires', $site->shifts), true))> {{ $libelle }}</label>
                     @endforeach
-                    <input type="hidden" name="version" value="{{ $site->page_version }}">
-                    <input type="hidden" name="envoi" value="{{ $envoi }}">
-                    <button name="geste" value="apercu">Vérifier avant l’envoi</button>
                 </fieldset>
+                <x-erreur champ="horaires" viser/>
+                <p class="indication">Touchez tous les moments qui conviennent. Les jours et les heures exactes se donnent pour chaque groupe, dans « Formations ».</p>
+                <input type="hidden" name="version" value="{{ $site->page_version }}">
+                <input type="hidden" name="envoi" value="{{ $envoi }}">
+                <button name="geste" value="apercu" data-patience="Un instant…">Voir le résumé</button>
             </form>
         @endif
     @elseif ($peutProposer)

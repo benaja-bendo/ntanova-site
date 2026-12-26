@@ -5,7 +5,7 @@
     <p>{{ \App\Models\PageProposal::libelle($site->shifts) }}</p>
     @foreach ($rubriques as $section=>$rubrique)
         <h3>{{ \App\Enums\RubriquePublique::from($section)->titre() }}</h3>
-        @foreach ($rubrique['lignes'] as $ligne)<p>{{ $ligne }}</p>@endforeach
+        @foreach ($rubrique['lignes'] as $ligne)<p>{{ \App\Enums\RubriquePublique::from($section)->affichage($ligne) }}</p>@endforeach
     @endforeach
     <p><a href="{{ $site->adressePublique() }}/">Consulter la page publique</a></p>
     <p><x-niveau :niveau="$niveau->niveau"/></p>

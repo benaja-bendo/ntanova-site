@@ -22,11 +22,6 @@
             <p>Pour ôter ce numéro, la personne qui tient la page de votre école demande son retrait urgent.</p>
         @endif
     @else
-    <form method="post" action="{{ $action }}">
-        @csrf
-        <input type="hidden" name="{{ $champ }}" value="{{ $valeur }}">
-        <x-ui.confirmation name="retrait" value="on">Je retire {{ $ceci }}. Ma page, elle, reste en ligne.</x-ui.confirmation>
-        <button class="secondaire">Retirer {{ $ceci }}</button>
-    </form>
+    <x-retirer-en-ligne :action="$action" :champ="$champ" :valeur="$valeur" :ceci="$ceci"/>
     @endif
 </x-ui.bloc>

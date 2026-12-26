@@ -29,7 +29,7 @@ test('chaque sorte de demande dit le même état avec le même mot', function (s
     'pas encore en ligne' => ['acceptee', 'Acceptée, bientôt en ligne', 'À publier'],
     'refusée' => ['refusee', 'Refusée', 'Refusée'],
     'retirée' => ['retiree', 'Demande retirée', 'Demande retirée'],
-    'dépassée' => ['remplacee', 'Version remplacée ou retirée', 'Version remplacée ou retirée'],
+    'dépassée' => ['remplacee', 'Remplacée ou retirée', 'Version remplacée ou retirée'],
 ]);
 
 test('l’accord et la première publication suivent les mêmes mots', function () {

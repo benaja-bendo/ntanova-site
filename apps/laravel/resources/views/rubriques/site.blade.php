@@ -162,7 +162,7 @@
             @php
                 $estMasquee = in_array($media->id, $mediasMasques ?? [], true);
             @endphp
-            <article class="dossier">
+            <article class="dossier photo-en-ligne">
                 <p>
                     <strong>{{ ContenuRubrique::GENRES_MEDIA[$media->kind] ?? ($media->kind === 'signboard' ? 'Photo d’enseigne' : $media->kind) }}</strong>@if ($media->caption) · {{ $media->caption }}@endif
                     @if ($estMasquee)<x-ui.etat ton="urgent">Masquée en public · Retrait urgent en relecture</x-ui.etat>@endif
@@ -354,12 +354,22 @@
             <button type="submit">{{ $boutonEnvoi }}</button>
         </form>
     @elseif ($rubrique === 'enseignement')
+        @if ($mandat)
+            <section aria-labelledby="titre-horaires">
+                <h3 id="titre-horaires">Horaires</h3>
+                <p>Aujourd’hui : {{ PageProposal::libelle($horairesActifs) }}</p>
+                @if ($horairesEnCours)
+                    <p>Proposés : {{ PageProposal::libelle($horairesEnCours->shifts) }} · {{ $horairesEnCours->etat((bool) $mandat) }}</p>
+                @endif
+                <p><x-ui.bouton href="{{ route('horaires.fiche', [$mandat, $site]) }}" second>Changer les horaires</x-ui.bouton></p>
+            </section>
+        @endif
         <form method="post" action="{{ $lienEnregistrer('enseignement') }}" aria-labelledby="formulaire-rubrique" @if ($repris) data-non-envoye @endif>
             @csrf
             <fieldset class="mt-4">
                 <legend>Cycles et niveaux enseignés sur ce site (obligatoire, un au moins)</legend>
                 <x-erreur champ="cycles" viser/>
-                <div class="cases-grille">
+                <div class="jours">
                     @foreach (Enseignement::CYCLES as $cle => $libelle)
                         <label><input type="checkbox" name="cycles[]" value="{{ $cle }}" @checked(in_array($cle, $coches('cycles', $cyclesActifs), true))> {{ $libelle }}</label>
                     @endforeach
@@ -368,32 +378,23 @@
             <fieldset class="mt-4">
                 <legend>Langues d’enseignement (facultatif)</legend>
                 <x-erreur champ="teaching_languages" viser/>
-                <div class="cases-grille">
+                <div class="jours">
                     @foreach (ContenuRubrique::LANGUES as $cle => $libelle)
                         <label><input type="checkbox" name="teaching_languages[]" value="{{ $cle }}" @checked(in_array($cle, $coches('teaching_languages', $languesActives), true))> {{ $libelle }}</label>
                     @endforeach
                 </div>
             </fieldset>
-            @if ($mandat)
-                <fieldset class="mt-4">
-                    <legend>Horaires</legend>
-                    <p>Aujourd’hui : {{ PageProposal::libelle($horairesActifs) }}</p>
-                    @if ($horairesEnCours)
-                        <p>Proposés : {{ PageProposal::libelle($horairesEnCours->shifts) }} · {{ $horairesEnCours->etat((bool) $mandat) }}</p>
-                    @endif
-                    <p><x-ui.bouton href="{{ route('horaires.fiche', [$mandat, $site]) }}" second>Changer les horaires</x-ui.bouton></p>
-                </fieldset>
-            @else
+            @unless ($mandat)
                 <fieldset class="mt-4">
                     <legend>Horaires (facultatif)</legend>
                     <x-erreur champ="shifts" viser/>
-                    <div class="cases-grille">
+                    <div class="jours">
                         @foreach (PageProposal::HORAIRES as $cle => $libelle)
                             <label><input type="checkbox" name="shifts[]" value="{{ $cle }}" @checked(in_array($cle, $coches('shifts', $horairesActifs), true))> {{ $libelle }}</label>
                         @endforeach
                     </div>
                 </fieldset>
-            @endif
+            @endunless
             <label for="ens-note">Précision sur le programme (facultative, 300 caractères max)</label>
             <textarea id="ens-note" name="curriculum_note" rows="3" maxlength="300">{{ $saisi('curriculum_note', $site->curriculum_note) }}</textarea>
             <x-erreur champ="curriculum_note" viser/>
@@ -543,7 +544,10 @@
             <button type="submit">{{ $boutonEnvoi }}</button>
         </form>
     @elseif ($rubrique === 'photos')
-        <form method="post" enctype="multipart/form-data" action="{{ $lienEnregistrer('photos') }}" aria-labelledby="formulaire-rubrique" @if ($repris) data-non-envoye @endif>
+        @if ($mandat)
+            @include('rubriques.envoi-photos', ['action' => $lienEnregistrer('photos'), 'retour' => AdressesEcole::rubrique($site, 'photos', $mandat)])
+        @endif
+        <form method="post" enctype="multipart/form-data" action="{{ $lienEnregistrer('photos') }}" aria-labelledby="formulaire-rubrique" @if ($mandat) data-envoi-simple @endif @if ($repris) data-non-envoye @endif>
             @csrf
             <label for="ph-kind">Emplacement (obligatoire)</label>
             <select id="ph-kind" name="kind" required>

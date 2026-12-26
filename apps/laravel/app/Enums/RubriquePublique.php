@@ -63,9 +63,12 @@ enum RubriquePublique: string
         };
     }
 
-    /** Une ligne telle qu'elle se lit à l'écran : le numéro s'espace, sa valeur ne change pas. */
+    /**
+     * Une ligne telle qu'elle se lit à l'écran : le numéro s'espace, le nom d'un cours se passe de « Autre formation ».
+     * La ligne elle-même ne change pas : les preuves et les retraits déjà notés la gardent telle quelle.
+     */
     public function affichage(string $ligne): string
     {
-        return $this === self::Telephone ? TelephoneCongo::lisible($ligne) ?? $ligne : $ligne;
+        return $this === self::Telephone ? TelephoneCongo::lisible($ligne) ?? $ligne : FraisPublics::lue($ligne);
     }
 }

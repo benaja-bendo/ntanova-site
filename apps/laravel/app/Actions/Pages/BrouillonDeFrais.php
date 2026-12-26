@@ -5,6 +5,7 @@ namespace App\Actions\Pages;
 use App\Models\Campus;
 use App\Models\CampusFee;
 use App\Models\CampusProgram;
+use App\Models\PublicationAgreement;
 use Illuminate\Contracts\Session\Session;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
@@ -26,16 +27,31 @@ final readonly class BrouillonDeFrais
 
     public function __construct(private Session $session) {}
 
-    /** @return list<array<string,mixed>>|null */
+    /** @return array{tarifs:list<array<string,mixed>>,base:string}|null */
     public function lire(Campus $site): ?array
     {
         return $this->session->get($this->cle($site));
     }
 
     /** @param list<array<string,mixed>> $tarifs */
-    public function garder(Campus $site, array $tarifs): void
+    public function garder(Campus $site, array $tarifs, string $base): void
     {
-        $this->session->put($this->cle($site), $tarifs);
+        $this->session->put($this->cle($site), compact('tarifs', 'base'));
+    }
+
+    /**
+     * Les prix que la page montre, en une empreinte : une préparation retient celle dont elle est partie. Les mêmes prix
+     * republiés gardent la même empreinte, il n'y a alors rien à choisir.
+     */
+    public function base(Campus $site, ?PublicationAgreement $enLigne): string
+    {
+        return hash('sha256', json_encode(array_map(FraisPublics::texte(...), $enLigne->payload['tarifs'] ?? $this->anciens($site)), JSON_THROW_ON_ERROR));
+    }
+
+    /** D'où part un envoi qu'on reprend : la page d'aujourd'hui, sauf si d'autres prix y ont paru depuis. */
+    public function baseDe(PublicationAgreement $envoi, Campus $site, ?PublicationAgreement $enLigne): string
+    {
+        return $enLigne?->published_at?->isAfter($envoi->agreed_at) ? 'depassee' : $this->base($site, $enLigne);
     }
 
     public function oublier(Campus $site): void

@@ -14,6 +14,7 @@ use App\Models\CampusPublicationProposal;
 use App\Models\CampusSectionProposal;
 use App\Models\PageProposal;
 use App\Models\SchoolMembership;
+use Dom\HTMLDocument;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Str;
 use Illuminate\Testing\TestResponse;
@@ -118,13 +119,13 @@ test('deux changements d’horaires se suivent sans attendre la vérification du
     ($this->mettreEnLigne)($premier);
     $premier->refresh()->forceFill(['status' => $etat])->save();
 
-    $this->actingAs($this->mandat->user)->get($this->url)->assertOk()->assertSee('Vérifier avant l’envoi');
+    $this->actingAs($this->mandat->user)->get($this->url)->assertOk()->assertSee('Voir le résumé');
     $second = ($this->demander)(['journee']);
     expect($premier->fresh()->status)->toBe($etat);
     ($this->mettreEnLigne)($second);
     expect($premier->fresh()->status)->toBe('remplacee');
     $this->actingAs($this->mandat->user)->get(route('ecole.page.historique', $this->site->public_number))->assertOk()
-        ->assertSeeText('Toute la journée')->assertSeeText('Version remplacée ou retirée');
+        ->assertSeeText('Toute la journée')->assertSeeText('Remplacée ou retirée');
 
     ($this->constater)();
     expect($second->fresh()->status)->toBe('constatee')->and($premier->fresh()->status)->toBe('remplacee');
@@ -151,7 +152,7 @@ test('des horaires vraiment changés entre-temps opposent la demande, sans la la
     ($this->decider)($horaires, 'preciser', 'Lesquels garder ?')->assertSessionHasNoErrors();
     ($this->reagir)($horaires, 'repondre', 'Les miens.')->assertSessionHasErrors('conflit');
     $this->actingAs($this->mandat->user)->get($this->url)->assertSeeText($message)->assertSeeText('Votre demande est dépassée.')
-        ->assertDontSee('value="repondre"', false)->assertSee('value="retirer"', false)->assertSee('Vérifier avant l’envoi');
+        ->assertDontSee('value="repondre"', false)->assertSee('value="retirer"', false)->assertSee('Voir le résumé');
 
     // La nouvelle demande prend la place de celle qui est dépassée.
     $nouvelle = ($this->demander)(['journee']);
@@ -184,7 +185,7 @@ test('un second envoi et une décision déjà prise se disent avec des mots', fu
     $collegue = SchoolMembership::factory()->gestionnaire($this->site)->create();
     ($this->envoyer)(['journee'], mandat: $collegue)->assertSessionHasErrors('horaires');
     $this->get(route('horaires.fiche', [$collegue, $this->site]))->assertOk()->assertSeeText('Une autre personne de votre équipe a envoyé cette demande')
-        ->assertDontSee('value="retirer"', false)->assertDontSee('Vérifier avant l’envoi');
+        ->assertDontSee('value="retirer"', false)->assertDontSee('Voir le résumé');
     ($this->decider)($item, 'approuver')->assertSessionHasNoErrors();
     ($this->decider)($item, 'refuser', 'Trop tard.', 1)->assertSessionHasErrors('demande');
     ($this->reagir)($item, 'retirer')->assertSessionHasNoErrors();
@@ -273,4 +274,19 @@ test('publier les horaires d’un brouillon clôt la première publication prép
     $preparation->save();
     ($this->mettreEnLigne)(($this->demander)(['soir']));
     expect($preparation->fresh()->status)->toBe('remplacee');
+});
+
+test('l’école touche ses moments et relit une phrase avant d’envoyer ; rien n’est choisi à sa place', function () {
+    $this->site->forceFill(['shifts' => []])->save();
+    $page = HTMLDocument::createFromString($this->actingAs($this->mandat->user)->get($this->url)->assertOk()->getContent(), LIBXML_NOERROR);
+    expect($page->querySelectorAll('.jours input[name="horaires[]"]')->length)->toBe(4)->and($page->querySelectorAll('.jours input[checked]')->length)->toBe(0);
+
+    $envoi = $page->querySelector('[name=envoi]')->getAttribute('value');
+    $version = $page->querySelector('input[name=version]')->getAttribute('value');
+    $this->post($this->url, ['geste' => 'apercu', 'version' => $version, 'envoi' => $envoi, 'horaires' => ['soir', 'matin', 'apres_midi']])->assertOk()
+        ->assertSeeText('Les cours ont lieu le matin, l’après-midi et le soir.');
+    $this->from($this->url)->post($this->url, ['geste' => 'apercu', 'version' => $version, 'envoi' => $envoi])->assertRedirect($this->url);
+    $page = HTMLDocument::createFromString($this->get($this->url)->getContent(), LIBXML_NOERROR);
+    expect(array_map(fn ($e) => trim($e->textContent), iterator_to_array($page->querySelectorAll('main .erreur'))))->toBe(['Choisissez au moins un horaire.'])
+        ->and(PageProposal::count())->toBe(0);
 });

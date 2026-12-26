@@ -1,5 +1,5 @@
 // Un fichier refusé se dit dès qu'il est choisi, avant l'envoi : rien de ce qui est écrit ne se perd.
-const champ = document.querySelector('[data-octets]');
+const champ = document.querySelector('input[data-octets]');
 if (champ) {
     const refus = document.getElementById(champ.getAttribute('aria-describedby'));
     champ.addEventListener('change', () => {

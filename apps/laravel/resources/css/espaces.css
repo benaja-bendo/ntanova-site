@@ -358,6 +358,24 @@
     .apercu-cadrage img { display: block; width: auto; height: auto; max-width: 100%; max-height: 16rem; border-radius: var(--rayon-m); background: var(--fond-bande); }
     .cadrage-ordinateur { width: 17rem; }
     .cadrage-telephone { width: 13rem; }
+    .cadrage-liste img { width: 6rem; height: 6rem; border-radius: var(--rayon-s); object-fit: cover; }
+    .cadrage-liste { width: 8rem; }
+    .boutons-photos { display: flex; flex-wrap: wrap; gap: .5rem; }
+    .app .boutons-photos button { width: auto; min-height: 2.75rem; margin: 0; }
+    .boutons-photos button:disabled { opacity: .45; }
+    .app .cartes-photos { display: grid; gap: .75rem; margin: 0; padding: 0; list-style: none; }
+    .cartes-photos > li { display: grid; grid-template-columns: minmax(0, 1fr); gap: .5rem 1rem; margin: 0; padding: .75rem; border: 1px solid var(--trait-fort); border-radius: var(--rayon-s); background: var(--fond-releve); }
+    .cartes-photos img { width: 100%; max-height: 13rem; border-radius: var(--rayon-s); object-fit: contain; background: var(--fond-bande); }
+    .cartes-photos p { margin-block: 0 .5rem; }
+    .app .photo-en-ligne { display: grid; grid-template-columns: 7.5rem minmax(0, 1fr); gap: .35rem 1rem; align-items: start; }
+    .app .photo-en-ligne > p { margin: 0; }
+    .photo-en-ligne > :not(:has(img)) { grid-column: 2; }
+    .photo-en-ligne > p:has(img) { grid-column: 1; grid-row: 1 / span 2; }
+    .photo-en-ligne img { display: block; width: 100%; max-height: 7.5rem; border-radius: var(--rayon-s); object-fit: contain; background: var(--fond-bande); }
+    .galerie-apercu { display: grid; grid-template-columns: repeat(auto-fill, minmax(9rem, 1fr)); align-items: start; gap: .75rem; margin-block: .75rem 1rem; }
+    .galerie-apercu figure { margin: 0; }
+    .galerie-apercu img { display: block; width: 100%; height: auto; max-height: 13rem; border-radius: var(--rayon-m); object-fit: scale-down; background: var(--fond-bande); }
+    @media (min-width: 40rem) { .cartes-photos > li { grid-template-columns: 14rem minmax(0, 1fr); } }
     .rapprochement { margin-block: 1.25rem; }
     .rapprochement > div { display: grid; gap: .5rem; }
     .rapprochement label:has(input) {

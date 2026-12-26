@@ -323,7 +323,7 @@ final class MaPageController extends Controller
                 $item instanceof CampusSectionProposal => ContenuRubrique::detail($item),
                 $item instanceof ProgramProposal => ElementFormation::resume($item),
                 $item instanceof PageProposal => PageProposal::libelle($item->shifts),
-                default => implode(' · ', $item->lignes()),
+                default => implode(' · ', array_map($item->section->affichage(...), $item->lignes())),
             },
             'etat' => $item->etat(true),
             'pastille' => 'pastille-urgent',

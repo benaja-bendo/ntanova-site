@@ -20,8 +20,8 @@
     @if (session('status') && ! $public)
         <x-ui.message ton="succes" role="status">{{ __(session('status')) }}</x-ui.message>
     @endif
-    {{-- Un prix ou une heure se corrige sur place : le message se lit près du champ, une seule fois. --}}
-    @if (! $public && $errors->any() && ! \Illuminate\Support\Str::startsWith($errors->keys()[0], ['prix.', 'plages.']))
+    {{-- Dans l'espace d'une école, une erreur déjà écrite près de son champ ne se répète pas en tête. --}}
+    @if (! $public && $errors->any() && ! ($cadre?->espace === 'ecole' && preg_match('/class="erreur"[^>]*>\s*'.preg_quote(e($errors->first()), '/').'/u', (string) $slot)))
         <p class="erreur" role="alert">{{ $errors->first() }}</p>
     @endif
     {{ $slot }}

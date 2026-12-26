@@ -21,7 +21,7 @@ final class ContenuFormation
 {
     /** Les noms lus à l'écran, repris tels quels dans les erreurs. */
     public const NOMS = [
-        'cycle' => '« Niveau proposé sur ce site »', 'titre' => '« Nom de la formation »', 'diplome' => '« Diplôme »', 'serie' => '« Série »', 'domaine' => '« Domaine »', 'duree' => '« Durée »', 'unite' => '« Unité »',
+        'cycle' => '« À qui s’adresse-t-elle ? »', 'titre' => '« Nom de la formation »', 'diplome' => '« Diplôme »', 'serie' => '« Série »', 'domaine' => '« Domaine »', 'duree' => '« Durée »', 'unite' => '« Unité »',
         'rythmes' => '« Quand ont lieu les cours ? »', 'rythmes.*' => '« Quand ont lieu les cours ? »', 'admission' => '« Niveau d’admission »', 'selection' => '« Mode de sélection »',
         'emetteur' => '« Organisme qui délivre le diplôme »', 'groupe' => '« Nom du groupe »', 'etat' => '« Places »', 'debut' => '« Date de début »', 'fin' => '« Date de fin »',
         'seances.*.jour' => '« Quels jours »', 'seances.*.debut' => '« De »', 'seances.*.fin' => '« À »', 'date' => '« Date du renseignement »', 'motif' => '« Pourquoi »',
@@ -320,12 +320,12 @@ final class ContenuFormation
                 continue;
             }
             if (! isset($ligne['jour'],$ligne['debut'],$ligne['fin']) || $ligne['fin'] <= $ligne['debut']) {
-                throw ValidationException::withMessages(["seances.$i" => 'Séance '.($i + 1).' : il faut un jour, une heure de début et une heure de fin plus tardive.']);
+                throw ValidationException::withMessages(["seances.$i" => 'Pour chaque cours, il faut un jour, une heure de début et une heure de fin plus tardive.']);
             }
             $jour = (int) $ligne['jour'];
             foreach ($creneaux as $precedent) {
                 if ($precedent['day'] === $jour && $ligne['debut'] < $precedent['end'] && $ligne['fin'] > $precedent['start']) {
-                    throw ValidationException::withMessages(["seances.$i" => 'Deux séances se chevauchent le même jour.']);
+                    throw ValidationException::withMessages(["seances.$i" => 'Deux cours se chevauchent le même jour.']);
                 }
             }
             $creneaux[] = ['day' => $jour, 'start' => $ligne['debut'], 'end' => $ligne['fin']];

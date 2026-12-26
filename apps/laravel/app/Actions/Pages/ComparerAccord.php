@@ -68,7 +68,7 @@ final readonly class ComparerAccord
         $ancienne = $enLigne ? 'Publication autorisée le '.Enseignement::date($enLigne['date']) : '';
 
         return [
-            [['champ' => 'Tarifs', 'avant' => $avant ?: null, 'apres' => $item->lignes()]],
+            [['champ' => 'Tarifs', 'avant' => array_map(FraisPublics::lue(...), $avant) ?: null, 'apres' => array_map(FraisPublics::lue(...), $item->lignes())]],
             $ancienne === $mention ? null : ['avant' => $ancienne, 'apres' => $mention],
             count(array_diff($this->reperes(self::grilleEnLigne($site)), $this->reperes($item->payload['tarifs']))),
         ];

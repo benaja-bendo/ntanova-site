@@ -21,8 +21,8 @@
             @endforeach
         </section>
     @endif
-    @if ($seulAujourdhui)
-        {{-- Un seul sujet par écran : le prix qu'on écrit. --}}
+    @if ($seulAujourdhui || ($rubrique === RubriquePublique::Frais && ! $attente))
+        {{-- Un seul sujet par écran : le prix qu'on écrit, ou la liste, où les prix en ligne se lisent et se changent. --}}
     @elseif ($ancienne)
         <x-ecole-en-ligne :lignes="$ancienne['lignes']" :rubrique="$rubrique" :action="$rubrique === RubriquePublique::Frais ? AdressesEcole::retirerAncienPrix($site, $mandat) : null" champ="ancienne" :valeur="$ancienne['preuve']" :urgent="$retraitUrgent">
             <p>Repris de l’ancien site NTanova · Publication autorisée le {{ collect($ancienne['dates'])->map(fn (string $jour): string => Enseignement::date($jour))->join(', ', ' et le ') }}.</p>
@@ -60,7 +60,8 @@
         <p><strong>{{ $rubrique === RubriquePublique::Frais ? 'Vos prix sont chez NTanova.' : 'Votre numéro est chez NTanova.' }}</strong> Pour corriger, retirez d’abord cet envoi, plus bas.</p>
     @endif
     @unless ($seulAujourdhui || ($rubrique === RubriquePublique::Frais && $historique->isEmpty() && ! $ancienne))
-    <h2>Vos envois</h2>
+    @php($replie = $rubrique === RubriquePublique::Frais && ! $attente && $historique->isNotEmpty() && $historique->first()->status !== 'refuse')
+    @if ($replie)<details class="vos-envois"><summary>Vos envois ({{ $historique->total() }})</summary>@else<h2>Vos envois</h2>@endif
     @forelse ($historique as $item)
         <article class="dossier">
             <x-version-accord :item="$item" ecole/>
@@ -78,5 +79,6 @@
         <x-ui.vide>{{ $ancienne ? 'Aucun accord donné dans cet espace.' : 'Aucun accord enregistré.' }}</x-ui.vide>
     @endforelse
     {{ $historique->links() }}
+    @if ($replie)</details>@endif
     @endunless
 </x-mise-en-page>

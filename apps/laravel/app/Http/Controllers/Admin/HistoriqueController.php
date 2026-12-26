@@ -319,7 +319,7 @@ final class HistoriqueController extends Controller
                     },
                     'auteur_id' => $item->author_id,
                     'decideur_id' => $item->verified_by,
-                    'resume' => implode(' · ', $item->lignes()),
+                    'resume' => implode(' · ', array_map($item->section->affichage(...), $item->lignes())),
                     'statut' => $item->etat(),
                     'pastille' => $item->pastille(),
                     'statut_brut' => $item->status,

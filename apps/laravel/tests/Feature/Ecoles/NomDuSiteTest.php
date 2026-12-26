@@ -1,5 +1,6 @@
 <?php
 
+use App\Actions\Pages\BrouillonDeFrais;
 use App\Enums\Publication;
 use App\Enums\RubriquePublique;
 use App\Models\Campus;
@@ -72,7 +73,7 @@ test('les écrans d’une école nomment le lieu par son quartier et sa ville', 
         $this->get($adresse)->assertOk()->assertSeeText('Moungali, Brazzaville')->assertDontSeeText('Site sans nom');
     }
 
-    $this->withSession(['prix_prepares.'.$lieu->id => [['cycle' => 'primaire', 'annee' => '2026-2027', 'mode' => 'exact', 'montant' => '15000', 'periode' => 'mois']]])
+    $this->withSession(['prix_prepares.'.$lieu->id => ['base' => app(BrouillonDeFrais::class)->base($lieu, null), 'tarifs' => [['cycle' => 'primaire', 'annee' => '2026-2027', 'mode' => 'exact', 'montant' => '15000', 'periode' => 'mois']]]])
         ->get(AdressesEcole::accords($lieu, RubriquePublique::Frais, $direction))
         ->assertSeeText('J’autorise NTanova à publier ces prix pour Centre Les Palmiers · Moungali, Brazzaville · nº 700001, au nom de l’établissement.');
     $this->get(AdressesEcole::maPage($lieu, $direction))->assertSeeText('5 formations')->assertDontSeeText('(s)');

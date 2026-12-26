@@ -1,0 +1,177 @@
+// Plusieurs photos d'un coup : on les voit, on les range, on choisit la couverture, puis elles partent une par une.
+// Une photo refusée reste à l'écran avec sa raison. Sans ce script, le formulaire d'une seule photo marche.
+export const deplacer = (photos, photo, pas) => {
+    const rangees = photos.filter((p) => !p.couverture);
+    const voisine = rangees[rangees.indexOf(photo) + pas];
+    if (!voisine) return photos;
+    return photos.map((p) => (p === photo ? voisine : p === voisine ? photo : p));
+};
+
+// Une seule couverture : un deuxième appui la remet dans la galerie.
+export const couvrir = (photos, photo) => {
+    const elue = !photo.couverture;
+    photos.forEach((p) => { p.couverture = elue && p === photo; });
+};
+
+/** La couverture d'abord, puis la galerie dans l'ordre choisi. Une réponse claire par photo, et les autres continuent. */
+export const envoyerTout = async (photos, poster, progres = () => {}) => {
+    const restent = [];
+    const file = photos.toSorted((a, b) => b.couverture - a.couverture);
+    for (const [rang, photo] of file.entries()) {
+        progres(rang + 1, file.length);
+        photo.refus = await poster(photo).catch(() => 'Le site ne répond pas. Cette photo n’est peut-être pas partie : réessayez dans un moment.');
+        if (photo.refus) restent.push(photo);
+    }
+    return photos.filter((p) => restent.includes(p));
+};
+
+export const lireRefus = async (reponse) => {
+    if (reponse.ok) return '';
+    if (reponse.status === 422) return Object.values((await reponse.json()).errors ?? {})[0]?.[0] ?? 'Cette photo est refusée. Choisissez-en une autre.';
+    if (reponse.status === 413) return 'Cette photo est trop lourde. Choisissez-en une plus légère.';
+    if (reponse.status === 429) return 'Trop d’envois à la suite. Attendez une minute, puis réessayez.';
+    return 'Cette photo n’est pas partie. Rechargez la page, puis réessayez.';
+};
+
+const brancher = (formulaire) => {
+    const trouver = (nom) => formulaire.querySelector(`[data-${nom}]`);
+    const [fichiers, cartes, modele, suite, apercu, etat, envoyer, controle] = ['fichiers', 'cartes', 'modele', 'suite', 'apercu', 'etat', 'envoyer', 'controle'].map(trouver);
+    const { format, poids, octets, places, pleine } = formulaire.dataset;
+    const simple = document.querySelector('[data-envoi-simple]');
+    let photos = [];
+    let envoyees = 0;
+    let occupe = false;
+
+    const image = (photo) => Object.assign(document.createElement('img'), { src: photo.url, alt: '' });
+    const montrer = () => {
+        const galerie = photos.filter((p) => !p.couverture);
+        const elue = photos.find((p) => p.couverture);
+        cartes.replaceChildren(...[elue, ...galerie].filter(Boolean).map((p) => p.carte));
+        photos.forEach((p) => {
+            const rang = galerie.indexOf(p);
+            const dans = (nom) => p.carte.querySelector(`[data-${nom}]`);
+            const nom = p.couverture ? 'Couverture' : galerie.length > 1 ? `Photo ${rang + 1}` : 'Photo';
+            dans('nom').textContent = nom;
+            dans('couvrir').textContent = p.couverture ? 'Ne plus mettre en couverture' : 'Mettre en couverture';
+            dans('avant').hidden = dans('apres').hidden = p.couverture || galerie.length < 2;
+            dans('avant').disabled = rang === 0;
+            dans('apres').disabled = rang === galerie.length - 1;
+            for (const geste of ['couvrir', 'avant', 'apres', 'enlever']) dans(geste).setAttribute('aria-describedby', dans('nom').id);
+            dans('refus').textContent = p.refus;
+            dans('refus').hidden = !p.refus;
+        });
+        suite.hidden = !photos.length;
+        envoyer.textContent = photos.length > 1 ? `Envoyer ces ${photos.length} photos` : 'Envoyer cette photo';
+        apercu.querySelector('[data-couverture]').hidden = !elue;
+        apercu.querySelector('[data-sans-couverture]').hidden = !!elue;
+        apercu.querySelectorAll('[data-couverture] [data-image]').forEach((place) => place.replaceChildren(...(elue ? [image(elue)] : [])));
+        apercu.querySelector('[data-galerie]').hidden = !galerie.length;
+        apercu.querySelector('[data-galerie] [data-image]').replaceChildren(...galerie.map((p) => {
+            const figure = document.createElement('figure');
+            const legende = p.carte.querySelector('[name=caption]').value.trim();
+            figure.append(image(p));
+            if (legende) figure.append(Object.assign(document.createElement('figcaption'), { textContent: legende }));
+            return figure;
+        }));
+        // Le rappel « pas encore envoyée » avant de quitter la page se fie à cette marque.
+        formulaire.toggleAttribute('data-non-envoye', photos.length > 0);
+    };
+
+    const ajouter = (fichier) => {
+        const carte = modele.content.firstElementChild.cloneNode(true);
+        const photo = { fichier, carte, couverture: false, refus: '', url: URL.createObjectURL(fichier) };
+        const cle = crypto.randomUUID();
+        carte.querySelector('[data-nom]').id = `nom-${cle}`;
+        carte.querySelectorAll('[data-pour]').forEach((libelle) => {
+            const champ = carte.querySelector(`[name=${libelle.dataset.pour}]`);
+            champ.id = libelle.htmlFor = `${libelle.dataset.pour}-${cle}`;
+        });
+        const vue = carte.querySelector('img');
+        vue.src = photo.url;
+        vue.addEventListener('error', () => { photo.refus = 'Cette photo ne s’ouvre pas. Choisissez-en une autre.'; montrer(); });
+        carte.addEventListener('click', (evenement) => {
+            const bouton = evenement.target.closest('button');
+            if (!bouton || occupe) return;
+            const pas = 'avant' in bouton.dataset ? -1 : 'apres' in bouton.dataset ? 1 : 0;
+            if (pas) photos = deplacer(photos, photo, pas);
+            else if ('couvrir' in bouton.dataset) couvrir(photos, photo);
+            else if ('enlever' in bouton.dataset) {
+                photos = photos.filter((p) => p !== photo);
+                URL.revokeObjectURL(photo.url);
+            }
+            montrer();
+            const nom = carte.querySelector('[data-nom]').textContent;
+            etat.textContent = pas ? `${nom} : c’est sa nouvelle place.` : '';
+            // Le doigt et le clavier gardent leur place, même quand le bouton touché ne sert plus.
+            (!photos.includes(photo) ? trouver('ajouter') : bouton.disabled ? carte.querySelector(pas < 0 ? '[data-apres]' : '[data-avant]') : bouton).focus();
+        });
+        carte.addEventListener('input', montrer);
+        photos.push(photo);
+    };
+
+    trouver('ajouter').addEventListener('click', () => fichiers.click());
+    fichiers.addEventListener('change', () => {
+        const refus = [];
+        for (const fichier of fichiers.files) {
+            if (photos.length + envoyees >= Number(places) + 1) refus.push(pleine);
+            else if (fichier.type && !fichiers.accept.split(',').includes(fichier.type)) refus.push(`${fichier.name} : ${format}`);
+            else if (fichier.size > Number(octets)) refus.push(`${fichier.name} : ${poids}`);
+            else ajouter(fichier);
+        }
+        fichiers.value = '';
+        // La confirmation vaut pour les photos qu'on avait sous les yeux.
+        controle.checked = false;
+        etat.textContent = [...new Set(refus)].join(' ');
+        montrer();
+    });
+
+    const poster = async (photo) => {
+        const champs = new FormData();
+        const lire = (nom) => photo.carte.querySelector(`[name=${nom}]`).value;
+        champs.set('_token', formulaire.querySelector('[name=_token]').value);
+        champs.set('kind', photo.couverture ? 'cover' : 'gallery');
+        champs.set('subject', lire('subject') || 'autre');
+        for (const nom of ['caption', 'alt_text', 'source']) champs.set(nom, lire(nom));
+        champs.set('controle_personnes', '1');
+        champs.set('envoyees', String(envoyees + 1));
+        champs.set('fichier', photo.fichier);
+        const refus = await lireRefus(await fetch(formulaire.action, { method: 'POST', body: champs, headers: { Accept: 'application/json' }, redirect: 'error' }));
+        if (!refus) envoyees++;
+        return refus;
+    };
+    formulaire.addEventListener('submit', async (evenement) => {
+        evenement.preventDefault();
+        if (occupe || !photos.length) return;
+        occupe = true;
+        const texte = envoyer.textContent;
+        envoyer.setAttribute('aria-disabled', 'true');
+        cartes.inert = true;
+        photos = await envoyerTout(photos, poster, (rang, total) => {
+            envoyer.textContent = etat.textContent = total > 1 ? `Envoi de la photo ${rang} sur ${total}…` : 'Envoi en cours…';
+        });
+        occupe = false;
+        cartes.inert = false;
+        envoyer.removeAttribute('aria-disabled');
+        envoyer.textContent = texte;
+        montrer();
+        if (!photos.length) {
+            location.assign(formulaire.dataset.retour);
+            return;
+        }
+        etat.textContent = `${envoyees ? `${envoyees > 1 ? `${envoyees} photos sont envoyées` : 'Une photo est envoyée'}. ` : ''}${photos.length > 1 ? `${photos.length} photos restent ici : lisez leur raison.` : 'Une photo reste ici : lisez sa raison.'}`;
+        photos[0].carte.scrollIntoView({ block: 'center' });
+    });
+
+    // Le formulaire d'une seule photo sert encore au logo.
+    trouver('logo')?.addEventListener('click', () => {
+        simple.hidden = false;
+        formulaire.hidden = true;
+        simple.elements.kind.value = 'logo';
+        simple.elements.fichier.focus();
+    });
+    if (!simple.hasAttribute('data-non-envoye')) {
+        simple.hidden = true;
+        formulaire.hidden = false;
+    }
+};
+document.querySelectorAll('[data-envoi-photos]').forEach(brancher);

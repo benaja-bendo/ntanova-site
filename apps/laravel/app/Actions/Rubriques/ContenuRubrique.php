@@ -1488,11 +1488,24 @@ final class ContenuRubrique
         $media->height = (int) $apres['height'];
         $media->caption = $apres['caption'];
         $media->alt_text = $apres['alt_text'];
-        $media->sort_order = $kind === 'gallery'
-            ? ((int) $site->media()->actifs()->where('kind', 'gallery')->max('sort_order') + 1)
-            : 0;
+        $media->sort_order = $kind === 'gallery' ? $this->rangDeGalerie($item, $site) : 0;
         $media->save();
         $item->payload = ['media_id' => $id] + $item->payload;
+    }
+
+    /** L'ordre des envois fait l'ordre de la galerie, même si une photo envoyée plus tard a paru avant celle-ci. */
+    private function rangDeGalerie(CampusSectionProposal $item, Campus $site): int
+    {
+        $galerie = $site->media()->actifs()->where('kind', 'gallery');
+        $posterieures = CampusSectionProposal::query()->where('campus_id', $site->id)->where('section', 'photos')->where('operation', 'enregistrer')
+            ->where('id', '>', $item->id)->get()->map(fn (CampusSectionProposal $autre): ?string => $autre->payload['media_id'] ?? null)->filter();
+        $rang = (clone $galerie)->whereKey($posterieures->values()->all())->min('sort_order');
+        if ($rang === null) {
+            return (int) $galerie->max('sort_order') + 1;
+        }
+        $galerie->where('sort_order', '>=', $rang)->increment('sort_order');
+
+        return (int) $rang;
     }
 
     private function appliquerAdmission(CampusSectionProposal $item, Campus $site): void

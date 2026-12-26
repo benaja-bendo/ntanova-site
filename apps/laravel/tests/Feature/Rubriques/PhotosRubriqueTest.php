@@ -7,6 +7,7 @@ use App\Models\CampusSectionProposal;
 use App\Models\SchoolMembership;
 use App\Models\User;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 
 beforeEach(function () {
@@ -210,13 +211,49 @@ test('une photo en attente ne s’ouvre que pour son école et NTanova, puis dis
     $this->actingAs($this->mandat->user)->get($adresse)->assertNotFound();
 })->with(['refusée', 'retirée']);
 
+test('plusieurs photos partent une par une, avec les mêmes contrôles, et une photo refusée dit pourquoi', function () {
+    $url = route('ecole.rubriques.enregistrer', [$this->mandat, $this->site, 'photos']);
+    $envoyer = fn (array $champs) => $this->actingAs($this->mandat->user)->post($url, $champs + ['kind' => 'gallery', 'controle_personnes' => '1'], ['Accept' => 'application/json']);
+
+    $envoyer(['envoyees' => 1, 'kind' => 'cover', 'fichier' => creerImageTest('a.png', 800, 600)])->assertOk()->assertExactJson(['envoyee' => true]);
+    $envoyer(['envoyees' => 2, 'fichier' => UploadedFile::fake()->create('bulletin.pdf', 40, 'application/pdf')])->assertUnprocessable()
+        ->assertJsonPath('errors.fichier.0', 'Ce fichier n’est pas une photo : il faut une image JPEG, PNG ou WebP.');
+    $envoyer(['envoyees' => 2, 'controle_personnes' => '0', 'fichier' => creerImageTest('b.png', 700, 600)])->assertUnprocessable()->assertJsonValidationErrors('controle_personnes');
+    $envoyer(['envoyees' => 2, 'fichier' => creerImageTest('b.png', 700, 600)])->assertOk();
+    expect(CampusSectionProposal::query()->where('status', 'envoyee')->get()->pluck('payload.apres.kind')->sort()->values()->all())->toBe(['cover', 'gallery']);
+    $this->get(route('ecole.page.rubrique', [$this->site->public_number, 'photos-et-logo']))->assertOk()
+        ->assertSeeText('Vos 2 photos sont envoyées. NTanova les vérifiera. Votre page ne change pas avant.')
+        ->assertSee(['data-envoi-photos', 'data-envoi-simple'], false);
+
+    $etranger = SchoolMembership::factory()->directeurDuSite(Campus::factory()->publiee()->create())->create();
+    $this->actingAs($etranger->user)->post($url, ['kind' => 'gallery', 'controle_personnes' => '1', 'fichier' => creerImageTest()], ['Accept' => 'application/json'])->assertNotFound();
+    expect(CampusSectionProposal::count())->toBe(2);
+});
+
+test('la galerie garde l’ordre choisi par l’école, même si NTanova publie dans un autre ordre', function () {
+    CampusMedia::factory()->for($this->site)->create(['kind' => 'gallery', 'caption' => 'Déjà là', 'sort_order' => 1]);
+    foreach (['Première' => 700, 'Deuxième' => 720, 'Troisième' => 740] as $legende => $large) {
+        $this->actingAs($this->mandat->user)->post(route('ecole.rubriques.enregistrer', [$this->mandat, $this->site, 'photos']),
+            ['kind' => 'gallery', 'caption' => $legende, 'controle_personnes' => '1', 'fichier' => creerImageTest('p.png', $large, 600)])->assertSessionHasNoErrors();
+    }
+    $agent = agentInterne('publication');
+    foreach (['Troisième', 'Première', 'Deuxième'] as $legende) {
+        $item = CampusSectionProposal::query()->get()->firstWhere('payload.apres.caption', $legende);
+        DB::transaction(function () use ($item, $agent): void {
+            app(ContenuRubrique::class)->appliquer($item, $this->site, $agent);
+            $item->save();
+        });
+    }
+    expect($this->site->media()->actifs()->orderBy('sort_order')->pluck('caption')->all())->toBe(['Déjà là', 'Première', 'Deuxième', 'Troisième']);
+});
+
 test('un fichier refusé dit quoi choisir et garde le reste du formulaire', function (Closure $fichier, string $message) {
     // Le poids annoncé ne dépasse jamais ce que le serveur accepte.
     $message = str_replace('{poids}', ContenuRubrique::photoMo().' Mo', $message);
     $this->actingAs($this->mandat->user)->followingRedirects()->post(route('ecole.rubriques.enregistrer', [$this->mandat, $this->site, 'photos']), [
         'kind' => 'gallery', 'subject' => 'cour', 'caption' => 'La cour', 'alt_text' => 'Cour ombragée', 'source' => 'Téléphone du secrétariat',
         'controle_personnes' => '1', 'fichier' => $fichier(),
-    ])->assertOk()->assertSeeTextInOrder(['Photos et logo', $message, 'Ajouter ou mettre à jour', $message, 'Légende'])
+    ])->assertOk()->assertSeeTextInOrder(['Photos et logo', 'Ajouter ou mettre à jour', $message, 'Légende'])
         ->assertSee(['value="La cour"', 'value="Cour ombragée"', 'value="Téléphone du secrétariat"', '<option value="gallery" selected>', '<option value="cour" selected>'], false);
     expect(CampusSectionProposal::count())->toBe(0);
 })->with([

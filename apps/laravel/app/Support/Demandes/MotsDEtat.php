@@ -18,7 +18,7 @@ final class MotsDEtat
         'sans_reponse' => ['Sans réponse, non publiée', 'Sans réponse de l’école après 30 jours'],
         'refusee' => ['Refusée', 'Refusée'],
         'retiree' => ['Demande retirée', 'Demande retirée'],
-        'remplacee' => ['Version remplacée ou retirée', 'Version remplacée ou retirée'],
+        'remplacee' => ['Remplacée ou retirée', 'Version remplacée ou retirée'],
         'remplacee_numero' => ['Remplacée par le nouveau numéro publié', 'Remplacée par le nouveau numéro publié'],
         // Une information déjà masquée, ou qu'un visiteur demande d'ôter.
         'retrait_demande' => ['Retrait demandé', 'Retrait demandé'],

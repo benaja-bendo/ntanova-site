@@ -88,7 +88,7 @@
                         @if(isset($classes[$choix['classe']]))
                             @foreach($frais->where('level_label',$classe) as $tarif)
                                 @if(Str::startsWith($choix['classe'],$tarif->cycle.'-') && !isset($rubriques['frais']))
-                                    <p>{{ $tarif->texte() }}</p>
+                                    <p>{{ \App\Actions\Pages\FraisPublics::lue($tarif->texte()) }}</p>
                                     <p class="note">Publication autorisée le {{ Enseignement::date($tarif->confirmed_on) }}.</p>
                                 @endif
                             @endforeach

@@ -26,6 +26,7 @@ use App\Support\Enseignement;
 use App\Support\MessageDeSuivi;
 use Illuminate\Contracts\View\View;
 use Illuminate\Database\Eloquent\Collection;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Arr;
@@ -104,7 +105,7 @@ final class RubriqueController extends Controller
         return $item?->parEcole() ? $item : null;
     }
 
-    public function enregistrer(Request $request): RedirectResponse
+    public function enregistrer(Request $request): RedirectResponse|JsonResponse
     {
         [$site, $mandat, $rubrique] = $this->resoudreAvecRubrique($request);
         $retour = AdressesEcole::rubrique($site, $rubrique, $mandat);
@@ -123,7 +124,18 @@ final class RubriqueController extends Controller
                 $request->file('fichier'),
             );
         } catch (ValidationException $erreur) {
+            if ($request->expectsJson()) {
+                throw $erreur;
+            }
+
             return $rendre()->withErrors($erreur->validator);
+        }
+        // Des photos envoyées l'une après l'autre : la page se rouvre après la dernière, avec un seul mot pour toutes.
+        if ($request->expectsJson() && $mandat !== null) {
+            $envoyees = max(1, $request->integer('envoyees'));
+            $request->session()->flash('status', ($envoyees > 1 ? 'Vos '.$envoyees.' photos sont envoyées. NTanova les vérifiera.' : 'Votre photo est envoyée. NTanova la vérifiera.').' Votre page ne change pas avant.');
+
+            return response()->json(['envoyee' => true]);
         }
         $this->suivre($request, $item);
 

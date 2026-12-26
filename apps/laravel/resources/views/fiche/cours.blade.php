@@ -64,7 +64,7 @@
             @foreach($frais as $tarif)
                 <div class="tarif">
                     @if($tarif->program_id)<strong>{{ $formations->find($tarif->program_id)?->title }}</strong>@endif
-                    <p>{{ $tarif->texte() }}</p>
+                    <p>{{ \App\Actions\Pages\FraisPublics::lue($tarif->texte()) }}</p>
                     <p class="note">Publication autorisée le {{ Enseignement::date($tarif->confirmed_on) }}.</p>
                 </div>
             @endforeach

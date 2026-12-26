@@ -334,7 +334,7 @@ describe('un accord donné par l’école, en ligne', function () {
 
     test('le prix se lit et se retire en haut, une seule fois, et la réponse dit que la page reste', function () {
         $accord = ($this->publier)(($this->donner)('frais', ($this->grille)(18000)));
-        ($this->lireEcole)()->assertSeeTextInOrder(['Aujourd’hui en ligne', fcfa('18 000 FCFA'), 'Publication autorisée le 23 décembre 2026', 'Je retire ce prix. Ma page, elle, reste en ligne.', 'Changer vos prix', fcfa('18 000 FCFA'), 'Vos envois', fcfa('18 000 FCFA')])
+        ($this->lireEcole)()->assertSeeTextInOrder(['Aujourd’hui en ligne', fcfa('18 000 FCFA'), 'Publication autorisée le 23 décembre 2026', 'Retirer ce prix de votre page', 'Je retire ce prix. Ma page, elle, reste en ligne.', 'Vos envois', fcfa('18 000 FCFA')])
             ->assertDontSeeText('Repris de l’ancien site');
         expect(($this->boutons)())->toBe(['Retirer ce prix']);
 
@@ -352,7 +352,7 @@ describe('un accord donné par l’école, en ligne', function () {
         expect(($this->boutons)())->toBe(['Retirer ces prix', 'Retirer cet envoi']);
         ($this->lireEcole)()->assertSeeText('Je retire cet envoi. Il n’est pas en ligne : rien ne quitte ma page.');
 
-        ($this->oterAccord)($attente)->assertSessionHas('status', 'Version retirée. Elle n’était pas en ligne : rien n’a quitté votre page.');
+        ($this->oterAccord)($attente)->assertSessionHas('status', 'C’est retiré. Vos prix sont toujours là : corrigez-les, puis envoyez-les de nouveau.');
         $this->get($this->page)->assertOk()->assertSeeText(fcfa('18 000 FCFA'))->assertSeeText(fcfa('19 000 FCFA'));
         ($this->oterAccord)($enLigne)->assertSessionHas('status', 'Retiré. Ces prix ne sont plus sur votre page. La page, elle, reste en ligne.');
         $this->get($this->page)->assertOk()->assertDontSeeText('FCFA');
@@ -414,8 +414,8 @@ describe('un accord donné par l’école, en ligne', function () {
         $historique = route('ecole.page.historique', $this->site->public_number);
         $this->actingAs($this->direction->user)->get($historique)->assertOk()
             ->assertSeeTextInOrder(['repris de l’ancien site NTanova', fcfa('15 000 FCFA'), 'Retiré le 23/12/2026 10:00'])
-            ->assertSeeTextInOrder(['Frais de scolarité', 'version 1', 'Accord retiré', fcfa('18 000 FCFA'), 'Accord donné le 23/12/2026', 'Retiré le 24/12/2026 10:00'])
-            ->assertSeeTextInOrder(['Téléphone public', 'version 1', 'Accord retiré', '+242 06 000 00 41', 'Accord donné le 23/12/2026', 'Retiré le 24/12/2026 10:00'])
+            ->assertSeeTextInOrder(['Frais de scolarité', 'Accord retiré', fcfa('18 000 FCFA'), 'Accord donné le 23/12/2026', 'Retiré le 24/12/2026 10:00'])
+            ->assertSeeTextInOrder(['Téléphone public', 'Accord retiré', '+242 06 000 00 41', 'Accord donné le 23/12/2026', 'Retiré le 24/12/2026 10:00'])
             ->assertDontSeeText('Raison écrite par NTanova');
 
         // Une personne qui prépare la page sans décider des prix ni du numéro garde ce qu'elle lisait : le geste, sans la valeur.

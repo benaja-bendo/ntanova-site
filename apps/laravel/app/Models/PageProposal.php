@@ -102,6 +102,16 @@ class PageProposal extends Model
         return implode(' · ', $libelles).(count($choix) === 1 && in_array($choix[0], ['matin', 'apres_midi'], true) ? ' seulement' : '');
     }
 
+    /** Les mêmes moments, comme on les dirait à un parent.
+     * @param  list<string>  $choix
+     */
+    public static function phrase(array $choix): string
+    {
+        $moments = array_map(mb_lcfirst(...), array_values(array_intersect_key(self::HORAIRES, array_flip($choix))));
+
+        return 'Les cours ont lieu '.collect($moments)->join(', ', ' et ').'.';
+    }
+
     public function tracer(?User $acteur, string $geste): void
     {
         $trace = activity('page')->performedOn($this)->event($geste);
