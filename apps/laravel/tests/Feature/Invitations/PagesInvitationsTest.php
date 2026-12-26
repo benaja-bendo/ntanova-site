@@ -84,7 +84,8 @@ it('invite un directeur depuis l\'administration, avec sa vérification', functi
     Notification::fake();
     $a = Institution::factory()->create();
 
-    parAdministrateur()->post('/admin/invitations', [
+    parAdministrateur();
+    relireEtConfirmer('/admin/invitations', [
         'email' => '  Directrice@Example.TEST ',
         'institution_id' => $a->id,
         'role' => 'directeur',
@@ -101,10 +102,14 @@ it('invite un directeur depuis l\'administration, avec sa vérification', functi
 it('accepte à minuit et demi au Congo une vérification datée du jour, et refuse celle du lendemain', function () {
     $this->travelTo(CarbonImmutable::parse('2026-12-23 23:30:00', 'UTC'));
     $ecole = Institution::factory()->create();
-    $envoyer = fn (string $jour) => parAdministrateur()->post('/admin/invitations', [
-        'email' => 'directrice@example.test', 'institution_id' => $ecole->id, 'role' => 'directeur',
-        'verification_channel' => 'appel', 'verified_on' => $jour, 'verification_note' => 'Appel au secrétariat de l’école.',
-    ]);
+    $envoyer = function (string $jour) use ($ecole) {
+        parAdministrateur();
+
+        return relireEtConfirmer('/admin/invitations', [
+            'email' => 'directrice@example.test', 'institution_id' => $ecole->id, 'role' => 'directeur',
+            'verification_channel' => 'appel', 'verified_on' => $jour, 'verification_note' => 'Appel au secrétariat de l’école.',
+        ]);
+    };
 
     parAdministrateur()->get('/admin/invitations')->assertSee('name="verified_on" max="2026-12-24"', false);
     $envoyer('2026-12-25')->assertSessionHasErrors(['verified_on' => 'La date de vérification ne peut pas être dans le futur.']);
@@ -145,7 +150,8 @@ it('ne trahit pas l\'existence d\'un compte : même réponse pour une adresse co
     $reponses = [];
 
     foreach (['connu@example.test', 'inconnu@example.test'] as $adresse) {
-        $reponse = parAdministrateur()->post('/admin/invitations', ['email' => $adresse, 'institution_id' => $a->id, 'campus_id' => $a1->id, 'role' => 'gestionnaire_de_page', 'verification_channel' => 'appel', 'verified_on' => today()->toDateString(), 'verification_note' => 'Contact indépendant']);
+        parAdministrateur();
+        $reponse = relireEtConfirmer('/admin/invitations', ['email' => $adresse, 'institution_id' => $a->id, 'campus_id' => $a1->id, 'role' => 'gestionnaire_de_page', 'verification_channel' => 'appel', 'verified_on' => today()->toDateString(), 'verification_note' => 'Contact indépendant']);
         $reponses[] = [$reponse->status(), session('status'), session()->get('errors')?->all()];
     }
 
@@ -163,7 +169,8 @@ it('annule et renvoie depuis l\'administration, motif exigé', function () {
     parAdministrateur()->post(route('admin.invitations.renvoyer', $invitation), ['prolonger' => '1'])->assertRedirect(route('admin.invitations.index'));
     Notification::assertSentOnDemandTimes(InvitationEcole::class, 1);
 
-    parAdministrateur()->post(route('admin.invitations.annuler', $invitation), ['motif' => 'Mauvaise adresse'])->assertRedirect(route('admin.invitations.index'));
+    parAdministrateur();
+    relireEtConfirmer(route('admin.invitations.annuler', $invitation), ['motif' => 'Mauvaise adresse'])->assertRedirect(route('admin.invitations.index'));
     expect($invitation->fresh()->status)->toBe(StatutInvitation::Annulee);
 
     parAdministrateur()->post(route('admin.invitations.annuler', '00000000-0000-4000-8000-000000000000'), ['motif' => 'Inconnue'])->assertNotFound();
@@ -430,7 +437,8 @@ it('réserve la gestion de l’équipe à sa direction, même si une invitation 
     $donnees = ['email' => $cible->email, 'institution_id' => $site->institution_id, 'campus_id' => $site->id, 'role' => 'gestionnaire_de_page'];
     parAdministrateur()->post('/admin/invitations', $donnees)->assertSessionHasErrors(['verification_channel', 'verified_on', 'verification_note']);
     $donnees += ['verification_channel' => 'appel', 'verified_on' => today()->toDateString(), 'verification_note' => 'Appel indépendant.'];
-    parAdministrateur()->post('/admin/invitations', $donnees)->assertSessionHasNoErrors();
+    parAdministrateur();
+    relireEtConfirmer('/admin/invitations', $donnees)->assertSessionHasNoErrors();
     $invitation = SchoolInvitation::sole();
     SchoolMembership::factory()->directeurEtablissement($site->institution)->create();
     parAdministrateur()->post('/admin/invitations', [...$donnees, 'email' => 'autre@example.test'])->assertSessionHasErrors('invitation');
@@ -462,6 +470,6 @@ it('invite la direction d’un site dont la fiche est retirée, jamais un gestio
     parAdministrateur()->get('/admin/invitations')->assertOk()->assertSee('Palmiers Centre');
     $this->post('/admin/invitations', ['role' => 'gestionnaire_de_page'] + $champs)->assertSessionHasErrors('campus_id');
     $this->assertDatabaseCount('school_invitations', 0);
-    $this->post('/admin/invitations', ['role' => 'directeur'] + $champs)->assertSessionHasNoErrors();
+    relireEtConfirmer('/admin/invitations', ['role' => 'directeur'] + $champs)->assertSessionHasNoErrors();
     expect(SchoolInvitation::sole()->campus_id)->toBe($site->id);
 });

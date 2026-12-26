@@ -48,6 +48,14 @@ class SchoolMembership extends Model
         };
     }
 
+    /** Sans ce mandat, plus personne ne dirige ce lieu aujourd'hui. Une direction à venir ne compte pas encore. */
+    public function seuleDirection(): bool
+    {
+        return $this->role === RoleEcole::Directeur && $this->etatLisible() === 'Actif'
+            && ! self::query()->open()->where('role', RoleEcole::Directeur)->where('institution_id', $this->institution_id)->whereKeyNot($this->id)
+                ->where(fn ($q) => $q->whereNull('campus_id')->when($this->campus_id, fn ($lieu) => $lieu->orWhere('campus_id', $this->campus_id)))->exists();
+    }
+
     /** @param Builder<SchoolMembership> $query */
     #[Scope]
     protected function equipe(Builder $query, self $direction): void

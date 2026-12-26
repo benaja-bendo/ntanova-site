@@ -1,0 +1,56 @@
+<?php
+
+namespace App\Http\Middleware;
+
+use App\Support\Acces\Relecture;
+use App\Support\Demandes\Place;
+use Closure;
+use Illuminate\Http\Request;
+use Symfony\Component\HttpFoundation\Response;
+
+/**
+ * Autour des gestes qui donnent ou retirent un accès : reçoit la confirmation d'une relecture, et rend ce qui a été écrit quand le geste est refusé.
+ * Le contrôleur, lui, demande la relecture et reste seul à décider.
+ */
+final class RelireAvantDAgir
+{
+    public const CHANGEE = 'Ça a changé entre-temps. Rien n’a été enregistré : ce que tu as écrit est toujours là. Relis, puis recommence.';
+
+    public const PERDUE = 'Cette page de confirmation a déjà servi, ou a expiré. Regarde où en est l’accès avant de recommencer.';
+
+    /** @param Closure(Request): Response $next */
+    public function handle(Request $request, Closure $next): Response
+    {
+        if (! $request->isMethod('post')) {
+            return $next($request);
+        }
+        $cle = $request->request->get('relecture');
+        if ($cle !== null) {
+            $lue = Relecture::lire($request, $cle);
+            if ($lue === null || $lue['servie'] || $lue['action'] !== $request->url()) {
+                return redirect($lue['retour'] ?? route('admin.groupe', 'acces'))->withErrors(['relecture' => self::PERDUE]);
+            }
+            if ($request->request->has('modifier')) {
+                return redirect($lue['retour'])->withInput($lue['champs']);
+            }
+            Relecture::reprendre($request, $lue);
+        }
+        $champs = Relecture::champs($request);
+        $reponse = $next($request);
+        if ($cle !== null) {
+            Relecture::servir($request, (string) $cle);
+        }
+        if ($reponse->getStatusCode() === Response::HTTP_CONFLICT) {
+            // Ouverte depuis « À traiter » ou un dossier : le retour sait si la demande attend encore, et le dit. Ce qui a été écrit le suit.
+            if (Place::portee($request)?->demande !== null) {
+                $request->session()->flashInput($champs);
+
+                return $reponse;
+            }
+
+            return back()->withInput($champs)->withErrors(['demande' => self::CHANGEE]);
+        }
+
+        return $reponse;
+    }
+}

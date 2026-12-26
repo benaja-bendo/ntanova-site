@@ -1,0 +1,114 @@
+<?php
+
+namespace App\Support\Acces;
+
+use Closure;
+use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
+
+/**
+ * Deux temps pour donner ou retirer un accès : lire ce que cela change, puis confirmer. Tant que la page de relecture n'a pas été confirmée, rien n'est écrit.
+ *
+ * Ce qui a été saisi et ce qui a été montré restent côté serveur, chiffrés, dans la session de la personne. Le navigateur ne renvoie qu'une clé :
+ * il ne peut ni changer un champ après la relecture, ni confirmer une phrase qu'il n'a pas reçue.
+ */
+final class Relecture
+{
+    private const SESSION = 'relectures';
+
+    /** Attributs de la requête : la relecture que l'on confirme, et celle que l'on vient de demander. */
+    private const LUE = 'relecture.lue';
+
+    public const DEMANDEE = 'relecture.demandee';
+
+    private const GARDEES = 5;
+
+    private const A_PART = ['_token', '_method', 'relecture', 'modifier'];
+
+    /**
+     * Rien si la personne vient de confirmer exactement cette conséquence ; sinon, la page où la relire.
+     *
+     * @param  Closure(): mixed  $essai  le geste lui-même : joué puis défait, pour que ses refus arrivent avant la relecture
+     * @param  Closure(): Consequence  $consequence
+     */
+    public static function demander(Request $request, Closure $essai, Closure $consequence): ?RedirectResponse
+    {
+        $lue = $request->attributes->get(self::LUE);
+        if ($lue === null) {
+            self::essayer($essai);
+        }
+        $prevue = $consequence()->valeurs();
+        if ($lue !== null && $lue['consequence'] === $prevue) {
+            return null;
+        }
+        if ($lue !== null) {
+            self::essayer($essai);
+        }
+        $cle = Str::random(24);
+        $toutes = $request->session()->get(self::SESSION, []);
+        $toutes[$cle] = encrypt([
+            'compte' => $request->user()->getKey(), 'action' => $request->url(), 'adresse' => $request->fullUrl(), 'retour' => self::retour($request),
+            'champs' => self::champs($request), 'consequence' => $prevue, 'changee' => $lue !== null, 'servie' => false,
+        ]);
+        $request->session()->put(self::SESSION, array_slice($toutes, -self::GARDEES, preserve_keys: true));
+        $request->attributes->set(self::DEMANDEE, true);
+
+        return to_route('admin.relire', $cle);
+    }
+
+    /** @return array{compte: string, action: string, adresse: string, retour: string, champs: array<string, mixed>, consequence: array<string, mixed>, changee: bool, servie: bool}|null */
+    public static function lire(Request $request, mixed $cle): ?array
+    {
+        $gardee = is_string($cle) ? ($request->session()->get(self::SESSION, [])[$cle] ?? null) : null;
+        $lue = is_string($gardee) ? decrypt($gardee) : null;
+
+        return $lue !== null && $lue['compte'] === $request->user()?->getKey() ? $lue : null;
+    }
+
+    /**
+     * La confirmation reprend la saisie gardée, et la page d'où elle vient : un refus y ramène, avec ce qui a été écrit.
+     *
+     * @param  array{retour: string, champs: array<string, mixed>, consequence: array<string, mixed>}  $lue
+     */
+    public static function reprendre(Request $request, array $lue): void
+    {
+        $request->request->replace($lue['champs']);
+        $request->headers->set('referer', $lue['retour']);
+        $request->attributes->set(self::LUE, $lue);
+    }
+
+    /** Une relecture ne sert qu'une fois. */
+    public static function servir(Request $request, string $cle): void
+    {
+        $lue = self::lire($request, $cle);
+        if ($lue !== null) {
+            $request->session()->put(self::SESSION.'.'.$cle, encrypt(['servie' => true, 'champs' => []] + $lue));
+        }
+    }
+
+    /** @return array<string, mixed> */
+    public static function champs(Request $request): array
+    {
+        return array_diff_key($request->request->all(), array_flip(self::A_PART));
+    }
+
+    private static function retour(Request $request): string
+    {
+        $page = url()->previous();
+
+        return str_starts_with($page, $request->getSchemeAndHttpHost().'/') && ! str_contains($page, '/admin/acces/relire/') ? $page : route('admin.groupe', 'acces');
+    }
+
+    /** Joue le geste, puis le défait toujours : seuls ses refus comptent. */
+    private static function essayer(Closure $geste): void
+    {
+        DB::beginTransaction();
+        try {
+            $geste();
+        } finally {
+            DB::rollBack();
+        }
+    }
+}

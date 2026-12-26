@@ -94,13 +94,14 @@ Route::get('/admin/blocs', BlocsController::class)->middleware(['auth', 'verifie
 
 Route::middleware(['auth', 'verified', 'administration:acces'])->group(function () {
     Route::get('/admin/fonctions', [RoleController::class, 'index'])->name('admin.roles');
-    Route::post('/admin/fonctions', [RoleController::class, 'modifier'])->middleware('throttle:30,1')->name('admin.roles.modifier');
+    Route::post('/admin/fonctions', [RoleController::class, 'modifier'])->middleware(['throttle:30,1', 'relire'])->name('admin.roles.modifier');
 });
 
 Route::middleware(['auth', 'verified', 'administration:acces'])->prefix('admin/invitations')->name('admin.invitations.')->group(function () {
     Route::get('/', [InvitationAdministrationController::class, 'index'])->name('index');
-    Route::post('/', [InvitationAdministrationController::class, 'store'])->name('store');
-    Route::post('/{invitation}/annuler', [InvitationAdministrationController::class, 'annuler'])->whereUuid('invitation')->name('annuler');
+    Route::post('/', [InvitationAdministrationController::class, 'store'])->middleware('relire')->name('store');
+    Route::post('/chercher', [InvitationAdministrationController::class, 'chercher'])->name('chercher');
+    Route::post('/{invitation}/annuler', [InvitationAdministrationController::class, 'annuler'])->middleware('relire')->whereUuid('invitation')->name('annuler');
     Route::post('/{invitation}/renvoyer', [InvitationAdministrationController::class, 'renvoyer'])->whereUuid('invitation')->name('renvoyer');
 });
 

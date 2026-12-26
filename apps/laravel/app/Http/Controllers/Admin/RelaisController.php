@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Admin;
 
+use App\Actions\Acces\ConsequencesCompte;
 use App\Actions\Relais\BilanDesRelais;
 use App\Actions\Relais\GererCandidature;
 use App\Http\Controllers\Controller;
@@ -9,6 +10,7 @@ use App\Http\Requests\CandidatureRequest;
 use App\Models\RelayApplication;
 use App\Models\SchoolReport;
 use App\Models\User;
+use App\Support\Acces\Relecture;
 use App\Support\Demandes\Place;
 use Illuminate\Contracts\View\View;
 use Illuminate\Http\RedirectResponse;
@@ -54,18 +56,30 @@ class RelaisController extends Controller
         ]);
     }
 
-    public function suspendre(Request $request, string $compte, GererCandidature $action): RedirectResponse
+    public function suspendre(Request $request, string $compte, GererCandidature $action, ConsequencesCompte $consequences): RedirectResponse
     {
         $champs = $request->validate(['message' => 'required|string|max:300'], ['message.required' => 'Écris le motif : la personne le lira.']);
-        $action->suspendreExistant($request->user(), $compte, $champs['message']);
+        $agir = fn () => $action->suspendreExistant($request->user(), $compte, $champs['message']);
+        if ($page = Relecture::demander($request, $agir, fn () => $consequences->collecte(User::query()->findOrFail($compte), true, $champs['message']))) {
+            return $page;
+        }
+        $agir();
 
         return back()->with('status', 'Collecte suspendue.');
     }
 
-    public function traiter(CandidatureRequest $request, string $demande, GererCandidature $action): RedirectResponse
+    public function traiter(CandidatureRequest $request, string $demande, GererCandidature $action, ConsequencesCompte $consequences): RedirectResponse
     {
         $geste = $request->validated('geste');
-        $action->traiter($request->user(), $demande, $geste, $request->integer('revision'), $request->validated('message'));
+        $agir = fn () => $action->traiter($request->user(), $demande, $geste, $request->integer('revision'), $request->validated('message'));
+        // Accepter ou refuser une candidature se lit déjà sur sa carte ; fermer ou rouvrir la collecte de quelqu'un se relit.
+        if (in_array($geste, ['suspendre', 'retablir'], true)) {
+            $relais = fn (): User => RelayApplication::query()->with('user')->findOrFail($demande)->user;
+            if ($page = Relecture::demander($request, $agir, fn () => $consequences->collecte($relais(), $geste === 'suspendre', $request->validated('message')))) {
+                return $page;
+            }
+        }
+        $agir();
         // Venue de « À traiter », la phrase reçoit déjà le nom, et la liste dit ce qui reste.
         $seule = Place::portee($request) !== null;
         $nom = $seule ? '' : ' pour '.RelayApplication::query()->with('user')->findOrFail($demande)->user->name;

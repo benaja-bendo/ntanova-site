@@ -38,6 +38,35 @@ enum Role: string
         };
     }
 
+    public function libelle(): string
+    {
+        return match ($this) {
+            self::Fondateur => 'Fondateur',
+            self::Administrateur => 'Administrateur',
+            self::Relais => 'Relais',
+            self::Relecteur => 'Relecture',
+            self::Decideur => 'Décision et relecture',
+            self::Publication => 'Publication',
+            self::GestionnaireAcces => 'Gestion des accès',
+            self::Assistance => 'Aide aux comptes',
+        };
+    }
+
+    /** Ce que le rôle ouvre, à l'infinitif : « Pourra… », « Ne pourra plus… ». Les droits eux-mêmes restent dans `permissions()`. */
+    public function permet(): string
+    {
+        return match ($this) {
+            self::Fondateur => 'tout faire dans l’administration',
+            self::Administrateur => 'relire, décider, publier, gérer les accès et aider',
+            self::Relais => 'relever des écoles sur le terrain',
+            self::Relecteur => 'relire ce que les écoles envoient, sans décider ni publier',
+            self::Decideur => 'relire et décider de ce que les écoles et les relais envoient, sans publier',
+            self::Publication => 'mettre en ligne ce qui a été accepté, sans décider',
+            self::GestionnaireAcces => 'donner et retirer des accès',
+            self::Assistance => 'aider les personnes qui n’arrivent pas à entrer, sans donner d’accès',
+        };
+    }
+
     /** @return list<self> */
     public static function delegables(): array
     {

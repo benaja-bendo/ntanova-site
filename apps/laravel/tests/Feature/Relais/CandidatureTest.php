@@ -25,7 +25,7 @@ test('le compte confirmé suit sa seule candidature et un double envoi ne crée 
     $this->post(route('candidature.retirer', $item), ['revision' => 1])->assertNotFound();
     $this->actingAs($compte)->post(route('candidature.retirer', $item), ['revision' => 1])->assertRedirect();
     $agent = agentInterne('gestionnaire_acces');
-    $this->actingAs($agent)->withSession(preuveDeSecondFacteur($agent))->post(route('admin.relais.traiter', $item), ['revision' => 1, 'geste' => 'accepter'])->assertConflict();
+    $this->actingAs($agent)->withSession(preuveDeSecondFacteur($agent))->post(route('admin.relais.traiter', $item), ['revision' => 1, 'geste' => 'accepter'])->assertSessionHasErrors('demande');
     expect($compte->estRelais())->toBeFalse();
 });
 
@@ -43,7 +43,7 @@ test('refus, nouvel examen, suspension en pleine collecte et retour laissent le 
     $item = RelayApplication::where('status', 'attente')->sole();
     $url = route('admin.relais.traiter', $item);
     $this->actingAs($agent)->withSession(preuveDeSecondFacteur($agent))->post($url, ['revision' => 1, 'geste' => 'accepter'])->assertRedirect();
-    $this->post($url, ['revision' => 1, 'geste' => 'accepter'])->assertConflict();
+    $this->post($url, ['revision' => 1, 'geste' => 'accepter'])->assertSessionHasErrors('demande');
     $this->actingAs($compte)->get(route('relais'))->assertOk();
     $this->get(route('admin'))->assertForbidden();
     $corps = ['proprietaire' => $compte->id, 'id' => (string) Str::uuid(), 'nomEnseigne' => 'École fictive', 'typeEcole' => 'publique', 'repere' => 'Rond-point', 'prisLe' => now()->toIso8601String()];
@@ -52,14 +52,16 @@ test('refus, nouvel examen, suspension en pleine collecte et retour laissent le 
     $this->get(route('relais'))->assertSee('École fictive');
     $releve = SchoolReport::sole();
     $compte->load('roles');
-    $this->actingAs($agent)->withSession(preuveDeSecondFacteur($agent))->post($url, ['revision' => 2, 'geste' => 'suspendre', 'message' => 'Téléphone égaré'])->assertRedirect();
+    $this->actingAs($agent)->withSession(preuveDeSecondFacteur($agent));
+    relireEtConfirmer($url, ['revision' => 2, 'geste' => 'suspendre', 'message' => 'Téléphone égaré'])->assertSessionHasNoErrors();
     $this->actingAs($compte)->get(route('relais'))->assertForbidden();
     $this->post(route('relais.relever'), [...$corps, 'id' => (string) Str::uuid()])->assertForbidden();
     $this->post(route('signalements.reagir', $releve), ['geste' => 'retirer', 'revision' => 1])->assertForbidden();
     $this->post(route('candidature.demander'), ['accord' => 1])->assertConflict();
     $this->get(route('mon-compte'))->assertDontSee('Espace relais');
     $this->get(route('ecole.espace', $mandat))->assertOk();
-    $this->actingAs($agent)->withSession(preuveDeSecondFacteur($agent))->post($url, ['revision' => 3, 'geste' => 'retablir'])->assertRedirect();
+    $this->actingAs($agent)->withSession(preuveDeSecondFacteur($agent));
+    relireEtConfirmer($url, ['revision' => 3, 'geste' => 'retablir'])->assertSessionHasNoErrors();
     $this->actingAs($compte)->get(route('relais'))->assertOk();
     expect($compte->schoolMemberships()->sole()->id)->toBe($mandat->id)
         ->and($compte->peutEnInterne('publier'))->toBeFalse()
@@ -82,9 +84,9 @@ test('un relais importé sans candidature peut être suspendu et rétabli sans i
     $agent = agentInterne('gestionnaire_acces');
     $this->actingAs($agent)->withSession(preuveDeSecondFacteur($agent))->get(route('admin.relais'))->assertSee($compte->name)->assertSee(route('admin.relais.voir', $compte));
     $this->get(route('admin.relais.voir', $compte))->assertSee($compte->email)->assertSee('Suspendre la collecte');
-    $this->post(route('admin.relais.suspendre', $compte), ['message' => 'Téléphone perdu'])->assertRedirect();
+    relireEtConfirmer(route('admin.relais.suspendre', $compte), ['message' => 'Téléphone perdu'])->assertSessionHasNoErrors();
     expect($compte->estRelais())->toBeFalse();
     $item = RelayApplication::sole();
-    $this->post(route('admin.relais.traiter', $item), ['revision' => 1, 'geste' => 'retablir'])->assertRedirect();
+    relireEtConfirmer(route('admin.relais.traiter', $item), ['revision' => 1, 'geste' => 'retablir'])->assertSessionHasNoErrors();
     expect($compte->estRelais())->toBeTrue();
 });

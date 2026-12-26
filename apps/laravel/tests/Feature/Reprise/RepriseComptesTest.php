@@ -191,8 +191,7 @@ test('un relais suspendu le reste après la reprise : se porter candidat à nouv
     expect($personne->estRelais())->toBeFalse();
 
     $agent = agentInterne();
-    $this->actingAs($agent)->withSession(preuveDeSecondFacteur($agent))
-        ->post(route('admin.relais.traiter', RelayApplication::sole()), ['geste' => 'retablir', 'revision' => 1])
-        ->assertSessionHasNoErrors();
+    $this->actingAs($agent)->withSession(preuveDeSecondFacteur($agent));
+    relireEtConfirmer(route('admin.relais.traiter', RelayApplication::sole()), ['geste' => 'retablir', 'revision' => 1])->assertSessionHasNoErrors();
     expect($personne->estRelais())->toBeTrue();
 });

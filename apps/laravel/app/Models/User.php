@@ -57,6 +57,12 @@ class User extends Authenticatable implements MustVerifyEmail, PasskeyUser
         return $this->hasMany(SchoolMembership::class);
     }
 
+    /** @return HasMany<SchoolOwnership, $this> */
+    public function promotions(): HasMany
+    {
+        return $this->hasMany(SchoolOwnership::class);
+    }
+
     public function estBloqueDialogue(): bool
     {
         return $this->dialogue_blocked_at !== null;

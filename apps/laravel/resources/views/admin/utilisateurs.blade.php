@@ -1,81 +1,63 @@
-<x-mise-en-page titre="Comptes et utilisateurs">
-    <p><x-ui.vers-a-traiter suite/> <a href="{{ route('admin.roles') }}">Gérer les accès internes</a></p>
-
-    @if ($signalementsRecents->isNotEmpty())
-        <h2>Abus messagerie signalés récemment ({{ $signalementsRecents->count() }})</h2>
-        @foreach ($signalementsRecents as $sig)
-            <article class="dossier">
-                <p>
-                    <strong>{{ $sig->auteur?->name ?? 'Compte' }}</strong> ({{ $sig->auteur?->email }}) ·
-                    <x-ui.etat ton="urgent">Signalé le {{ $sig->abuse_reported_at->copy()->timezone('Africa/Brazzaville')->isoFormat('Do MMMM YYYY') }}</x-ui.etat>
-                    @if ($sig->auteur?->dialogue_blocked_at)
-                        <x-ui.etat ton="urgent">Messagerie suspendue</x-ui.etat>
-                    @endif
-                </p>
-                <p class="indication">École : {{ $sig->destination }} · Motif : {{ $sig->abuse_reason }}</p>
-            </article>
-        @endforeach
-    @endif
+@use('App\Actions\Acces\ChercherPersonnes')
+@use('App\Enums\Role')
+@use('App\Support\Enseignement')
+<x-mise-en-page titre="Personnes">
+    <x-ui.vers-a-traiter/>
+    <p class="indication">Une personne, et tous ses accès sur une page.</p>
+    @if ($perdue)<x-ui.message>Cette recherche a expiré. Recommence-la.</x-ui.message>@endif
 
     <search>
-        <form method="get" action="{{ route('admin.utilisateurs.index') }}" aria-label="Filtrer les comptes">
-            <label for="u-q">Rechercher (nom ou adresse)</label>
-            <input id="u-q" type="search" name="recherche" value="{{ $recherche }}">
-            <label for="u-role">Rôle ou état</label>
-            <select id="u-role" name="role">
-                <option value="">Tous les comptes</option>
-                <option value="ecole" @selected($role === 'ecole')>Mandat d’école actif</option>
-                <option value="abus" @selected($role === 'abus')>Abus messagerie / bloqués</option>
-                @foreach ($rolesConnus as $nomRole)
-                    <option value="{{ $nomRole }}" @selected($role === $nomRole)>{{ $nomRole }}</option>
-                @endforeach
-            </select>
-            <button type="submit">Filtrer</button>
+        <form method="post" action="{{ route('admin.utilisateurs.chercher') }}" aria-label="Chercher une personne" data-sans-garde>
+            @csrf
+            @if ($filtre)<input type="hidden" name="role" value="{{ $filtre }}">@endif
+            <x-ui.champ nom="recherche" libelle="Nom, adresse e-mail ou école" type="search" maxlength="120" autocomplete="off" :value="$recherche"/>
+            <x-ui.bouton data-patience="Recherche…">Chercher</x-ui.bouton>
         </form>
     </search>
+    <x-ui.filtres :choix="ChercherPersonnes::FILTRES" :actif="$filtre" nom="Filtrer les personnes" tout="Tout le monde"
+        :adresses="collect(['tout' => null])->union(ChercherPersonnes::FILTRES)->map(fn ($nom, $cle) => route('admin.utilisateurs.index', array_filter(['role' => $cle === 'tout' ? null : $cle, 'liste' => $liste])))->all()"/>
 
-    <h2>Comptes ({{ $comptes->total() }})</h2>
-    @forelse ($comptes as $compte)
-        <article class="dossier">
-            <p>
-                <strong>{{ $compte->name }}</strong> · {{ $compte->email }}
-                @if ($compte->two_factor_confirmed_at)<x-ui.etat ton="publie">2FA actif</x-ui.etat>@endif
-                @if ($compte->dialogue_blocked_at)<x-ui.etat ton="urgent">Messagerie suspendue</x-ui.etat>@endif
-                @if (($compte->abus_dialogue_count ?? 0) > 0)<x-ui.etat ton="attente">{{ $compte->abus_dialogue_count }} signalement(s)</x-ui.etat>@endif
-            </p>
-            @if ($compte->dialogue_blocked_at && $compte->dialogue_blocked_reason)
-                <p class="indication">Motif de suspension messagerie : {{ $compte->dialogue_blocked_reason }}</p>
-            @endif
-            @if ($compte->roles->isNotEmpty())
-                <p class="indication">Rôles internes : {{ $compte->roles->pluck('name')->implode(', ') }}</p>
-            @endif
-            @if ($compte->schoolMemberships->isNotEmpty())
-                <p class="indication">
-                    Mandats école :
-                    {{ $compte->schoolMemberships->map(fn ($m): string => ($m->institution?->name ?? 'École').' ('.$m->role->value.($m->campus ? ' · '.$m->campus->displayName() : '').')')->implode(' ; ') }}
-                </p>
-            @endif
-            @if ($compte->id !== auth()->id())
-                <details>
-                    <summary>{{ $compte->dialogue_blocked_at ? 'Rétablir la messagerie' : 'Suspendre l’envoi de messages (anti-abus)' }}</summary>
-                    <form method="post" action="{{ route('admin.utilisateurs.dialogue', $compte) }}">
-                        @csrf
-                        @if ($compte->dialogue_blocked_at)
-                            <input type="hidden" name="geste" value="retablir">
-                            <button type="submit">Rétablir l’envoi de messages</button>
-                        @else
-                            <input type="hidden" name="geste" value="bloquer">
-                            <label>Motif de suspension (obligatoire)
-                                <input type="text" name="motif" minlength="3" maxlength="240" required>
-                            </label>
-                            <button type="submit" value="retirer">Suspendre la messagerie</button>
-                        @endif
-                    </form>
-                </details>
-            @endif
-        </article>
-    @empty
-        <x-ui.vide>Aucun compte trouvé.</x-ui.vide>
-    @endforelse
-    {{ $comptes->links() }}
+    @if ($signalements->isNotEmpty())
+        <h2>Messages signalés par les écoles</h2>
+        <ul class="lignes-relais">
+            @foreach ($signalements as $un)
+                <li>
+                    <a href="{{ route('admin.utilisateurs.voir', $un->user_id) }}">
+                        <span><strong>{{ $un->auteur?->name ?? 'Compte' }}</strong>
+                            <span class="indication">{{ Enseignement::date($un->abuse_reported_at) }} · {{ $un->destination }}<br>{{ $un->abuse_reason }}</span></span>
+                    </a>
+                </li>
+            @endforeach
+        </ul>
+    @endif
+
+    <h2>{{ Enseignement::nombre($personnes->total(), 'personne', 'personnes') }}</h2>
+    @if ($recherche !== '')<p class="indication">Pour « {{ $recherche }} » · <a href="{{ route('admin.utilisateurs.index', array_filter(['role' => $filtre])) }}">Effacer</a></p>@endif
+    @if ($personnes->isEmpty())
+        <x-ui.vide>Personne ne correspond. Essaie une partie du nom, ou l’adresse e-mail.</x-ui.vide>
+    @else
+        <ul class="lignes-relais">
+            @foreach ($personnes as $un)
+                @php
+                    $equipe = $un->roles->map(fn ($role) => Role::tryFrom($role->name))->filter();
+                    $acces = [
+                        ...$un->schoolMemberships->take(2)->map(fn ($m) => $m->libelle().' · '.($m->institution?->name ?? 'École').($m->etatLisible() === 'Actif' ? '' : ' ('.mb_strtolower($m->etatLisible()).')')),
+                        ...($un->schoolMemberships->count() > 2 ? ['et '.($un->schoolMemberships->count() - 2).' de plus'] : []),
+                        ...($un->promoteur ? ['Promoteur'] : []),
+                        ...($equipe->contains(Role::Relais) ? ['Relais'] : []),
+                        ...$equipe->reject(fn ($role) => $role === Role::Relais)->map(fn ($role) => 'NTanova · '.$role->libelle()),
+                    ];
+                @endphp
+                <li>
+                    <a href="{{ route('admin.utilisateurs.voir', array_filter(['compte' => $un->id, 'liste' => $liste])) }}">
+                        <span><strong>{{ $un->name }}</strong>
+                            <span class="indication">{{ $un->email }}<br>@forelse ($acces as $ligne){{ $ligne }}@unless ($loop->last)<br>@endunless @empty Aucun accès @endforelse</span>
+                            @if ($un->dialogue_blocked_at)<x-ui.etat ton="urgent">Messages suspendus</x-ui.etat>@elseif ($un->abus)<x-ui.etat ton="attente">{{ Enseignement::nombre($un->abus, 'message signalé', 'messages signalés') }}</x-ui.etat>@endif
+                        </span>
+                    </a>
+                </li>
+            @endforeach
+        </ul>
+        {{ $personnes->links() }}
+    @endif
 </x-mise-en-page>

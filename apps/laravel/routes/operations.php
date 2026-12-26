@@ -6,6 +6,7 @@ use App\Http\Controllers\Admin\MissionsController;
 use App\Http\Controllers\Admin\OuiController;
 use App\Http\Controllers\Admin\PaieRelaisController;
 use App\Http\Controllers\Admin\PublicationBrouillonController;
+use App\Http\Controllers\Admin\RelireController;
 use App\Http\Controllers\Admin\TraficController;
 use App\Http\Controllers\Admin\UtilisateursController;
 use Illuminate\Support\Facades\Route;
@@ -59,5 +60,11 @@ Route::middleware(['auth', 'verified', 'administration', 'throttle:60,1'])
 Route::middleware(['auth', 'verified', 'administration:acces', 'throttle:60,1'])
     ->prefix('/admin/utilisateurs')->name('admin.utilisateurs.')->controller(UtilisateursController::class)->group(function () {
         Route::get('/', 'index')->name('index');
-        Route::post('/{compte}/dialogue', 'basculerDialogue')->whereUuid('compte')->name('dialogue');
+        Route::post('/', 'chercher')->name('chercher');
+        Route::get('/{compte}', 'voir')->whereUuid('compte')->name('voir');
+        Route::post('/{compte}/dialogue', 'basculerDialogue')->middleware('relire')->whereUuid('compte')->name('dialogue');
     });
+
+// La page que l'on lit avant de donner ou de retirer un accès.
+Route::get('/admin/acces/relire/{cle}', RelireController::class)
+    ->middleware(['auth', 'verified', 'administration:acces', 'throttle:60,1'])->where('cle', '[A-Za-z0-9]{24}')->name('admin.relire');

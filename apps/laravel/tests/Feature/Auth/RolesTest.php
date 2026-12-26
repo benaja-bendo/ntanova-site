@@ -122,13 +122,14 @@ test('une délégation interne se journalise une seule fois sans auto-attributio
     $url = route('admin.roles.modifier');
     $this->actingAs($admin)->withSession(preuveDeSecondFacteur($admin));
     $champs = ['role' => 'relecteur', 'email' => $autre->email, 'geste' => 'attribuer'];
-    $this->post($url, ['email' => $admin->email] + $champs)->assertForbidden();
+    $this->post($url, ['email' => $admin->email] + $champs)->assertSessionHasErrors(['email' => 'C’est ton propre compte : un autre membre de l’équipe doit le faire. Rien n’a changé.']);
+    expect($admin->peutEnInterne('relire'))->toBeFalse();
     $this->post($url, ['role' => 'administrateur'] + $champs)->assertSessionHasErrors('role');
-    $this->post($url, $champs)->assertRedirect(route('admin.roles'));
-    $this->post($url, $champs)->assertRedirect(route('admin.roles'));
+    relireEtConfirmer($url, $champs)->assertSessionHasNoErrors();
+    $this->post($url, $champs)->assertSessionHasErrors(['email' => $autre->name.' a déjà cette fonction. Rien n’a changé.']);
     expect($autre->peutEnInterne('relire'))->toBeTrue();
     expect(Activity::sole()->causer_id)->toBe($admin->id);
-    $this->post($url, ['geste' => 'retirer'] + $champs)->assertRedirect(route('admin.roles'));
+    relireEtConfirmer($url, ['geste' => 'retirer'] + $champs)->assertSessionHasNoErrors();
     expect($autre->peutEnInterne('relire'))->toBeFalse();
     $this->assertDatabaseCount('activity_log', 2);
 });

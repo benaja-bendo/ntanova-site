@@ -19,6 +19,6 @@ Route::middleware(['auth', 'verified', 'administration', 'throttle:60,1'])->cont
     Route::get('/admin/relais/{compte}', 'voir')->whereUuid('compte')->name('admin.relais.voir');
 });
 Route::middleware(['auth', 'verified', 'administration:acces', 'throttle:60,1'])->controller(RelaisController::class)->group(function () {
-    Route::post('/admin/relais/comptes/{compte}/suspendre', 'suspendre')->middleware('retour.a-traiter')->whereUuid('compte')->name('admin.relais.suspendre');
-    Route::post('/admin/relais/{demande}', 'traiter')->middleware('retour.a-traiter')->whereUuid('demande')->name('admin.relais.traiter');
+    Route::post('/admin/relais/comptes/{compte}/suspendre', 'suspendre')->middleware(['retour.a-traiter', 'relire'])->whereUuid('compte')->name('admin.relais.suspendre');
+    Route::post('/admin/relais/{demande}', 'traiter')->middleware(['retour.a-traiter', 'relire'])->whereUuid('demande')->name('admin.relais.traiter');
 });

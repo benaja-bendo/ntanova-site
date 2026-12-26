@@ -1,19 +1,20 @@
-<x-mise-en-page titre="Accès de l’équipe NTanova">
-    <p>La personne doit avoir confirmé son adresse. Seul un autre membre de l’équipe peut modifier tes accès.</p>
-    <form method="POST" action="{{ route('admin.roles.modifier') }}">
+@use('App\Enums\Role')
+<x-mise-en-page titre="Équipe NTanova">
+    <x-ui.vers-a-traiter/>
+    <p class="indication">Qui entre dans l’administration, et pour quoi faire. Tes propres accès se changent par un autre membre de l’équipe.</p>
+    <ul class="lignes-relais">
+        @foreach ($equipe as $un)
+            <li><a href="{{ route('admin.utilisateurs.voir', $un) }}#equipe"><span><strong>{{ $un->name }}{{ $un->id === auth()->id() ? ' (toi)' : '' }}</strong>
+                <span class="indication">{{ $un->email }}<br>{{ $un->roles->map(fn ($role) => Role::tryFrom($role->name))->filter(fn ($role) => $role && $role !== Role::Relais)->map(fn ($role) => $role->libelle())->implode(', ') }}</span></span></a></li>
+        @endforeach
+    </ul>
+
+    <h2>Donner ou retirer une fonction</h2>
+    <form method="POST" action="{{ route('admin.roles.modifier') }}" @if (old('email')) data-non-envoye @endif>
         @csrf
-        <label for="email">Adresse du compte</label>
-        <input type="email" name="email" id="email" required>
-        <x-erreur champ="email" />
-        <label for="role">Fonction</label>
-        <select id="role" name="role">
-            @foreach ($roles as $role)
-                <option value="{{ $role->value }}">{{ ['relecteur'=>'Relecture', 'decideur'=>'Décision et relecture', 'publication'=>'Publication', 'assistance'=>'Assistance'][$role->value] }}</option>
-            @endforeach
-        </select>
-        <x-erreur champ="role" />
-        <button name="geste" value="attribuer">Attribuer</button>
-        <button name="geste" value="retirer">Retirer</button>
+        <x-ui.champ nom="email" libelle="Adresse e-mail de la personne" aide="Son compte doit exister et son adresse être confirmée." type="email" maxlength="255" autocomplete="off" required :value="old('email')"/>
+        @include('admin.roles-choix')
+        <x-ui.bouton name="geste" value="attribuer">Donner cette fonction</x-ui.bouton>
+        <x-ui.bouton name="geste" value="retirer">Retirer cette fonction</x-ui.bouton>
     </form>
-    <p><x-ui.vers-a-traiter/></p>
 </x-mise-en-page>

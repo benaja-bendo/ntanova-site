@@ -115,7 +115,7 @@ it('F04.1 : retrouve sans troncature au-delà de 200 établissements et 100 site
     DB::table('school_invitations')->insert($invRows);
 
     $this->actingAs($admin)->withSession(preuveDeSecondFacteur($admin))
-        ->get(route('admin.invitations.index', ['recherche_ecole' => 'Zenith', 'recherche_inv' => 'inv105@example.test']))
+        ->followingRedirects()->post(route('admin.invitations.chercher'), ['recherche_ecole' => 'Zenith', 'recherche_inv' => 'inv105@example.test'])
         ->assertOk()
         ->assertSeeText('École Zénith de Tié-Tié')
         ->assertSeeText('inv105@example.test');

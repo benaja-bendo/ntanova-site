@@ -4,6 +4,7 @@ use App\Http\Middleware\ExigerAdministration;
 use App\Http\Middleware\ExigerJetonFormulaire;
 use App\Http\Middleware\LierSession;
 use App\Http\Middleware\ProtegerSession;
+use App\Http\Middleware\RelireAvantDAgir;
 use App\Http\Middleware\RetourATraiter;
 use App\Http\Middleware\VerifierHote;
 use App\Http\Responses\ReponseMandatArrete;
@@ -29,6 +30,7 @@ $app = Application::configure(basePath: dirname(__DIR__))
         $middleware->appendToPriorityList(StartSession::class, LierSession::class);
         $middleware->alias([
             'administration' => ExigerAdministration::class,
+            'relire' => RelireAvantDAgir::class,
             'retour.a-traiter' => RetourATraiter::class,
             'role' => RoleMiddleware::class,
         ]);

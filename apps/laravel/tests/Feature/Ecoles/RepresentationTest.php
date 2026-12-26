@@ -40,7 +40,7 @@ test('la déclaration mène à une invitation nominative puis à une correction 
     // « Demain » se compte à l'heure du Congo, comme la règle : entre minuit et une heure, l'UTC est encore la veille.
     $this->post($url, verificationDirection(['date' => now('Africa/Brazzaville')->addDay()->toDateString()]))->assertSessionHasErrors('date');
     $this->post($url, verificationDirection(['geste' => 'preciser']))->assertSessionHasNoErrors();
-    $this->post($url, verificationDirection(['revision' => 2]))->assertConflict();
+    $this->post($url, verificationDirection(['revision' => 2]))->assertSessionHasErrors('demande');
     $this->actingAs($demandeur)->post(route('representation.reagir', $demande), ['geste' => 'repondre', 'revision' => 2, 'message' => 'Uniquement au Centre'])->assertSessionHasNoErrors();
     $this->actingAs($agent)->withSession(preuveDeSecondFacteur($agent))->post($url, verificationDirection(['revision' => 3]))->assertSessionHasNoErrors();
     $invitation = SchoolInvitation::sole();

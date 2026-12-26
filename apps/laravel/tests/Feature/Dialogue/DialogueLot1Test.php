@@ -168,7 +168,7 @@ test('signalement abus par ecole et suspension de messagerie par admin', functio
         ->assertSeeText($visiteur->email)
         ->assertSeeText('Propos injurieux répétés');
 
-    $this->post(route('admin.utilisateurs.dialogue', $visiteur), [
+    relireEtConfirmer(route('admin.utilisateurs.dialogue', $visiteur), [
         'geste' => 'bloquer', 'motif' => 'Abus confirmé envers un établissement',
     ])->assertRedirect();
 
@@ -179,9 +179,8 @@ test('signalement abus par ecole et suspension de messagerie par admin', functio
     $this->get(route('dialogue.lire', $message))->assertOk();
 
     // L'admin rétablit ensuite la messagerie
-    $this->actingAs($admin)->withSession(preuveDeSecondFacteur($admin))
-        ->post(route('admin.utilisateurs.dialogue', $visiteur), ['geste' => 'retablir'])
-        ->assertRedirect();
+    $this->actingAs($admin)->withSession(preuveDeSecondFacteur($admin));
+    relireEtConfirmer(route('admin.utilisateurs.dialogue', $visiteur), ['geste' => 'retablir'])->assertSessionHasNoErrors();
 
     $this->actingAs($visiteur->refresh())->get(route('dialogue.ecrire', $site->public_number))->assertOk();
 });

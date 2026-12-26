@@ -32,6 +32,7 @@ class InviterDansUneEcole
     /**
      * Crée l'invitation nominative et envoie le courrier. Ne dit jamais si l'adresse a déjà un compte.
      * Un directeur ne s'invite qu'avec sa vérification auprès de l'école (canal, date, note).
+     * « essai » : l'appelant défait tout ensuite, donc aucun courrier ne part et rien ne se compte.
      *
      * @throws InvitationImpossible
      */
@@ -50,6 +51,7 @@ class InviterDansUneEcole
         ?SchoolFunction $fonction = null,
         ?Carbon $debut = null,
         ?Carbon $fin = null,
+        bool $essai = false,
     ): SchoolInvitation {
         $email = Str::lower(trim($email));
         $note = $note === null ? null : trim($note);
@@ -85,6 +87,10 @@ class InviterDansUneEcole
             $invitation = DB::transaction(fn () => $this->creer($invitant, $email, $role, $institution, $site, $canal, $verifieLe, $note, $mandat, $administration, $nomination, $fonction, $debut, $fin), 3);
         } catch (UniqueConstraintViolationException) {
             throw InvitationImpossible::dejaEnAttente();
+        }
+
+        if ($essai) {
+            return $invitation;
         }
 
         RateLimiter::hit($cle, 3600);

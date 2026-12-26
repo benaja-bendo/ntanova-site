@@ -7,14 +7,14 @@
     <p>Vérifie d’abord la désignation auprès de l’école. Quand une direction existe, elle seule invite son équipe. En son absence, vérifie le premier gestionnaire par appel indépendant ou sur place. Ne joins aucun justificatif.</p>
 
     <form method="get" action="{{ route('admin.invitations.index') }}#inviter" aria-label="Rechercher un établissement pour inviter">
-        @if ($rechercheInv !== '')<input type="hidden" name="recherche_inv" value="{{ $rechercheInv }}">@endif
+        @if ($liste)<input type="hidden" name="liste" value="{{ $liste }}">@endif
         @if ($statutInv !== '')<input type="hidden" name="statut_inv" value="{{ $statutInv }}">@endif
         <label for="inv-q-ecole">Rechercher un établissement ou un site ({{ $etablissements->total() }} au total)</label>
         <input id="inv-q-ecole" type="search" name="recherche_ecole" value="{{ $rechercheEcole }}" placeholder="Nom d’établissement ou ville">
         <button type="submit" class="secondaire">Filtrer les établissements</button>
     </form>
 
-    <form method="POST" action="{{ route('admin.invitations.store') }}">
+    <form method="POST" action="{{ route('admin.invitations.store') }}" @if (old('email')) data-non-envoye @endif>
         @csrf
         <label for="email">Adresse e-mail de la personne</label>
         <input id="email" type="email" name="email" value="{{ old('email') }}" required maxlength="254">
@@ -77,21 +77,24 @@
         <input id="verification_note" type="text" name="verification_note" required value="{{ old('verification_note') }}" maxlength="300">
         <x-erreur champ="verification_note" />
 
-        <button type="submit">Envoyer l’invitation</button>
+        <p class="indication">Tu reliras la personne, l’école et le rôle avant l’envoi.</p>
+        <button type="submit">Relire l’invitation</button>
     </form>
 
     <h2 id="liste-invitations">Invitations ({{ $invitations->total() }})</h2>
-    <form method="get" action="{{ route('admin.invitations.index') }}#liste-invitations" aria-label="Filtrer les invitations">
+    <form method="post" action="{{ route('admin.invitations.chercher') }}" aria-label="Filtrer les invitations" data-sans-garde>
+        @csrf
+        @if ($rechercheEcole !== '')<input type="hidden" name="recherche_ecole" value="{{ $rechercheEcole }}">@endif
         <label for="inv-q">Adresse ou établissement</label>
         <input id="inv-q" type="search" name="recherche_inv" value="{{ $rechercheInv }}">
         <label for="inv-statut">État</label>
         <select id="inv-statut" name="statut_inv">
             <option value="">Tous les états</option>
             @foreach (StatutInvitation::cases() as $etat)
-                <option value="{{ $etat->value }}" @selected($statutInv === $etat->value)>{{ $etat->value }}</option>
+                <option value="{{ $etat->value }}" @selected($statutInv === $etat->value)>{{ $etat->libelle() }}</option>
             @endforeach
         </select>
-        <button type="submit" class="secondaire">Filtrer</button>
+        <button type="submit" class="secondaire" data-patience="Recherche…">Filtrer</button>
     </form>
 
     @forelse ($invitations as $invitation)

@@ -37,25 +37,7 @@
 
     @if ($acces && $relais->id !== auth()->id())
         <section class="decisions-rares" aria-label="Accès à la collecte">
-            @if ($actif)
-                @php($existant = $candidature?->status !== 'acceptee')
-                <details @if ($errors->has('message')) open @endif>
-                    <summary>Suspendre la collecte</summary>
-                    <form method="post" action="{{ $existant ? route('admin.relais.suspendre', $relais) : route('admin.relais.traiter', $candidature) }}">
-                        @csrf
-                        @unless ($existant)<input type="hidden" name="revision" value="{{ $candidature->revision }}"><input type="hidden" name="geste" value="suspendre">@endunless
-                        <x-ui.champ nom="message" libelle="Motif" aide="La personne le lira. Ce qu’elle a gagné reste dû." :lignes="3" maxlength="300" required>{{ old('message') }}</x-ui.champ>
-                        <x-ui.bouton second>Suspendre la collecte</x-ui.bouton>
-                    </form>
-                </details>
-            @elseif ($candidature?->status === 'suspendue')
-                <form method="post" action="{{ route('admin.relais.traiter', $candidature) }}">
-                    @csrf
-                    <input type="hidden" name="revision" value="{{ $candidature->revision }}">
-                    @if ($candidature->answer)<p>Motif de la suspension : {{ $candidature->answer }}</p>@endif
-                    <x-ui.bouton name="geste" value="retablir" second>Rétablir la collecte</x-ui.bouton>
-                </form>
-            @endif
+            @include('admin.relais-acces')
         </section>
     @endif
 </x-mise-en-page>

@@ -134,6 +134,24 @@ function agentInterne(string $role = 'administrateur'): User
     return tap(User::factory()->withTwoFactor()->create(), fn (User $user) => $user->assignRole($role));
 }
 
+/**
+ * Donner ou retirer un accès, en deux temps comme à l'écran : envoyer, lire la page de relecture, confirmer.
+ * Rend la réponse du premier envoi quand il est refusé avant toute relecture.
+ *
+ * @param  array<string, mixed>  $champs
+ */
+function relireEtConfirmer(string $adresse, array $champs): TestResponse
+{
+    $reponse = test()->post($adresse, $champs);
+    if (! str_contains((string) $reponse->headers->get('Location'), '/admin/acces/relire/')) {
+        return $reponse;
+    }
+    $formulaire = HTMLDocument::createFromString(test()->get($reponse->headers->get('Location'))->assertOk()->getContent(), LIBXML_NOERROR)
+        ->querySelector('main form[method="post"]');
+
+    return test()->post($formulaire->getAttribute('action'), ['relecture' => $formulaire->querySelector('input[name="relecture"]')->getAttribute('value')]);
+}
+
 function activerEssaiScolaire(string ...$services): void
 {
     config(['scolarite.fictif' => true, 'scolarite.etudiant' => true]);
@@ -221,6 +239,7 @@ function pagesPrivees(): array
         'admin.messages.detail' => [['reference' => PublicRequest::factory()->create()->getKey()]],
         'admin.signalements.examiner' => [['id' => SchoolReport::factory()->create()->id]],
         'admin.relais.voir' => [['compte' => $relais->id]],
+        'admin.utilisateurs.voir' => [['compte' => $relais->id], ['compte' => $compte->id]],
         'aide.assistance.consulter' => [['id' => AccessCase::factory()->create()->id]],
         'aide.acces.consulter' => [['id' => AccessCase::factory()->create(['queue' => 'acces'])->id]],
         'promoteur.voir' => [['titre' => SchoolOwnership::factory()->for($site->institution)->for($compte)->create()->id]],
@@ -238,8 +257,8 @@ function pagesPrivees(): array
         'ecole.rubriques.site' => array_map(fn ($rubrique) => compact('rubrique'), array_keys(CampusSectionProposal::RUBRIQUES)),
         'ecole.page.rubrique' => array_map(fn ($slug) => compact('slug'), array_values(CampusSectionProposal::SLUGS)),
     ];
-    // Un fichier n'est pas une page, un lien de courrier renvoie ailleurs ; l'application du relais a sa propre vérification.
-    $sansPage = ['mon-compte.adresse.confirmer', 'admin.paie.index', 'admin.signalements.photo', 'admin.rubriques.apercu', 'ecole.page.rubrique.apercu', 'ecole.rubriques.apercu',
+    // Un fichier n'est pas une page, un lien de courrier renvoie ailleurs ; l'application du relais a sa propre vérification. Une relecture naît d'un geste.
+    $sansPage = ['admin.relire', 'mon-compte.adresse.confirmer', 'admin.paie.index', 'admin.signalements.photo', 'admin.rubriques.apercu', 'ecole.page.rubrique.apercu', 'ecole.rubriques.apercu',
         'ecole.page.proposee.photo', 'ecole.ma-page.proposee.photo', 'relais'];
 
     $liste = [];
