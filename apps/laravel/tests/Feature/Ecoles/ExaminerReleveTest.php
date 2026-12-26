@@ -1,6 +1,7 @@
 <?php
 
 use App\Actions\Ecoles\RecevoirSignalement;
+use App\Enums\Publication;
 use App\Enums\Role;
 use App\Models\Campus;
 use App\Models\Institution;
@@ -132,6 +133,25 @@ test('un rattachement nomme l’école choisie, et le relais lit le message de N
     $this->withHeader('X-Relais-Auteur', $this->relais->id)->actingAs($this->relais);
     expect($this->getJson('/api/v1/moi/releves')->assertOk()->json('0'))->toMatchArray(['statut' => 'accepte', 'messageAuRelais' => $message]);
 });
+
+test('une école créée puis mise en ligne ne dit plus au relais « elle sera relue »', function (string $message, ?string $enLigne) {
+    $item = releveAExaminer($this->relais, 'École Les Lauriers');
+    $propose = lu(ecranReleve($item, '?creer=1')->querySelector('textarea[name=message]'));
+    expect($propose)->toContain('Elle sera relue avant de paraître.');
+    $message = str_replace('PROPOSE', $propose, $message);
+    $site = Campus::factory()->brouillon()->create(['city' => 'Pointe-Noire']);
+    $item->forceFill(['status' => 'rattache', 'campus_id' => $site->id, 'dialogue' => [['action' => 'creer', 'texte' => $message, 'le' => now()->toIso8601String()]]])->save();
+    Route::middleware('web')->group(base_path('routes/terrain.php'));
+    $this->withHeader('X-Relais-Auteur', $this->relais->id)->actingAs($this->relais);
+    expect($this->getJson('/api/v1/moi/releves')->assertOk()->json('0'))->toMatchArray(['messageAuRelais' => $message, 'pageEnLigne' => null]);
+
+    $site->forceFill(['publication' => Publication::Publiee, 'public_number' => 797901, 'public_slug' => 'les-lauriers'])->save();
+    expect($this->getJson('/api/v1/moi/releves')->assertOk()->json('0'))->toMatchArray(['messageAuRelais' => $enLigne, 'pageEnLigne' => 797901]);
+})->with([
+    'message proposé' => ['PROPOSE', null],
+    'message complété à la main' => ['Belle photo ! PROPOSE', 'Belle photo !'],
+    'message écrit à la main' => ['Merci, beau travail.', 'Merci, beau travail.'],
+]);
 
 test('on passe au suivant sans décider, et la fin de la liste se dit', function () {
     [$premier, $second] = array_map(fn (string $nom) => releveAExaminer($this->relais, $nom), ['École A', 'École B']);

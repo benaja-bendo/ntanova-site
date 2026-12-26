@@ -27,6 +27,11 @@ class SchoolReport extends Model
 
     public const TYPES = ['publique' => 'Publique', 'privee' => 'Privée', 'confessionnelle' => 'Confessionnelle', 'communautaire' => 'Communautaire', 'autre' => 'Autre', 'non_indique' => 'Je ne sais pas'];
 
+    /** Ce que NTanova propose d'écrire en créant l'école. Ne vaut que jusqu'à la mise en ligne. */
+    public const MESSAGE_CREATION = 'Merci. Ces renseignements servent à préparer la fiche de cette école. '.self::AVANT_PARUTION;
+
+    public const AVANT_PARUTION = 'Elle sera relue avant de paraître.';
+
     protected $attributes = ['revision' => 1, 'status' => 'soumis'];
 
     /** @return array<string,string> */

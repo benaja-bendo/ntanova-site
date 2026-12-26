@@ -8,6 +8,7 @@ use App\Models\SchoolFunction;
 use App\Models\SchoolMembership;
 use App\Models\TeachingAssignment;
 use App\Models\User;
+use App\Support\AdressesEcole;
 use App\Support\Navigation\Cadre;
 use Dom\HTMLDocument;
 use Illuminate\Http\Request;
@@ -218,11 +219,28 @@ test('un professeur et une famille retrouvent leurs espaces et leurs demandes', 
         ->assertSee(route('enseignement.cours', $cours))->assertSeeText('Professeur');
     // Devant sa classe, le professeur part de ses cours ; son compte reste à un geste.
     $menu = menuDuCadre(documentDuCadre($this->get(route('enseignement.cours', $cours))));
-    expect(array_keys($menu))->toBe(['Mes cours', 'Messages', 'Mon compte'])->and($menu['Mes cours']['courant'])->toBe('true')
+    // Il ne répond à aucune famille : pas d'entrée qui le sorte de l'école.
+    expect(array_keys($menu))->toBe(['Mes cours', 'Mon compte'])->and($menu['Mes cours']['courant'])->toBe('true')
         ->and($menu['Mes cours']['url'])->toBe(route('enseignement.index'))->and($menu['Mon compte']['url'])->toBe(route('mon-compte'));
     expect(menuDuCadre(documentDuCadre($this->get(route('enseignement.index'))))['Mes cours']['courant'])->toBe('page');
     $this->get(route('mon-compte.demandes'))->assertOk()->assertSee(route('enseignement.index'))->assertSee(route('famille.demandes'));
     expect(menuDuCadre(documentDuCadre($this->get(route('famille.demandes'))))['Demandes']['courant'])->toBe('true');
+});
+
+test('un professeur chargé de répondre aux familles ouvre leurs questions dans l’espace de son école', function () {
+    activerEssaiScolaire('professeur');
+    ['site' => $site, 'direction' => $dir, 'inscription' => $annee, 'etudiant' => $prof] = inscriptionFictive();
+    $cours = TeachingAssignment::factory()->for($annee->groupe, 'groupe')->for($dir, 'mandat')->for($prof)->create();
+    // Une autre école, où il répond aussi, ne se mêle pas à ce cours.
+    $ailleurs = SchoolMembership::factory()->directeurDuSite(Campus::factory()->publiee()->create())->create(['user_id' => $prof->id]);
+    $lire = fn (): array => menuDuCadre(documentDuCadre($this->actingAs($prof)->get(route('enseignement.cours', $cours))));
+    expect(array_keys($lire()))->toBe(['Mes cours', 'Mon compte']);
+
+    $mandat = SchoolMembership::factory()->gestionnaire($site)->create(['user_id' => $prof->id, 'can_answer_enquiries' => true]);
+    $menu = $lire();
+    expect(array_keys($menu))->toBe(['Mes cours', 'Questions', 'Mon compte'])
+        ->and($menu['Questions']['url'])->toBe(AdressesEcole::questions($mandat))->not->toBe(AdressesEcole::questions($ailleurs));
+    $this->get($menu['Questions']['url'])->assertOk()->assertDontSeeText('Mes messages aux écoles');
 });
 
 test('le menu ne coûte pas une requête par entrée', function () {

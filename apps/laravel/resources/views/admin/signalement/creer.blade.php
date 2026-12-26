@@ -105,7 +105,7 @@
     <details class="detail-fiche" @if ($repris && $errors->has('message')) open @endif>
         <summary>Message envoyé {{ $releve ? 'au relais' : 'à la personne' }}</summary>
         <label for="fiche-message">Message envoyé à la personne</label>
-        <textarea id="fiche-message" name="message" rows="3" maxlength="500" required>{{ $repris ? old('message') : 'Merci. Ces renseignements servent à préparer la fiche de cette école. Elle sera relue avant de paraître.' }}</textarea>
+        <textarea id="fiche-message" name="message" rows="3" maxlength="500" required>{{ $repris ? old('message') : App\Models\SchoolReport::MESSAGE_CREATION }}</textarea>
         @if ($repris)<x-erreur champ="message" viser/>@endif
     </details>
     <button type="submit" @if ($proches) formnovalidate @endif>{{ $proches ? 'Continuer' : ($ecole ? 'Ajouter ce lieu' : 'Créer l’école en brouillon') }}</button>

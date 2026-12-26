@@ -175,6 +175,41 @@ describe('« Mes fiches » d’un relais tout neuf', () => {
   });
 });
 
+describe('une fiche dont la page est en ligne', () => {
+  it('le dit, avec le lien public, sans promettre une relecture', async () => {
+    const recu = releve({
+      statut: 'accepte',
+      pageEnLigne: 700123,
+      niveaux: [],
+      typeEcole: 'privee',
+      position: null,
+    });
+    vi.doMock('@/hooks/useRequete', () => {
+      const lectures = [[recu], null, []];
+      let n = 0;
+      return { useRequete: () => lectures[n++ % lectures.length] };
+    });
+    vi.doMock('@/stores/useRelais', () => ({
+      useRelais: () => ({
+        api: { session: { adresses: () => ({ site: 'https://site.test/', compte: '' }) } },
+      }),
+    }));
+    vi.doMock('@/features/fiches/MesFiches', () => ({ GestesDeLaFiche: () => null }));
+    const { UneFiche } = await import('@/features/fiches/UneFiche');
+    const html = dessiner(
+      <MemoryRouter>
+        <UneFiche releveId="r1" />
+      </MemoryRouter>,
+    );
+    vi.doUnmock('@/hooks/useRequete');
+    vi.doUnmock('@/stores/useRelais');
+    vi.doUnmock('@/features/fiches/MesFiches');
+    expect(texte(html)).toContain('La page de l’école est en ligne.');
+    expect(html).toContain('href="https://site.test/ecoles/700123/"');
+    expect(texte(html)).not.toMatch(/relue|rapporte|paie/i);
+  });
+});
+
 describe('l’aide', () => {
   it('hors démonstration, elle ne parle pas d’écoles fictives', async () => {
     const lire = async () => {

@@ -26,7 +26,7 @@ final class SuiviReleves
                     'statut' => match ($rapport->status) {
                         'rattache' => 'accepte','refuse','retire' => 'refuse','precision' => 'a_corriger',default => 'a_valider',
                     },
-                    'messageAuRelais' => collect($rapport->dialogue)->last()['texte'] ?? null,
+                    'messageAuRelais' => $this->message($rapport, $numeros->has($rapport->campus_id)),
                     'campusId' => $rapport->campus_id, 'pageEnLigne' => $numeros->get($rapport->campus_id),
                     'photos' => $rapport->photos->pluck('role')->all(), 'aContact' => (bool) $rapport->contacts_exists,
                 ]);
@@ -48,6 +48,16 @@ final class SuiviReleves
             });
 
         return $actuels->concat($anciens)->sortByDesc('prisLe')->values()->all();
+    }
+
+    /** Une fois la page en ligne, « elle sera relue avant de paraître » serait faux. */
+    private function message(SchoolReport $rapport, bool $enLigne): ?string
+    {
+        $texte = collect($rapport->dialogue)->last()['texte'] ?? null;
+
+        return $enLigne && $texte !== null
+            ? (trim(str_replace([SchoolReport::MESSAGE_CREATION, SchoolReport::AVANT_PARUTION], '', $texte)) ?: null)
+            : $texte;
     }
 
     /** @param array<string,mixed> $preuve

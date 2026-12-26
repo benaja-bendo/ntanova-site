@@ -2,6 +2,12 @@
 
 namespace App\Support\Navigation;
 
+use App\Enums\PermissionEcole;
+use App\Models\AcademicGroup;
+use App\Models\Campus;
+use App\Models\SchoolMembership;
+use App\Models\TeachingAssignment;
+use App\Support\AdressesEcole;
 use Illuminate\Http\Request;
 
 /** Les mêmes cinq entrées pour tous ; seules les pages de cours d'un professeur ont leur propre départ. */
@@ -30,11 +36,31 @@ final class MenuCompte
     {
         $url = route('enseignement.index');
 
-        return [
+        $questions = self::questions($request);
+
+        return array_values(array_filter([
             new Entree('cours', 'Mes cours', $url, 'liste', Cadre::courant($request, $url, true)),
-            new Entree('messages', 'Messages', route('dialogue.index'), 'message'),
+            $questions === null ? null : new Entree('questions', 'Questions', $questions, 'message'),
             new Entree('compte', 'Mon compte', route('mon-compte'), 'compte'),
-        ];
+        ]));
+    }
+
+    /**
+     * Les questions des familles, dans l'espace de l'école où il enseigne, s'il est chargé d'y répondre. Ses propres messages
+     * aux écoles restent dans son compte. Deux écoles possibles : il choisit depuis son compte, pas ici en silence.
+     */
+    private static function questions(Request $request): ?string
+    {
+        $compte = $request->user();
+        $cours = $request->route('cours');
+        $lieux = Campus::query()->whereIn('id', AcademicGroup::query()->whereIn('id', TeachingAssignment::query()
+            ->enCours()->where('user_id', $compte->id)
+            ->when(is_string($cours), fn ($q) => $q->whereKey($cours))->select('academic_group_id'))->select('campus_id'));
+        $mandats = SchoolMembership::query()->autorise($compte, PermissionEcole::RepondreQuestions)
+            ->whereIn('institution_id', (clone $lieux)->select('institution_id'))
+            ->where(fn ($q) => $q->whereNull('campus_id')->orWhereIn('campus_id', $lieux->select('id')))->limit(2)->get();
+
+        return $mandats->count() === 1 ? AdressesEcole::questions($mandats->sole()) : null;
     }
 
     public static function concerne(Request $request): bool

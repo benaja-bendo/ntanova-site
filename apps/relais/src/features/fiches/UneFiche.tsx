@@ -156,6 +156,13 @@ export function UneFiche({ releveId }: { releveId: string }) {
           ))}
         </ol>
 
+        {enLigne && (
+          <Bande ton="succes" icone={<IconeFait />}>
+            <p>
+              <b>La page de l’école est en ligne.</b> Merci&nbsp;!
+            </p>
+          </Bande>
+        )}
         {raison && (
           <Bande
             ton={
