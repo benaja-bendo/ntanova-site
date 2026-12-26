@@ -1,5 +1,6 @@
 <?php
 
+use App\Actions\Relais\GererPaieRelais;
 use App\Enums\RoleEcole;
 use App\Enums\StatutMandat;
 use App\Models\Campus;
@@ -204,4 +205,21 @@ test('un relevé accepté deux fois en même temps ne se compte qu’une fois au
     expect(array_filter(array_column($this->jouerEnSimultane([$envoi, $envoi]), 'ok')))->toHaveCount(1);
     $this->assertDatabaseCount('relay_payout_credits', 1);
     $this->assertDatabaseCount('campuses', 1);
+});
+
+test('un versement confirmé deux fois en même temps ne se note qu’une fois, et deux versements ne dépassent pas le reste', function () {
+    $agent = compteAdministrateur();
+    $relais = User::factory()->create();
+    $jour = now('Africa/Brazzaville')->toDateString();
+    app(GererPaieRelais::class)->ajouterGain($agent, ['relay_id' => $relais->id, 'amount_xaf' => 3500, 'earned_on' => $jour, 'reason' => 'Travail fictif']);
+    $envoi = fn () => ['verser', ['auteur' => $agent->id, 'champs' => ['relay_id' => $relais->id, 'amount_xaf' => 1000, 'paid_on' => $jour, 'envoi' => (string) Str::uuid7()]]];
+    $double = $envoi();
+    $resultats = $this->jouerEnSimultane([$double, $double]);
+    expect(array_filter(array_column($resultats, 'ok')))->toHaveCount(2);
+    $this->assertDatabaseCount('relay_payout_transfers', 1);
+
+    // Reste 2 500 : trois versements de 1 000 à la fois, deux passent.
+    $resultats = $this->jouerEnSimultane([$envoi(), $envoi(), $envoi()]);
+    expect(array_filter(array_column($resultats, 'ok')))->toHaveCount(2)
+        ->and(app(GererPaieRelais::class)->solde($relais->id)['solde'])->toBe(500);
 });

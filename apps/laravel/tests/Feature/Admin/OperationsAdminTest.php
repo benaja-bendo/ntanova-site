@@ -9,6 +9,7 @@ use App\Models\RelayPayoutTransfer;
 use App\Models\SchoolMembership;
 use App\Models\SchoolReport;
 use App\Models\User;
+use Illuminate\Support\Str;
 
 test('missions des relais : une mission terminée crédite le solde, une mission impossible ne se paie pas', function () {
     $decideur = agentInterne('decideur');
@@ -59,9 +60,10 @@ test('paie relais : solde = gagné moins versé, aucune avance, annulations avec
         'relay_id' => $relais->id, 'amount_xaf' => 3000, 'paid_on' => $jour,
     ])->assertSessionHasErrors('amount_xaf');
 
-    // Versement partiel 1500 autorisé
+    // Versement partiel 1500 autorisé, une fois confirmé
     $this->post(route('admin.paie.versements.enregistrer'), [
         'relay_id' => $relais->id, 'amount_xaf' => 1500, 'paid_on' => $jour, 'reference' => 'MM-9912',
+        'confirme' => '1', 'reste_lu' => 2500, 'envoi' => (string) Str::uuid7(),
     ])->assertRedirect(route('admin.relais.voir', $relais));
 
     $credit = RelayPayoutCredit::sole();

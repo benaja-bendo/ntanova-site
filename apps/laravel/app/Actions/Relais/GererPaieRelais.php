@@ -2,6 +2,7 @@
 
 namespace App\Actions\Relais;
 
+use App\Actions\Pages\FraisPublics;
 use App\Models\RelayPayoutCredit;
 use App\Models\RelayPayoutTransfer;
 use App\Models\User;
@@ -10,9 +11,18 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\ValidationException;
 
-/** Modèle « Solde = Gagné − Versé » (décision du 19/11/2026). Rien ne s'efface : une erreur s'annule avec motif. */
+/** Le reste est toujours « gagné moins versé ». Rien ne s'efface : une erreur s'annule avec motif. */
 final class GererPaieRelais
 {
+    private const MONTANT = [
+        'amount_xaf.required' => 'Écris le montant en chiffres, par exemple 2000.', 'amount_xaf.integer' => 'Écris le montant en chiffres, sans point ni virgule, par exemple 2000.',
+        'amount_xaf.min' => 'Le montant doit être plus grand que zéro.', 'amount_xaf.max' => 'Ce montant dépasse 10 000 000 FCFA : vérifie les zéros.',
+    ];
+
+    private const MOTIF = ['motif.required' => 'Écris la raison : elle restera à côté de la ligne barrée.', 'motif.min' => 'Écris la raison en quelques mots.', 'motif.max' => 'La raison doit tenir en :max caractères.'];
+
+    private const DEJA_SERVI = 'Ce formulaire a déjà servi : regarde l’historique avant de recommencer.';
+
     /** @return array{gagne:int,verse:int,solde:int} */
     public function solde(string $relayId): array
     {
@@ -20,6 +30,25 @@ final class GererPaieRelais
         $verse = (int) RelayPayoutTransfer::query()->actifs()->where('relay_id', $relayId)->sum('amount_xaf');
 
         return ['gagne' => $gagne, 'verse' => $verse, 'solde' => $gagne - $verse];
+    }
+
+    /**
+     * Ce que la confirmation redit avant d'écrire : le montant, le jour, et ce qu'il restera. Rien ne s'enregistre ici.
+     *
+     * @param  array<string,mixed>  $champs
+     * @return array{relais:string, montant:int, jour:string, reference:?string, reste:int, deja:bool}
+     */
+    public function preparerVersement(array $champs): array
+    {
+        $donnees = $this->lireVersement($champs);
+        $relais = User::query()->findOrFail($donnees['relay_id']);
+        $reste = $this->solde($relais->id)['solde'];
+        $this->refuserAvance((int) $donnees['amount_xaf'], $reste);
+
+        return [
+            'relais' => $relais->id, 'montant' => (int) $donnees['amount_xaf'], 'jour' => $donnees['paid_on'], 'reference' => $donnees['reference'] ?? null, 'reste' => $reste,
+            'deja' => RelayPayoutTransfer::query()->actifs()->where('relay_id', $relais->id)->where('amount_xaf', $donnees['amount_xaf'])->whereDate('paid_on', $donnees['paid_on'])->exists(),
+        ];
     }
 
     /** @param array<string,mixed> $champs */
@@ -33,14 +62,26 @@ final class GererPaieRelais
             'amount_xaf' => ['required', 'integer', 'min:1', 'max:10000000'],
             'earned_on' => ['required', 'date_format:Y-m-d', 'before_or_equal:'.$jour],
             'reason' => ['required', 'string', 'min:2', 'max:160'],
-        ], [
-            'earned_on.before_or_equal' => 'La date du gain ne peut pas être dans le futur.',
+            'envoi' => ['nullable', 'uuid'],
+        ], self::MONTANT + [
+            'earned_on.required' => 'Indique la date du travail.',
+            'earned_on.date_format' => 'Indique la date du travail.',
+            'earned_on.before_or_equal' => 'La date du travail ne peut pas être dans le futur.',
+            'reason.required' => $travail = 'Écris le travail fait, en quelques mots.',
+            'reason.min' => $travail,
+            'reason.max' => 'Le travail fait doit tenir en :max caractères.',
         ])->validate();
 
         return DB::transaction(function () use ($acteur, $donnees): RelayPayoutCredit {
             $agent = User::query()->sharedLock()->findOrFail($acteur->id);
             abort_unless($agent->peutEnInterne('decider'), 403);
             User::query()->lockForUpdate()->findOrFail($donnees['relay_id']);
+            $deja = isset($donnees['envoi']) ? RelayPayoutCredit::query()->find($donnees['envoi']) : null;
+            if ($deja !== null) {
+                $meme = $deja->relay_id === $donnees['relay_id'] && $deja->amount_xaf === (int) $donnees['amount_xaf'] && $deja->cancelled_at === null;
+
+                return $meme ? $deja : throw ValidationException::withMessages(['amount_xaf' => self::DEJA_SERVI]);
+            }
 
             return $this->enregistrerGainInterne(
                 $agent,
@@ -50,6 +91,7 @@ final class GererPaieRelais
                 (int) $donnees['amount_xaf'],
                 $donnees['earned_on'],
                 trim($donnees['reason']),
+                $donnees['envoi'] ?? null,
             );
         }, 3);
     }
@@ -62,11 +104,15 @@ final class GererPaieRelais
         int $amountXaf,
         string $earnedOn,
         string $reason,
+        ?string $envoi = null,
     ): RelayPayoutCredit {
         if ($sourceId !== null && RelayPayoutCredit::query()->actifs()->where('kind', $kind)->where('source_id', $sourceId)->exists()) {
             throw ValidationException::withMessages(['source_id' => 'Ce gain a déjà été crédité.']);
         }
         $credit = new RelayPayoutCredit;
+        if ($envoi !== null) {
+            $credit->id = $envoi;
+        }
         $credit->relay_id = $relayId;
         $credit->kind = $kind;
         $credit->source_id = $sourceId;
@@ -85,30 +131,30 @@ final class GererPaieRelais
     /** @param array<string,mixed> $champs */
     public function enregistrerVersement(User $acteur, array $champs): RelayPayoutTransfer
     {
-        $jour = now('Africa/Brazzaville')->toDateString();
-        $donnees = Validator::make($champs, [
-            'relay_id' => ['required', 'uuid'],
-            'amount_xaf' => ['required', 'integer', 'min:1', 'max:10000000'],
-            'paid_on' => ['required', 'date_format:Y-m-d', 'before_or_equal:'.$jour],
-            'reference' => ['nullable', 'string', 'max:80'],
-            'note' => ['nullable', 'string', 'max:500'],
-        ], [
-            'paid_on.before_or_equal' => 'La date du versement ne peut pas être dans le futur.',
-        ])->validate();
+        $donnees = $this->lireVersement($champs);
 
         return DB::transaction(function () use ($acteur, $donnees): RelayPayoutTransfer {
             $agent = User::query()->sharedLock()->findOrFail($acteur->id);
             abort_unless($agent->peutEnInterne('decider'), 403);
             $relais = User::query()->lockForUpdate()->findOrFail($donnees['relay_id']);
 
-            $bilan = $this->solde($relais->id);
-            if ((int) $donnees['amount_xaf'] > $bilan['solde']) {
-                throw ValidationException::withMessages([
-                    'amount_xaf' => 'Le versement ne peut pas dépasser le reste dû ('.$bilan['solde'].' FCFA). Aucune avance n’est permise.',
-                ]);
+            // Le même envoi reçu deux fois : le premier versement répond pour les deux.
+            $deja = isset($donnees['envoi']) ? RelayPayoutTransfer::query()->find($donnees['envoi']) : null;
+            if ($deja !== null) {
+                $meme = $deja->relay_id === $relais->id && $deja->amount_xaf === (int) $donnees['amount_xaf'] && $deja->cancelled_at === null;
+
+                return $meme ? $deja : throw ValidationException::withMessages(['amount_xaf' => self::DEJA_SERVI]);
+            }
+            $reste = $this->solde($relais->id)['solde'];
+            $this->refuserAvance((int) $donnees['amount_xaf'], $reste);
+            if (isset($donnees['reste_lu']) && (int) $donnees['reste_lu'] !== $reste) {
+                throw ValidationException::withMessages(['amount_xaf' => 'Le reste a changé pendant ta lecture : il est de '.FraisPublics::argent($reste).'. Relis avant de noter.']);
             }
 
             $versement = new RelayPayoutTransfer;
+            if (isset($donnees['envoi'])) {
+                $versement->id = $donnees['envoi'];
+            }
             $versement->relay_id = $relais->id;
             $versement->amount_xaf = (int) $donnees['amount_xaf'];
             $versement->paid_on = Carbon::parse($donnees['paid_on']);
@@ -126,12 +172,14 @@ final class GererPaieRelais
 
     public function annulerGain(User $acteur, string $creditId, string $motif): void
     {
-        $valide = Validator::make(['motif' => trim($motif)], ['motif' => 'required|string|min:2|max:200'])->validate()['motif'];
+        $valide = Validator::make(['motif' => trim($motif)], ['motif' => 'required|string|min:2|max:200'], self::MOTIF)->validate()['motif'];
         DB::transaction(function () use ($acteur, $creditId, $valide): void {
             $agent = User::query()->sharedLock()->findOrFail($acteur->id);
             abort_unless($agent->peutEnInterne('decider'), 403);
             $credit = RelayPayoutCredit::query()->lockForUpdate()->findOrFail($creditId);
-            abort_unless($credit->cancelled_at === null, 409);
+            if ($credit->cancelled_at !== null) {
+                return; // Déjà annulé : la première raison reste.
+            }
             User::query()->lockForUpdate()->findOrFail($credit->relay_id);
 
             $bilan = $this->solde($credit->relay_id);
@@ -153,12 +201,14 @@ final class GererPaieRelais
 
     public function annulerVersement(User $acteur, string $transferId, string $motif): void
     {
-        $valide = Validator::make(['motif' => trim($motif)], ['motif' => 'required|string|min:2|max:200'])->validate()['motif'];
+        $valide = Validator::make(['motif' => trim($motif)], ['motif' => 'required|string|min:2|max:200'], self::MOTIF)->validate()['motif'];
         DB::transaction(function () use ($acteur, $transferId, $valide): void {
             $agent = User::query()->sharedLock()->findOrFail($acteur->id);
             abort_unless($agent->peutEnInterne('decider'), 403);
             $versement = RelayPayoutTransfer::query()->lockForUpdate()->findOrFail($transferId);
-            abort_unless($versement->cancelled_at === null, 409);
+            if ($versement->cancelled_at !== null) {
+                return; // Déjà annulé : la première raison reste.
+            }
             User::query()->lockForUpdate()->findOrFail($versement->relay_id);
 
             $versement->cancelled_at = now();
@@ -169,5 +219,36 @@ final class GererPaieRelais
             activity('paie')->causedBy($agent)->performedOn($versement)->event('versement_annule')
                 ->withProperties(['relais' => $versement->relay_id, 'montant' => $versement->amount_xaf])->log('Versement annulé');
         }, 3);
+    }
+
+    /**
+     * @param  array<string,mixed>  $champs
+     * @return array<string,mixed>
+     */
+    private function lireVersement(array $champs): array
+    {
+        return Validator::make($champs, [
+            'relay_id' => ['required', 'uuid'],
+            'amount_xaf' => ['required', 'integer', 'min:1', 'max:10000000'],
+            'paid_on' => ['required', 'date_format:Y-m-d', 'before_or_equal:'.now('Africa/Brazzaville')->toDateString()],
+            'reference' => ['nullable', 'string', 'max:80'],
+            'note' => ['nullable', 'string', 'max:500'],
+            'envoi' => ['nullable', 'uuid'],
+            'reste_lu' => ['nullable', 'integer'],
+        ], self::MONTANT + [
+            'paid_on.required' => 'Indique la date du versement.',
+            'paid_on.date_format' => 'Indique la date du versement.',
+            'paid_on.before_or_equal' => 'La date du versement ne peut pas être dans le futur.',
+            'reference.max' => 'Le numéro de transaction doit tenir en :max caractères.',
+        ])->validate();
+    }
+
+    private function refuserAvance(int $montant, int $reste): void
+    {
+        if ($montant > $reste) {
+            throw ValidationException::withMessages(['amount_xaf' => $reste > 0
+                ? 'Il reste '.FraisPublics::argent($reste).' à verser : tu ne peux pas noter plus.'
+                : 'Il ne reste rien à verser à ce relais.']);
+        }
     }
 }

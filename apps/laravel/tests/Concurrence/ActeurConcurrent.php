@@ -23,6 +23,7 @@ use App\Actions\Pages\PublierBrouillon;
 use App\Actions\Pages\PublierHoraires;
 use App\Actions\Pages\RetirerAncienneValeur;
 use App\Actions\Pages\TraiterProposition;
+use App\Actions\Relais\GererPaieRelais;
 use App\Actions\Rubriques\ConstaterRubrique;
 use App\Actions\Rubriques\ProposerRubrique;
 use App\Actions\Rubriques\PublierRubrique;
@@ -85,6 +86,7 @@ class ActeurConcurrent
             'nomination' => ['id' => app(NommerDirection::class)->handle(User::findOrFail($a['acteur']), Institution::findOrFail($a['ecole']), [
                 'sortant' => $a['sortant'], 'email' => $a['email'], 'canal' => 'appel', 'confirmation' => 1, 'date' => today()->toDateString(), 'note' => 'Appel fictif',
             ])->id],
+            'verser' => ['id' => app(GererPaieRelais::class)->enregistrerVersement(User::findOrFail($a['auteur']), $a['champs'])->id],
             'creer-site' => ['id' => app(ExaminerSignalement::class)->handle(User::findOrFail($a['auteur']), $a['item'], [
                 'revision' => 1, 'geste' => 'creer', 'message' => 'Vérifié', 'nom' => 'École des Plateaux', 'ville' => 'Ouesso', 'type' => 'privee', 'compare' => 1,
             ] + ($a['champs'] ?? []), true)->id],

@@ -2,7 +2,7 @@
 @use('App\Models\RelayApplication')
 @use('App\Support\Enseignement')
 <x-mise-en-page :titre="$relais->name" :retour="['adresse' => route('admin.relais'), 'libelle' => 'Relais']">
-    <p class="contexte">{{ $relais->email }} · {{ $actif ? 'Relais en activité' : ($candidature?->status === 'suspendue' ? RelayApplication::ETATS['suspendue'] : 'N’est plus relais') }}</p>
+    <p class="indication">{{ $relais->email }} · {{ $actif ? 'Relais en activité' : ($candidature?->status === 'suspendue' ? RelayApplication::ETATS['suspendue'] : 'N’est plus relais') }}</p>
     @if ($decider)
         <section class="dossier solde-relais" aria-labelledby="titre-solde">
             <h2 id="titre-solde">Reste à verser</h2>

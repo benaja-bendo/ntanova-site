@@ -41,6 +41,12 @@ final class BilanDesRelais
         return ['reste' => (int) $du->reste, 'relais' => (int) $du->relais];
     }
 
+    /** Le prochain relais à payer : le plus gros reste. */
+    public function suivant(): ?User
+    {
+        return $this->bilans()->whereRaw('coalesce(gains.total, 0) > coalesce(versements.total, 0)')->orderByDesc('reste')->orderBy('users.name')->orderBy('users.id')->first();
+    }
+
     /** Gains et versements dans l'ordre des jours, annulés compris : rien ne s'efface.
      * @return LengthAwarePaginator<int, \stdClass>
      */

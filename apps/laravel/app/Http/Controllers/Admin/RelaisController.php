@@ -47,6 +47,8 @@ class RelaisController extends Controller
             'releves' => $droits['decider'] ? $releves()->latest()->orderByDesc('id')->paginate(8, ['*'], 'releves') : null,
             'aExaminer' => $droits['decider'] ? $releves()->whereIn('status', ['soumis', 'examen'])->count() : 0,
             'historique' => $droits['decider'] ? $bilans->historique($compte) : null,
+            'autresAPayer' => $rien = $droits['decider'] && $relais->getAttribute('reste') <= 0 ? $bilans->aVerser()['relais'] : 0,
+            'suivant' => $rien ? $bilans->suivant() : null,
             'jour' => now('Africa/Brazzaville')->toDateString(),
         ]);
     }
