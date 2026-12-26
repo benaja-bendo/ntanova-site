@@ -5,6 +5,7 @@ namespace App\Actions\Acces;
 use App\Enums\Role;
 use App\Models\User;
 use App\Support\Acces\Consequence;
+use App\Support\Enseignement;
 
 /** Ce que change une fonction interne, la messagerie ou la collecte d'une personne. */
 final class ConsequencesCompte
@@ -13,12 +14,17 @@ final class ConsequencesCompte
 
     public function fonction(User $compte, Role $role, bool $ajout): Consequence
     {
-        $autres = array_filter($this->fonctions($compte), fn (Role $un): bool => $un !== $role);
+        $autres = array_values(array_filter($this->fonctions($compte), fn (Role $un): bool => $un !== $role));
+        $perdu = $ajout ? null : $role->nePermetPlus($autres);
         $restent = $autres === [] ? null : 'Ses autres fonctions restent : '.implode(', ', array_map(fn (Role $un): string => $un->libelle(), $autres)).'.';
 
         return new Consequence(
             ($ajout ? 'Donner la fonction « ' : 'Retirer la fonction « ').$role->libelle().' » ?',
-            $compte->name.($ajout ? ' pourra ' : ' ne pourra plus ').$role->permet().'.',
+            $compte->name.match (true) {
+                $ajout => ' pourra '.$role->permet(),
+                $perdu === null => ' perdra cette fonction, mais ses autres fonctions lui laissent les mêmes gestes',
+                default => ' ne pourra plus '.$perdu,
+            }.'.',
             ['Personne' => $this->personne($compte), 'Équipe' => 'NTanova, aucune école en particulier', ($ajout ? 'Fonction' : 'Fonction retirée') => $role->libelle()],
             $ajout ? 'Confirmer et donner' : 'Confirmer le retrait',
             array_values(array_filter([
@@ -46,7 +52,7 @@ final class ConsequencesCompte
     public function collecte(User $compte, bool $suspendre, ?string $message): Consequence
     {
         return new Consequence(
-            ($suspendre ? 'Suspendre' : 'Rétablir').' la collecte de '.$compte->name.' ?',
+            ($suspendre ? 'Suspendre' : 'Rétablir').' la collecte '.Enseignement::de($compte->name).' ?',
             $compte->name.($suspendre ? ' ne pourra plus relever d’école, tout de suite.' : ' pourra de nouveau relever des écoles, tout de suite.'),
             ['Personne' => $this->personne($compte), 'Rôle' => 'Relais, sans école en particulier'],
             $suspendre ? 'Confirmer la suspension' : 'Confirmer le retour',

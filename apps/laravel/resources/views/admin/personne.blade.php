@@ -85,7 +85,7 @@
             @if (! $moi && $aDonner !== [] && $personne->email_verified_at)
                 <details class="detail-fiche" @if ($repris === 'fonction') open @endif>
                     <summary>Donner une fonction</summary>
-                    <form method="post" action="{{ route('admin.roles.modifier') }}">
+                    <form method="post" action="{{ route('admin.roles.modifier') }}" @if ($repris === 'fonction') id="saisie" data-non-envoye @endif>
                         @csrf
                         <input type="hidden" name="formulaire" value="fonction">
                         <input type="hidden" name="email" value="{{ $personne->email }}">
@@ -122,11 +122,11 @@
         @else
             <details class="detail-fiche" @if ($repris === 'messagerie') open @endif>
                 <summary>Suspendre l’envoi de messages</summary>
-                <form method="post" action="{{ route('admin.utilisateurs.dialogue', $personne) }}" @if ($repris === 'messagerie') data-non-envoye @endif>
+                <form method="post" action="{{ route('admin.utilisateurs.dialogue', $personne) }}" @if ($repris === 'messagerie') id="saisie" data-non-envoye @endif>
                     @csrf
                     <input type="hidden" name="formulaire" value="messagerie">
                     <input type="hidden" name="geste" value="bloquer">
-                    <x-ui.champ nom="motif" id="motif-messagerie" libelle="Motif" aide="Il reste dans l’administration : la personne ne le lit pas." maxlength="240" required :fautif="$repris === 'messagerie'" :value="$repris === 'messagerie' ? old('motif') : ''"/>
+                    <x-ui.champ nom="motif" id="motif-messagerie" libelle="Motif de la suspension" aide="Il reste dans l’administration : la personne ne le lit pas." minlength="3" maxlength="240" required :fautif="$repris === 'messagerie'" :value="$repris === 'messagerie' ? old('motif') : ''"/>
                     <x-ui.bouton second>Relire avant de suspendre</x-ui.bouton>
                 </form>
             </details>

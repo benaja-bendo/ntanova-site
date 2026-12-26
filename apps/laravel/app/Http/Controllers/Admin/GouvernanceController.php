@@ -52,7 +52,9 @@ class GouvernanceController extends Controller
     {
         $champs = $request->validate(['email' => 'required|email|max:254', 'site' => 'nullable|uuid', 'canal' => 'required|in:appel,sur_place,ecrit',
             'date' => 'required|date_format:Y-m-d|before_or_equal:'.DatesScolaires::aujourdhui(), 'note' => 'required|string|min:3|max:300', 'confirmation' => 'accepted'],
-            ['date.before_or_equal' => DatesScolaires::FUTUR]);
+            ['date.before_or_equal' => DatesScolaires::FUTUR],
+            ['email' => '« Adresse e-mail de la personne »', 'site' => '« L’école entière, ou un seul lieu ? »', 'canal' => '« Comment as-tu vérifié ? »', 'date' => '« Jour de la vérification »', 'note' => '« Qui a confirmé, et comment »',
+                'confirmation' => 'J’ai vérifié cette responsabilité sans passer par la personne concernée.']);
         $agir = fn () => $action->verifier($request->user(), $ecole->id, $champs);
         if ($page = Relecture::demander($request, $agir, fn () => $this->consequences->verifier($ecole, $champs))) {
             return $page;
@@ -89,7 +91,7 @@ class GouvernanceController extends Controller
     public function ouvrir(Request $request, Institution $ecole, TraiterLitige $action): RedirectResponse
     {
         $champs = $request->validate(['site' => 'nullable|uuid']);
-        $motif = $this->motif($request);
+        $motif = $this->motif($request, 'Qui n’est pas d’accord, et sur quoi');
         $agir = fn () => $action->ouvrir($request->user(), $ecole->id, $champs['site'] ?? null, $motif);
         if ($page = Relecture::demander($request, $agir, fn () => $this->consequences->ouvrir($ecole, $champs['site'] ?? null))) {
             return $page;
@@ -101,7 +103,7 @@ class GouvernanceController extends Controller
 
     public function clore(Request $request, Institution $ecole, string $cas, TraiterLitige $action): RedirectResponse
     {
-        $motif = $this->motif($request);
+        $motif = $this->motif($request, 'Ce que tu as vérifié, et ta conclusion');
         $agir = fn () => $action->clore($request->user(), $ecole->id, $cas, $motif);
         if ($page = Relecture::demander($request, $agir, fn () => $this->consequences->clore($ecole, GovernanceCase::query()->with('campus')->findOrFail($cas)))) {
             return $page;
@@ -124,8 +126,9 @@ class GouvernanceController extends Controller
         return back()->with('status', $champs['statut'] === 'ouvert' ? 'Espace privé ouvert. La page publique n’a pas changé.' : 'Espace privé suspendu. La page publique n’a pas changé.');
     }
 
-    private function motif(Request $request): string
+    /** @param string $libelle le nom du champ, tel qu'il se lit à l'écran */
+    private function motif(Request $request, string $libelle = 'Motif'): string
     {
-        return $request->validate(['motif' => 'required|string|min:3|max:500'])['motif'];
+        return $request->validate(['motif' => 'required|string|min:3|max:500'], attributes: ['motif' => '« '.$libelle.' »'])['motif'];
     }
 }

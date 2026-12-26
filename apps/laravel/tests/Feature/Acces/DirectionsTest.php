@@ -8,6 +8,8 @@ use App\Models\SchoolMembership;
 use App\Models\SchoolOwnership;
 use App\Models\SchoolReport;
 use App\Models\User;
+use App\Support\Enseignement;
+use Dom\HTMLDocument;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Testing\TestResponse;
 
@@ -40,7 +42,7 @@ test('remplacer la seule direction dit qui la perd, et avec une date, que le pos
         ->assertSeeText('Remplacer '.$sortant->user->name.' à la direction ?')->assertSeeText($site->institution->name)
         ->assertSeeText('Dès que Bénie Loemba accepte')->assertSeeText($sortant->user->name.' perd cette direction')->assertDontSeeText('ce poste de direction reste vide');
     relectureDe($url, remplacement($entrant, $sortant, now()->addDays(3)->format('Y-m-d\TH:i')))
-        ->assertSeeText('Si Bénie Loemba n’a pas accepté avant cette date, '.$sortant->user->name.' s’en va quand même et ce poste de direction reste vide.');
+        ->assertSeeText('Si Bénie Loemba n’a pas répondu avant cette date, '.$sortant->user->name.' s’en va quand même et ce poste de direction reste vide.');
 
     expect($sortant->refresh()->ends_at)->toBeNull()->and($sortant->revoked_at)->toBeNull();
     $this->assertDatabaseCount('school_invitations', 0);
@@ -104,4 +106,33 @@ test('la liste des écoles dit qui dirige, et commence par un désaccord', funct
     $cas->institution->update(['name' => 'Zzz École disputée']);
     $this->get(route('admin.gouvernance.index'))->assertOk()
         ->assertSeeTextInOrder(['Zzz École disputée', 'Désaccord ouvert', 'Personne n’a encore été nommé', 'Aaa École dirigée', 'Direction : '.$dirigee->user->name]);
+});
+
+test('chaque lieu dit qui le dirige avant ce qui manque, et la direction de toute l’école est dite facultative', function () {
+    $ecole = Campus::factory()->create(['label' => 'Moungali', 'private_status' => 'ouvert'])->institution;
+    [$ouvert] = $ecole->campuses;
+    $sans = Campus::factory()->for($ecole)->create(['label' => 'Bacongo', 'private_status' => 'suspendu']);
+    $direction = SchoolMembership::factory()->directeurDuSite($ouvert)->create();
+    $page = $this->get(route('admin.gouvernance.voir', $ecole))->assertOk();
+    $page->assertSeeInOrder(['id="direction-'.$ouvert->id.'"', 'id="direction-ecole"', 'id="direction-'.$sans->id.'"'], false)
+        ->assertSeeText('Personne ne dirige toute l’école. C’est facultatif : chaque lieu peut avoir sa propre direction.');
+
+    // L'état se lit ; le pli, lui, porte le nom de son geste.
+    $lus = HTMLDocument::createFromString($page->getContent(), LIBXML_NOERROR);
+    $prive = fn (string $quoi) => array_map(fn ($un): string => trim(preg_replace('/\s+/u', ' ', $un->textContent)), iterator_to_array($lus->querySelectorAll('[aria-labelledby="titre-prive"] '.$quoi)));
+    expect($prive('summary'))->toBe(['Ouvrir l’espace privé', 'Suspendre l’espace privé'])
+        ->and(implode(' | ', $prive('article')))->toContain('Suspendu', 'Ouvert');
+
+    // Un poste pour toute l'école passe devant dès que quelqu'un l'occupe.
+    SchoolMembership::factory()->directeurEtablissement($ecole)->create();
+    $this->get(route('admin.gouvernance.voir', $ecole))->assertSeeInOrder(['id="direction-ecole"', 'id="direction-'.$ouvert->id.'"', 'id="direction-'.$sans->id.'"'], false)
+        ->assertDontSeeText('C’est facultatif');
+});
+
+test('« de » s’élide devant un nom qui commence par une voyelle, et le refus parle d’une seule chose à la fois', function () {
+    expect(array_map(Enseignement::de(...), ['Alix', 'Émile Itoua', 'Yves', 'Yoka', 'Hélène', 'Bénie', 'œuvre', '']))
+        ->toBe(['d’Alix', 'd’Émile Itoua', 'd’Yves', 'de Yoka', 'de Hélène', 'de Bénie', 'd’œuvre', 'de ']);
+    $demande = RepresentationRequest::factory()->for(User::factory()->create(['name' => 'Alix Ngoma']))->create();
+    relectureDe(route('admin.representation.decider', $demande), ['geste' => 'refuser', 'revision' => 1, 'message' => 'Fonction non confirmée'])
+        ->assertSeeText('Refuser la demande d’Alix Ngoma ?')->assertSeeText('par cette demande, qui sera close.')->assertSeeText('Alix Ngoma pourra faire une nouvelle demande.')->assertDontSeeText('elle sera close');
 });

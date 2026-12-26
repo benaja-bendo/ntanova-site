@@ -127,6 +127,8 @@ test('le retrait du rôle vaut dès la requête suivante, même si Spatie a mis 
 });
 
 test('role:retirer retire l’accès à la requête suivante', function () {
+    // La commande garde toujours une personne qui gère les accès.
+    agentInterne('gestionnaire_acces');
     $admin = administrateur();
     $session = preuveDeSecondFacteur($admin);
 

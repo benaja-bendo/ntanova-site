@@ -35,7 +35,7 @@ class RepresentationController extends Controller
 
     public function reagir(Request $request, string $id, TraiterRepresentation $action): RedirectResponse
     {
-        $champs = $request->validate(['geste' => 'required|in:retirer,repondre', 'revision' => 'required|integer|min:1', 'message' => 'required_if:geste,repondre|nullable|string|max:500']);
+        $champs = $request->validate(['geste' => 'required|in:retirer,repondre', 'revision' => 'required|integer|min:1', 'message' => 'required_if:geste,repondre|nullable|string|max:500'], attributes: ['message' => '« Votre réponse »']);
         $action->handle($request->user(), $id, $champs, false);
 
         return redirect()->route('representation.index')->with('status', 'Demande mise à jour.');

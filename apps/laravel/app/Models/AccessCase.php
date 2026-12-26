@@ -24,6 +24,9 @@ class AccessCase extends Model
 
     public const FILES = ['assistance' => 'Assistance NTanova', 'acces' => 'Responsables des accès NTanova', 'direction' => 'Direction de l’établissement'];
 
+    /** Pourquoi l'aide aux comptes ne lit pas de nom. */
+    public const NOM_CACHE = 'Son nom est caché : seule la gestion des accès voit qui a quel compte.';
+
     public const OUVERTES = ['ouverte', 'transmise'];
 
     public const REPONSES = [

@@ -4,6 +4,7 @@ use App\Models\Campus;
 use App\Models\GovernanceCase;
 use App\Models\RelayApplication;
 use App\Models\RepresentationRequest;
+use App\Models\SchoolInvitation;
 use App\Models\SchoolOwnership;
 use App\Models\User;
 use Dom\HTMLDocument;
@@ -13,10 +14,12 @@ use Dom\HTMLElement;
 function saisieRendue(string $page, string $action, array $champs): array
 {
     $reponse = test()->from($page)->post($action, $champs);
-    $reponse->assertRedirect($page);
+    // L'administration arrive sur le formulaire rouvert, pas en haut de la page.
+    $ancre = str_contains($action, '/admin/') ? '#saisie' : '';
+    $reponse->assertRedirect($page.$ancre);
     $document = HTMLDocument::createFromString(test()->get($page)->assertOk()->getContent(), LIBXML_NOERROR);
     $formulaire = $document->querySelector('main form[data-non-envoye]');
-    expect($formulaire)->not->toBeNull()->and($formulaire->querySelector('.erreur[role=alert]'))->not->toBeNull()
+    expect($formulaire)->not->toBeNull()->and($formulaire->id)->toBe('saisie')->and($formulaire->querySelector('.erreur[role=alert]'))->not->toBeNull()
         // La faute s'écrit une fois, près de son champ, et rien ne la cache.
         ->and($document->querySelectorAll('main .erreur[role=alert]')->length)->toBe(1);
     for ($bloc = $formulaire->parentElement; $bloc !== null; $bloc = $bloc->parentElement) {
@@ -99,7 +102,7 @@ dataset('formulaires refusés', [
     'suspendre un espace privé' => [function (): array {
         $site = Campus::factory()->create(['private_status' => 'ouvert']);
 
-        return [route('admin.gouvernance.voir', $site->institution_id), route('admin.gouvernance.espace', [$site->institution_id, $site]), ['formulaire' => 'espace-'.$site->id, 'initial' => 'ouvert', 'statut' => 'suspendu', 'motif' => str_repeat('Demande de la direction. ', 25)]];
+        return [route('admin.gouvernance.voir', $site->institution_id), route('admin.gouvernance.espace', [$site->institution_id, $site]), ['formulaire' => 'espace-'.$site->id.'-suspendu', 'initial' => 'ouvert', 'statut' => 'suspendu', 'motif' => str_repeat('Demande de la direction. ', 25)]];
     }],
     'suspendre des messages' => [function (): array {
         $personne = User::factory()->create();
@@ -122,6 +125,55 @@ test('un formulaire refusé rend ce qui a été écrit, avec la faute à côté'
 
     expect(array_diff_key(saisieRendue($page, $action, $champs), ['geste' => 1]))->toBe($attendus);
 })->with('formulaires refusés');
+
+/** Un motif de deux lettres n'explique rien : refusé partout, avec le nom du champ tel qu'il se lit à l'écran. */
+test('un motif trop court est refusé, et la phrase reprend le nom affiché', function (Closure $cas, string $champ, string $libelle) {
+    $agent = agentInterne('gestionnaire_acces');
+    $this->actingAs($agent)->withSession(preuveDeSecondFacteur($agent));
+    [$page, $action, $champs] = $cas();
+    $this->from($page)->post($action, [$champ => 'no'] + $champs)->assertSessionHasErrors([$champ => 'Le champ « '.$libelle.' » doit contenir au moins 3 caractères.']);
+    $rendu = $this->get($page)->assertOk()->getContent();
+    $saisie = HTMLDocument::createFromString($rendu, LIBXML_NOERROR)->querySelector('#saisie [name="'.$champ.'"]');
+    expect($saisie->getAttribute('minlength'))->toBe('3')
+        ->and(trim($saisie->ownerDocument->querySelector('label[for="'.$saisie->id.'"]')->textContent))->toBe($libelle);
+})->with([
+    'refuser une candidature' => [function (): array {
+        $demande = RelayApplication::factory()->create();
+
+        return [route('admin.relais'), route('admin.relais.traiter', $demande), ['formulaire' => $demande->id, 'revision' => '1', 'geste' => 'refuser']];
+    }, 'message', 'Motif du refus'],
+    'suspendre une collecte acceptée' => [function (): array {
+        $relais = agentInterne('relais');
+        $demande = RelayApplication::factory()->for($relais)->create(['status' => 'acceptee', 'decided_by' => auth()->id(), 'decided_at' => now()]);
+
+        return [route('admin.relais.voir', $relais), route('admin.relais.traiter', $demande), ['formulaire' => 'collecte', 'revision' => '1', 'geste' => 'suspendre']];
+    }, 'message', 'Motif de la suspension'],
+    'suspendre une collecte sans candidature' => [function (): array {
+        $relais = agentInterne('relais');
+
+        return [route('admin.relais.voir', $relais), route('admin.relais.suspendre', $relais), ['formulaire' => 'collecte']];
+    }, 'message', 'Motif de la suspension'],
+    'suspendre des messages' => [function (): array {
+        $personne = User::factory()->create();
+
+        return [route('admin.utilisateurs.voir', $personne), route('admin.utilisateurs.dialogue', $personne), ['formulaire' => 'messagerie', 'geste' => 'bloquer']];
+    }, 'motif', 'Motif de la suspension'],
+    'ouvrir un désaccord' => [function (): array {
+        $site = Campus::factory()->create();
+
+        return [route('admin.gouvernance.voir', $site->institution_id), route('admin.gouvernance.ouvrir', $site->institution_id), ['formulaire' => 'ouvrir-'.$site->id, 'site' => $site->id]];
+    }, 'motif', 'Qui n’est pas d’accord, et sur quoi'],
+    'clore un désaccord' => [function (): array {
+        $cas = GovernanceCase::factory()->create();
+
+        return [route('admin.gouvernance.voir', $cas->institution_id), route('admin.gouvernance.clore', [$cas->institution_id, $cas]), ['formulaire' => 'clore-'.$cas->id]];
+    }, 'motif', 'Ce que tu as vérifié, et ta conclusion'],
+    'annuler une invitation' => [function (): array {
+        $invitation = SchoolInvitation::factory()->gestionnaire()->create();
+
+        return [route('admin.invitations.index'), route('admin.invitations.annuler', $invitation), ['formulaire' => 'annuler-'.$invitation->id]];
+    }, 'motif', 'Motif de l’annulation'],
+]);
 
 test('une demande changée entre-temps se dit, et rend ce qui a été écrit', function () {
     $agent = agentInterne('gestionnaire_acces');

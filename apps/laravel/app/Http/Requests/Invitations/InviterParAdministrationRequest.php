@@ -58,4 +58,13 @@ class InviterParAdministrationRequest extends FormRequest
     {
         return ['verified_on.before_or_equal' => DatesScolaires::FUTUR];
     }
+
+    /** Le nom des champs, tel qu'il se lit à l'écran.
+     * @return array<string,string>
+     */
+    public function attributes(): array
+    {
+        return ['email' => '« Adresse e-mail de la personne »', 'role' => '« Rôle »', 'institution_id' => '« Établissement »', 'campus_id' => '« Site »',
+            'verification_channel' => '« Comment as-tu vérifié la désignation ? »', 'verified_on' => '« Date de la vérification »', 'verification_note' => '« Note »'];
+    }
 }

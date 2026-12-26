@@ -49,6 +49,17 @@ class TableauGouvernance
             $portees[] = compact('site', 'sortant', 'suivant', 'mode', 'peutNommer', 'vacance', 'attente');
         }
 
+        // Ce qui est pourvu d'abord, puis ce qui attend une réponse ; l'ordre des lieux ne change pas dans chaque groupe.
+        usort($portees, fn (array $a, array $b): int => self::rang($a) <=> self::rang($b));
+
         return compact('ecole', 'titre', 'portees', 'sites') + ($titre ? [] : compact('titres', 'dossiers'));
+    }
+
+    /** @param array<string,mixed> $portee */
+    private static function rang(array $portee): int
+    {
+        return match (true) {
+            $portee['sortant'] !== null => 0, $portee['suivant'] !== null, $portee['attente'] => 1, default => 2
+        };
     }
 }

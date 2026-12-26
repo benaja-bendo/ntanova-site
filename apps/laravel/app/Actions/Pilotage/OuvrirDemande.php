@@ -5,6 +5,7 @@ namespace App\Actions\Pilotage;
 use App\Actions\Ecoles\VerifierRepresentationSite;
 use App\Enums\Role;
 use App\Http\Middleware\RetourATraiter;
+use App\Models\AccessCase;
 use App\Models\Campus;
 use App\Models\CampusSectionProposal;
 use App\Models\PageProposal;
@@ -30,7 +31,7 @@ final class OuvrirDemande
     private const AILLEURS = [
         'releves' => ['Compare ce relevé avec les écoles connues, puis accepte-le ou refuse-le.', 'Examiner le relevé'],
         'representation' => ['Vérifie que cette personne représente bien l’école, puis réponds-lui.', 'Voir la demande'],
-        'gouvernance' => ['Plusieurs personnes disent diriger cette école. Lis le dossier avant de trancher.', 'Ouvrir le désaccord'],
+        'gouvernance' => ['Plusieurs personnes disent diriger cette école. Lis le dossier avant de trancher.', 'Voir le désaccord'],
         'assistance' => ['Ouvre la demande pour lire quelle aide il faut. Ton ouverture est notée.', 'Ouvrir la demande'],
         'acces' => ['L’aide aux comptes te confie cette demande. Ton ouverture est notée.', 'Ouvrir la demande'],
         'candidatures' => ['Lis la candidature, puis accepte cette personne ou explique ton refus.', 'Voir la candidature'],
@@ -84,6 +85,9 @@ final class OuvrirDemande
             ? ['La mise en ligne est faite, mais la page publique ne la montre pas encore. Le contrôle recommence tout seul.', 'Ouvrir l’historique']
             : ($source === 'premiere' ? self::PAGE[$ligne->geste] ?? [null, 'Relire la page'] : self::AILLEURS[$source]);
         $principal = $ligne->empechement || ! $ligne->adresse ? null : new Geste($bouton, $emportee->sur($ligne->adresse), lien: true);
+        if ($source === 'assistance' && ! in_array('acces', $gestes, true)) {
+            $phrase .= ' '.AccessCase::NOM_CACHE;
+        }
         if ($principal && $source === 'messages') {
             [$phrase, $principal] = $this->message($id, $acteur, $phrase, $principal, $emportee);
         }

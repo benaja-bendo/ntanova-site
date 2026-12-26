@@ -36,7 +36,8 @@ class RepresentationController extends Controller
             'independant' => 'accepted_if:geste,inviter', 'note' => 'required_if:geste,inviter|nullable|string|max:300',
         ], ['date.before_or_equal' => DatesScolaires::FUTUR, 'message.required' => 'Écris ta réponse : la personne la lira.',
             'canal.required_if' => 'Choisis comment tu as vérifié.', 'date.required_if' => 'Indique le jour de la vérification.', 'note.required_if' => 'Note qui a confirmé, et comment.',
-            'independant.accepted_if' => 'Coche cette case seulement après une vérification faite sans passer par la personne.']);
+            'independant.accepted_if' => 'Coche cette case seulement après une vérification faite sans passer par la personne.'],
+            ['message' => $request->input('geste') === 'preciser' ? '« Ta question »' : '« Ta réponse à la personne »', 'canal' => '« Comment as-tu vérifié ? »', 'date' => '« Jour de la vérification »', 'note' => '« Qui a confirmé, et comment »']);
         $demande = RepresentationRequest::query()->with(['user', 'campus'])->findOrFail($id);
         $agir = fn (bool $essai) => $action->handle($request->user(), $id, $champs, true, $essai);
         $consequence = fn (): Consequence => $champs['geste'] === 'refuser' ? $consequences->refuser($demande, $champs['message'])

@@ -16,16 +16,16 @@
                     <form method="post" action="{{ Place::garder(route('admin.relais.traiter', $demande)) }}">
                         @csrf
                         <input type="hidden" name="revision" value="{{ $demande->revision }}">
-                        <p class="indication">Une fois acceptée, la personne peut relever des écoles tout de suite.</p>
+                        <p class="indication">En acceptant, {{ $demande->user->name }} pourra relever des écoles tout de suite.</p>
                         <x-ui.bouton name="geste" value="accepter">Accepter la candidature</x-ui.bouton>
                     </form>
                     <details class="detail-fiche" @if ($sienne) open @endif>
                         <summary>Refuser</summary>
-                        <form method="post" action="{{ Place::garder(route('admin.relais.traiter', $demande)) }}" @if ($sienne) data-non-envoye @endif>
+                        <form method="post" action="{{ Place::garder(route('admin.relais.traiter', $demande)) }}" @if ($sienne) id="saisie" data-non-envoye @endif>
                             @csrf
                             <input type="hidden" name="revision" value="{{ $demande->revision }}">
                             <input type="hidden" name="formulaire" value="{{ $demande->id }}">
-                            <x-ui.champ nom="message" id="motif-{{ $demande->id }}" libelle="Motif du refus" aide="La personne le lira dans son compte." :lignes="3" maxlength="300" required :fautif="$sienne">{{ $sienne ? old('message') : '' }}</x-ui.champ>
+                            <x-ui.champ nom="message" id="motif-{{ $demande->id }}" libelle="Motif du refus" aide="La personne le lira dans son compte." :lignes="3" minlength="3" maxlength="300" required :fautif="$sienne">{{ $sienne ? old('message') : '' }}</x-ui.champ>
                             <x-ui.bouton name="geste" value="refuser" second>Refuser la candidature</x-ui.bouton>
                         </form>
                     </details>

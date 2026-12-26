@@ -18,6 +18,8 @@
             @if ($sortant->ends_at)<p>Son rôle s’arrête le {{ $jour($sortant->ends_at) }}.</p>@endif
         @elseif ($p['vacance'])
             <x-ui.message>Direction vacante. Personne d’autre ne prend cette place automatiquement.</x-ui.message>
+        @elseif (! $p['site'])
+            <p>Personne ne dirige toute l’école. C’est facultatif : chaque lieu peut avoir sa propre direction.{{ count($portees) > 2 ? ' Ce poste sert à changer ce qui est commun, comme le nom ou le logo.' : '' }}</p>
         @else
             <p>Personne n’a encore été nommé ici.</p>
         @endif
@@ -37,7 +39,7 @@
         @if ($p['peutNommer'])
             <details class="detail-fiche" @if ($nomme) open @endif>
                 <summary>{{ $sortant ? 'Remplacer '.$sortant->user->name : 'Nommer la direction' }}</summary>
-                <form method="post" action="{{ $titre ? route('promoteur.nommer', $titre) : Place::garder(route('admin.gouvernance.nommer', $ecole)) }}" @if ($nomme) data-non-envoye @endif>
+                <form method="post" action="{{ $titre ? route('promoteur.nommer', $titre) : Place::garder(route('admin.gouvernance.nommer', $ecole)) }}" @if ($nomme) id="saisie" data-non-envoye @endif>
                     @csrf
                     <input type="hidden" name="formulaire" value="nommer-{{ $cle }}">
                     <input type="hidden" name="site" value="{{ $p['site']?->id }}">
@@ -45,7 +47,7 @@
                     @if ($nomme && $errors->has('nomination'))<p class="erreur" role="alert">{{ $errors->first('nomination') }}</p>@endif
                     <x-ui.champ nom="email" :id="'email-'.$cle" libelle="Adresse e-mail de la personne qui dirigera" type="email" maxlength="254" autocomplete="off" required :fautif="$nomme" :value="$nomme ? old('email') : ''"/>
                     <x-ui.champ nom="effet" :id="'effet-'.$cle" libelle="À partir de quand (facultatif, heure de Brazzaville)" type="datetime-local" :fautif="$nomme" :value="$nomme ? old('effet') : ''"
-                        :aide="$sortant ? 'Sans date, le changement se fait quand la personne accepte. Avec une date, '.$sortant->user->name.' perd la direction ce jour-là, même si la personne n’a pas encore accepté.' : 'Sans date, la personne dirige dès qu’elle accepte.'"/>
+                        :aide="$sortant ? 'Sans date, le changement se fait quand la personne accepte. Avec une date, '.$sortant->user->name.' perd la direction ce jour-là, même si la personne n’a pas encore répondu.' : 'Sans date, la personne dirige dès qu’elle accepte.'"/>
                     <x-verification-direction :id="$cle" :promoteur="(bool) $titre" :mode="$p['mode']" :repris="$nomme"/>
                     <x-ui.bouton>{{ $titre ? 'Inviter la personne désignée' : 'Relire avant d’inviter' }}</x-ui.bouton>
                 </form>
@@ -54,7 +56,7 @@
         @if ($p['mode'] !== 'gele')
             <details class="detail-fiche" @if ($conteste) open @endif>
                 <summary>Signaler un désaccord</summary>
-                <form method="post" action="{{ $titre ? route('promoteur.ouvrir', $titre) : Place::garder(route('admin.gouvernance.ouvrir', $ecole)) }}" @if ($conteste) data-non-envoye @endif>
+                <form method="post" action="{{ $titre ? route('promoteur.ouvrir', $titre) : Place::garder(route('admin.gouvernance.ouvrir', $ecole)) }}" @if ($conteste) id="saisie" data-non-envoye @endif>
                     @csrf
                     <input type="hidden" name="formulaire" value="ouvrir-{{ $cle }}">
                     <input type="hidden" name="site" value="{{ $p['site']?->id }}">

@@ -6,6 +6,7 @@ use App\Models\Campus;
 use App\Models\SchoolInvitation;
 use App\Models\SchoolMembership;
 use App\Models\User;
+use Dom\HTMLDocument;
 use Spatie\Activitylog\Models\Activity;
 
 test('un compte en attente ne fournit aucun prétexte pour parcourir les invitations ou un dossier', function () {
@@ -46,6 +47,38 @@ test('la perte du téléphone du relais donne un diagnostic minimal et une trans
     $journal = Activity::where('log_name', 'assistance')->orderBy('id')->get();
     expect($journal->pluck('event')->all())->toBe(['ouvrir', 'consulter', 'acces', 'repondre'])
         ->and($journal->toJson())->not->toContain($personne->email, 'Lieu privé');
+});
+
+test('qui gère les accès lit le nom de la personne à aider, l’aide aux comptes lit pourquoi il est caché', function () {
+    $item = AccessCase::factory()->for(User::factory()->create(['name' => 'Alix Ngoma']))->create();
+    $fiche = route('admin.utilisateurs.voir', $item->user_id);
+    $pages = [route('aide.assistance.consulter', $item), route('aide.assistance.index'), route('admin', ['demande' => 'assistance.'.$item->id])];
+
+    $agent = agentInterne('administrateur');
+    $this->actingAs($agent)->withSession(preuveDeSecondFacteur($agent));
+    foreach ($pages as $page) {
+        $this->get($page)->assertOk()->assertSeeText('Alix Ngoma')->assertDontSeeText('Son nom est caché');
+    }
+    $this->get($pages[0])->assertSee('href="'.$fiche.'"', false);
+
+    $aide = agentInterne('assistance');
+    $this->actingAs($aide)->withSession(preuveDeSecondFacteur($aide));
+    foreach ($pages as $page) {
+        $this->get($page)->assertOk()->assertDontSeeText('Alix Ngoma')->assertDontSee($fiche)
+            ->assertSeeText('Son nom est caché : seule la gestion des accès voit qui a quel compte.');
+    }
+    $this->get($fiche)->assertForbidden();
+});
+
+test('répondre à une demande d’aide sans choisir se dit près du bouton, et confier reste possible', function () {
+    $item = AccessCase::factory()->create();
+    $aide = agentInterne('assistance');
+    $page = $this->actingAs($aide)->withSession(preuveDeSecondFacteur($aide))->get(route('aide.assistance.consulter', $item))->assertOk()->getContent();
+    // « required » fait dire au navigateur, puis à la page, ce qui manque ; confier n'attend aucune réponse.
+    $formulaire = HTMLDocument::createFromString($page, LIBXML_NOERROR)->querySelector('main form[method="post"]');
+    expect($formulaire->querySelectorAll('input[name="reponse"]:not([required])')->length)->toBe(0)
+        ->and($formulaire->querySelector('button[value="repondre"]')->hasAttribute('formnovalidate'))->toBeFalse()
+        ->and($formulaire->querySelector('button[value="acces"]')->hasAttribute('formnovalidate'))->toBeTrue();
 });
 
 test('un agent révoqué ne peut ni relire un cas ni répondre depuis un écran resté ouvert', function () {

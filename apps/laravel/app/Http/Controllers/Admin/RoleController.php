@@ -32,7 +32,7 @@ class RoleController extends Controller
             'email' => ['required', 'email', 'max:255'],
             'geste' => ['required', 'in:attribuer,retirer'],
             'role' => ['required', Rule::enum(Role::class)->only(Role::delegables())],
-        ], ['email.required' => 'Écris l’adresse du compte.', 'role.required' => 'Choisis une fonction.']);
+        ], ['email.required' => 'Écris l’adresse du compte.', 'role.required' => 'Choisis une fonction.'], ['email' => '« Adresse e-mail de la personne »', 'role' => '« Fonction »']);
         $auteur = $request->user();
         $compte = User::query()->where('email', Str::lower($champs['email']))->whereNotNull('email_verified_at')->first();
         $role = Role::from($champs['role']);

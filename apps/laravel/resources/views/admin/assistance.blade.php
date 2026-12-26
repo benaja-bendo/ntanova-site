@@ -7,10 +7,11 @@
         <x-ui.vers-a-traiter/>
     @endif
     <p class="indication">{{ ['direction' => 'Les personnes de l’école qui n’arrivent pas à entrer.', 'acces' => 'Ce que l’aide aux comptes ne peut pas régler seule : un rôle, une école, une direction.', 'assistance' => 'Des personnes qui n’arrivent pas à entrer, ou qui veulent partir. Tu réponds sans voir leur école de l’intérieur.'][$file] }}</p>
+    @if (! $nommer && $demandes->isNotEmpty())<p class="indication">{{ \App\Models\AccessCase::NOM_CACHE }}</p>@endif
     @forelse ($demandes as $cas)
         <article class="dossier">
             <h2>{{ \App\Models\AccessCase::MOTIFS[$cas->topic] }}</h2>
-            <p>Demandé le {{ $cas->created_at->copy()->timezone('Africa/Brazzaville')->isoFormat('Do MMMM YYYY') }}</p>
+            <p>@if ($nommer && ! $direction)<strong>{{ $cas->user->name }}</strong> · @endif{{ $nommer && ! $direction ? 'demandé' : 'Demandé' }} le {{ $cas->created_at->copy()->timezone('Africa/Brazzaville')->isoFormat('Do MMMM YYYY') }}</p>
             @if ($direction)
                 <p>{{ $cas->user->name }} · {{ $cas->campus->displayName() }}</p>
                 <form method="post" action="{{ AdressesEcole::difficultesRepondre($direction, $cas) }}">

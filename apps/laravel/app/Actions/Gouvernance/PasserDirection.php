@@ -73,12 +73,7 @@ class PasserDirection
             if ($invitation->membership_id && $invitation->takes_office_at?->isFuture()) {
                 $this->retirer->handle(SchoolMembership::findOrFail($invitation->membership_id), 'Nomination gelée avant sa prise d’effet.', $acteur);
             }
-            if ($invitation->predecessor_id && $invitation->takes_office_at?->isFuture()) {
-                SchoolMembership::query()->whereKey($invitation->predecessor_id)->whereNull('revoked_at')
-                    ->where('ends_at', $invitation->takes_office_at)->update(['ends_at' => null]);
-            }
-            $invitation->succession_cancelled_at = now();
-            $invitation->save();
+            $this->autorite->rendreLePoste($invitation);
         }
     }
 }

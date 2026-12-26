@@ -66,7 +66,7 @@ final class LignesATraiter
         $ecrites = array_filter($demandes, fn (Model $item): bool => $item instanceof CampusPublicationProposal
             || (($item instanceof CampusSectionProposal || $item instanceof ProgramProposal) && ! $item->getAttribute('membership_id')));
         $ecoles = $this->representation->parSite(EloquentCollection::make(array_map(fn (Model $item) => $item->getRelationValue('campus'), array_values($ecrites)))->filter()->unique('id'));
-        $droits = QuiAgit::droits($gestes);
+        $droits = QuiAgit::droits($gestes) + ['nommer' => in_array('acces', $gestes, true)];
         $lignes = [];
         foreach ($references as $reference) {
             $cle = $reference->source.'.'.$reference->id;
@@ -96,7 +96,7 @@ final class LignesATraiter
             'representation' => RepresentationRequest::query()->with('campus.institution'),
             'gouvernance' => GovernanceCase::query()->with(['institution', 'campus']),
             'candidatures' => RelayApplication::query()->with('user:id,name'),
-            'assistance', 'acces' => AccessCase::query()->with('campus.institution'),
+            'assistance', 'acces' => AccessCase::query()->with(['campus.institution', 'user:id,name']),
             'messages' => PublicRequest::query()->select(['id', 'kind', 'state', 'campus_id', 'opened_at', 'versions', 'current_revision'])->with('campus.institution'),
             default => throw new \LogicException('Source inconnue : '.$source),
         };
@@ -156,7 +156,8 @@ final class LignesATraiter
                 'nom' => $item->user->name ?? 'Candidature de relais', 'changement' => 'Candidature de relais : veut visiter des écoles', 'icone' => 'compte', 'empechement' => $sienne ? QuiAgit::DECIDER : null, 'adresse' => route('admin.relais'),
             ],
             $item instanceof AccessCase => [
-                'nom' => $item->campus->institution->name ?? 'Aide à un compte', 'changement' => '« '.AccessCase::MOTIFS[$item->topic].' »', 'icone' => 'acces',
+                // Qui gère les accès voit déjà chaque personne ; l'aide aux comptes lit seulement l'école, et l'écran dit pourquoi.
+                'nom' => $droits['nommer'] ? $item->user->name : ($item->campus->institution->name ?? 'Aide à un compte'), 'lieu' => $droits['nommer'] ? $item->campus?->institution?->nomEtLieux() : null, 'changement' => '« '.AccessCase::MOTIFS[$item->topic].' »', 'icone' => 'acces',
                 'empechement' => $sienne ? QuiAgit::DECIDER : null, 'adresse' => $sienne ? null : route('aide.'.$source.'.consulter', $item),
             ],
             $item instanceof PublicRequest => $this->message($item, $acteur) + [

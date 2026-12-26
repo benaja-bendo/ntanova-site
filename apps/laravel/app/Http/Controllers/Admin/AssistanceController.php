@@ -31,9 +31,10 @@ class AssistanceController extends Controller
         $file = $direction ? 'direction' : $this->file($request);
         $demandes = AccessCase::query()->dansLaFile($file)->whereIn('status', AccessCase::OUVERTES)
             ->where('user_id', '!=', $acteur->id)->when($direction, fn ($q) => $q->pourDirection($direction))
-            ->orderBy('id')->paginate(20);
+            ->with('user:id,name')->orderBy('id')->paginate(20);
+        $nommer = $direction !== null || $acteur->peutEnInterne('acces');
 
-        return view('admin.assistance', compact('demandes', 'file', 'direction'));
+        return view('admin.assistance', compact('demandes', 'file', 'direction', 'nommer'));
     }
 
     public function consulter(Request $request, string $id, ExpliquerAcces $aide): View
@@ -43,7 +44,8 @@ class AssistanceController extends Controller
             ->where('user_id', '!=', $request->user()->id)->findOrFail($id);
         $cas->tracer($request->user(), 'consulter');
 
-        return view('admin.diagnostic', ['cas' => $cas, 'file' => $file, 'messages' => $aide->diagnostic($cas)]);
+        return view('admin.diagnostic', ['cas' => $cas, 'file' => $file, 'messages' => $aide->diagnostic($cas),
+            'personne' => $request->user()->peutEnInterne('acces') ? $cas->user : null]);
     }
 
     public function traiter(Request $request, SuivreDifficulte $action, string $id): RedirectResponse

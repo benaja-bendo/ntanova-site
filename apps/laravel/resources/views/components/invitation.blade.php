@@ -16,10 +16,11 @@
             <button type="submit">Renvoyer le courrier</button>
         </form>
         @php($reprise = old('formulaire') === 'annuler-'.$invitation->id)
-        <form method="POST" action="{{ $annuler }}" @if ($reprise) data-non-envoye @endif>
+        <form method="POST" action="{{ $annuler }}" @if ($reprise) id="saisie" data-non-envoye @endif>
             @csrf
             <input type="hidden" name="formulaire" value="annuler-{{ $invitation->id }}">
-            <x-ui.champ nom="motif" id="motif-{{ $invitation->id }}" libelle="Motif de l’annulation" maxlength="500" required :fautif="$reprise" :value="$reprise ? old('motif') : ''"/>
+            @if ($reprise)<x-erreur champ="invitation"/>@endif
+            <x-ui.champ nom="motif" id="motif-{{ $invitation->id }}" libelle="Motif de l’annulation" minlength="3" maxlength="500" required :fautif="$reprise" :value="$reprise ? old('motif') : ''"/>
             <x-ui.bouton second>Annuler l’invitation</x-ui.bouton>
         </form>
     @endif

@@ -14,8 +14,10 @@
         <button type="submit" class="secondaire">Filtrer les établissements</button>
     </form>
 
-    <form method="POST" action="{{ route('admin.invitations.store') }}" @if (old('email')) data-non-envoye @endif>
+    <form method="POST" action="{{ route('admin.invitations.store') }}" @if (old('email')) id="saisie" data-non-envoye @endif>
         @csrf
+        <input type="hidden" name="formulaire" value="inviter">
+        @if (old('formulaire') === 'inviter')<x-erreur champ="invitation"/>@endif
         <label for="email">Adresse e-mail de la personne</label>
         <input id="email" type="email" name="email" value="{{ old('email') }}" required maxlength="254">
         <x-erreur champ="email" />

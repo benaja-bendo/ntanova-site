@@ -2,6 +2,7 @@
 
 namespace App\Actions\Invitations;
 
+use App\Actions\Gouvernance\AutoriteDirection;
 use App\Enums\StatutInvitation;
 use App\Models\SchoolInvitation;
 use App\Models\User;
@@ -12,7 +13,7 @@ use App\Models\User;
  */
 class ClotureInvitation
 {
-    public function __construct(private JournaliseInvitation $journal) {}
+    public function __construct(private JournaliseInvitation $journal, private AutoriteDirection $autorite) {}
 
     public function expirer(SchoolInvitation $invitation): void
     {
@@ -24,7 +25,8 @@ class ClotureInvitation
     }
 
     /**
-     * L'auteur nul désigne le système. Le geste « refuse » est celui du destinataire.
+     * L'auteur nul désigne le système. Le geste « refuse » est celui du destinataire. Annulée ou refusée avant sa date,
+     * une passation rend son poste à la direction en place.
      */
     public function annuler(SchoolInvitation $invitation, ?User $auteur, ?string $motif, string $geste = 'annule'): void
     {
@@ -33,6 +35,7 @@ class ClotureInvitation
         $invitation->cancelled_at = now();
         $invitation->cancelled_by = $auteur?->getKey();
         $invitation->save();
+        $this->autorite->rendreLePoste($invitation);
 
         $this->journal->handle($geste, $invitation, $auteur, $ancien, $motif);
     }

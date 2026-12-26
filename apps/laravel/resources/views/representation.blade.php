@@ -35,7 +35,7 @@
                 @endif
             @elseif (in_array($item->status,$item::OUVERTES,true))
                 @php($ici = old('formulaire') === $item->id)
-                <form method="post" action="{{ route('representation.reagir',$item) }}" @if ($ici) data-non-envoye @endif>
+                <form method="post" action="{{ route('representation.reagir',$item) }}" @if ($ici) id="saisie" data-non-envoye @endif>
                     @csrf
                     <input type="hidden" name="formulaire" value="{{ $item->id }}">
                     <input type="hidden" name="revision" value="{{ $item->revision }}">

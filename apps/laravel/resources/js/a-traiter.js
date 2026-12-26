@@ -16,6 +16,8 @@ const liste = document.querySelector('.a-traiter[data-reprise]');
 if (liste) {
     const viser = () => {
         const titre = liste.querySelector('.demande-ouverte > h2');
+        // La ligne visée est dans une liste qui défile à part : la page, elle, reste en haut, où la réussite se lit.
+        if (titre.offsetParent) window.scrollTo(0, 0);
         (titre.offsetParent ? titre : liste.querySelector('.ligne-ouverte a'))?.focus({ preventScroll: true });
     };
     if (document.readyState === 'complete') viser();

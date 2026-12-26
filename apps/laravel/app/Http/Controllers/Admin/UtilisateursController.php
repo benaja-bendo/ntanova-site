@@ -63,7 +63,7 @@ final class UtilisateursController extends Controller
         $champs = $request->validate([
             'geste' => 'required|in:bloquer,retablir',
             'motif' => 'required_if:geste,bloquer|nullable|string|min:3|max:240',
-        ], ['motif.required_if' => 'Écris le motif : il reste entre nous.']);
+        ], ['motif.required_if' => 'Écris le motif : il reste entre nous.'], ['motif' => '« Motif de la suspension »']);
         $suspendre = $champs['geste'] === 'bloquer';
         abort_if($cible->estBloqueDialogue() === $suspendre, 409);
         $agir = fn () => $this->messagerie($request->user(), $cible->id, $suspendre, $champs['motif'] ?? null);

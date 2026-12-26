@@ -48,6 +48,12 @@ final class Enseignement
         return ($groupe['starts_on'] < now('Africa/Brazzaville')->toDateString() ? 'A commencé le ' : 'Commence le ').self::date($groupe['starts_on']);
     }
 
+    /** « de Bénie », « d’Alix » : devant un nom de personne ou d'école. Un h garde « de » : rien ne dit s'il est muet. */
+    public static function de(string $nom): string
+    {
+        return (preg_match('/^(?:[aeiou]|y(?![aeiou]))/i', Str::ascii($nom)) ? 'd’' : 'de ').$nom;
+    }
+
     /** Un nombre et son mot, au singulier jusqu'à un comme en français : « 0 année », « 1 année », « 2 années ». */
     public static function nombre(int $nombre, string $un, string $plusieurs): string
     {

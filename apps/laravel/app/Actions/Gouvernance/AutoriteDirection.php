@@ -58,6 +58,24 @@ class AutoriteDirection
         }
     }
 
+    /**
+     * Défait ce que `preparer()` a daté : la nomination n'aura pas lieu, la direction en place garde son poste. Une fin fixée pour une autre raison,
+     * ou déjà arrivée, reste. À appeler dans une transaction, sur une invitation verrouillée ; sans effet si c'est déjà fait.
+     */
+    public function rendreLePoste(SchoolInvitation $invitation): void
+    {
+        if ($invitation->role !== RoleEcole::Directeur || $invitation->succession_cancelled_at) {
+            return;
+        }
+        if ($invitation->predecessor_id && $invitation->takes_office_at?->isFuture()) {
+            Institution::query()->lockForUpdate()->find($invitation->institution_id);
+            SchoolMembership::query()->whereKey($invitation->predecessor_id)->whereNull('revoked_at')
+                ->where('ends_at', $invitation->takes_office_at)->update(['ends_at' => null]);
+        }
+        $invitation->succession_cancelled_at = now();
+        $invitation->save();
+    }
+
     public function toujoursValide(SchoolInvitation $invitation): bool
     {
         $ecole = Institution::query()->lockForUpdate()->find($invitation->institution_id);

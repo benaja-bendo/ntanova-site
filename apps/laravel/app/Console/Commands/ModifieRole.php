@@ -4,6 +4,7 @@ namespace App\Console\Commands;
 
 use App\Enums\Role;
 use App\Models\User;
+use DomainException;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -31,7 +32,7 @@ abstract class ModifieRole extends Command
             return self::FAILURE;
         }
 
-        $change = DB::transaction(function () use ($compte, $role): bool {
+        $changer = function () use ($compte, $role): bool {
             $compte = User::query()->lockForUpdate()->findOrFail($compte->id);
             $role->preparer();
             if (! $this->appliquer($compte, $role)) {
@@ -44,7 +45,14 @@ abstract class ModifieRole extends Command
                 ->log($this->journal());
 
             return true;
-        });
+        };
+        try {
+            $change = DB::transaction($changer);
+        } catch (DomainException $refus) {
+            $this->error($refus->getMessage());
+
+            return self::FAILURE;
+        }
 
         if ($change) {
             $this->info($this->succes());
@@ -55,7 +63,11 @@ abstract class ModifieRole extends Command
         return self::SUCCESS;
     }
 
-    /** Retourne vrai si le rôle du compte a changé. */
+    /**
+     * Retourne vrai si le rôle du compte a changé. Un refus se lève : tout est défait, et sa phrase s'affiche.
+     *
+     * @throws DomainException
+     */
     abstract protected function appliquer(User $compte, Role $role): bool;
 
     abstract protected function geste(): string;

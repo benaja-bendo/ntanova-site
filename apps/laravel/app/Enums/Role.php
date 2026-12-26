@@ -52,7 +52,7 @@ enum Role: string
         };
     }
 
-    /** Ce que le rôle ouvre, à l'infinitif : « Pourra… », « Ne pourra plus… ». Les droits eux-mêmes restent dans `permissions()`. */
+    /** Ce que le rôle ouvre, à l'infinitif, pour le donner : « Pourra… ». Les droits eux-mêmes restent dans `permissions()`. */
     public function permet(): string
     {
         return match ($this) {
@@ -65,6 +65,23 @@ enum Role: string
             self::GestionnaireAcces => 'donner et retirer des accès',
             self::Assistance => 'aider les personnes qui n’arrivent pas à entrer, sans donner d’accès',
         };
+    }
+
+    /**
+     * Ce que l'on perd vraiment en retirant ce rôle : « Ne pourra plus… ». Rien quand les rôles qui restent ouvrent les mêmes gestes.
+     *
+     * @param  list<self>  $restent
+     */
+    public function nePermetPlus(array $restent): ?string
+    {
+        if ($this === self::Relais) {
+            return 'relever d’école sur le terrain';
+        }
+        $gardes = array_merge(...array_map(fn (self $un): array => $un->permissions(), $restent));
+        $perdus = array_values(array_filter(array_map(fn (PermissionInterne $un): ?string => in_array($un, $gardes, true) ? null : $un->geste(), $this->permissions())));
+        $dernier = array_pop($perdus);
+
+        return $perdus === [] ? $dernier : implode(', ', $perdus).' ni '.$dernier;
     }
 
     /** @return list<self> */

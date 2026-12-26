@@ -58,7 +58,7 @@ class RelaisController extends Controller
 
     public function suspendre(Request $request, string $compte, GererCandidature $action, ConsequencesCompte $consequences): RedirectResponse
     {
-        $champs = $request->validate(['message' => 'required|string|max:300'], ['message.required' => 'Écris le motif : la personne le lira.']);
+        $champs = $request->validate(['message' => 'required|string|min:3|max:300'], ['message.required' => 'Écris le motif : la personne le lira.'], ['message' => '« Motif de la suspension »']);
         $agir = fn () => $action->suspendreExistant($request->user(), $compte, $champs['message']);
         if ($page = Relecture::demander($request, $agir, fn () => $consequences->collecte(User::query()->findOrFail($compte), true, $champs['message']))) {
             return $page;

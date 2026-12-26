@@ -5,7 +5,9 @@ namespace App\Http\Middleware;
 use App\Support\Acces\Relecture;
 use App\Support\Demandes\Place;
 use Closure;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Str;
 use Symfony\Component\HttpFoundation\Response;
 
 /**
@@ -31,7 +33,7 @@ final class RelireAvantDAgir
                 return redirect($lue['retour'] ?? route('admin.groupe', 'acces'))->withErrors(['relecture' => self::PERDUE]);
             }
             if ($request->request->has('modifier')) {
-                return redirect($lue['retour'])->withInput($lue['champs']);
+                return redirect(self::saisie($lue['retour'], $lue['champs']))->withInput($lue['champs']);
             }
             Relecture::reprendre($request, $lue);
         }
@@ -51,6 +53,20 @@ final class RelireAvantDAgir
             return back()->withInput($champs)->withErrors(['demande' => self::CHANGEE]);
         }
 
+        if ($reponse instanceof RedirectResponse && in_array('errors', $request->session()->get('_flash.new', []), true)) {
+            $reponse->setTargetUrl(self::saisie($reponse->getTargetUrl(), $champs));
+        }
+
         return $reponse;
+    }
+
+    /**
+     * La page s'ouvre sur le formulaire rouvert, pas tout en haut. Un simple bouton n'a pas de nom de formulaire : rien à rouvrir.
+     *
+     * @param  array<string, mixed>  $champs
+     */
+    private static function saisie(string $adresse, array $champs): string
+    {
+        return isset($champs['formulaire']) ? Str::before($adresse, '#').'#saisie' : $adresse;
     }
 }

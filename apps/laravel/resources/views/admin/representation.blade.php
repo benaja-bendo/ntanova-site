@@ -52,7 +52,7 @@
                 @elseif ($item->status === 'envoyee')
                     <details class="dossier" @if ($est('inviter')) open @endif>
                         <summary>J’ai vérifié, l’inviter</summary>
-                        <form method="post" action="{{ $action }}" @if ($est('inviter')) data-non-envoye @endif>
+                        <form method="post" action="{{ $action }}" @if ($est('inviter')) id="saisie" data-non-envoye @endif>
                             @csrf
                             <input type="hidden" name="revision" value="{{ $item->revision }}">
                             <input type="hidden" name="formulaire" value="{{ $item->id }}-inviter">
@@ -69,7 +69,7 @@
                 @if ($item->status === 'envoyee')
                     <details class="dossier" @if ($est('preciser')) open @endif>
                         <summary>Lui poser une question</summary>
-                        <form method="post" action="{{ $action }}" @if ($est('preciser')) data-non-envoye @endif>
+                        <form method="post" action="{{ $action }}" @if ($est('preciser')) id="saisie" data-non-envoye @endif>
                             @csrf
                             <input type="hidden" name="revision" value="{{ $item->revision }}">
                             <input type="hidden" name="formulaire" value="{{ $item->id }}-preciser">
@@ -80,7 +80,7 @@
                 @endif
                 <details class="decisions-rares" @if ($est('refuser')) open @endif>
                     <summary>Refuser cette demande</summary>
-                    <form method="post" action="{{ $action }}" @if ($est('refuser')) data-non-envoye @endif>
+                    <form method="post" action="{{ $action }}" @if ($est('refuser')) id="saisie" data-non-envoye @endif>
                         @csrf
                         <input type="hidden" name="revision" value="{{ $item->revision }}">
                         <input type="hidden" name="formulaire" value="{{ $item->id }}-refuser">

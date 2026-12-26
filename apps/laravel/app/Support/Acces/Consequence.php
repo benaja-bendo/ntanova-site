@@ -21,6 +21,8 @@ final readonly class Consequence
         /** Ce que l'on perd sans l'avoir voulu : une école sans direction, une personne sans aucun accès. */
         public ?string $alerte = null,
         public bool $retire = false,
+        /** Le bouton qui quitte la page sans rien changer. Pour annuler quelque chose, il ne commence pas lui aussi par « Annuler ». */
+        public string $renoncer = 'Annuler, ne rien changer',
     ) {}
 
     /** @return array<string, mixed> */

@@ -1,11 +1,15 @@
 <?php
 
 use App\Actions\Gouvernance\NommerDirection;
+use App\Actions\Gouvernance\PasserDirection;
 use App\Actions\Gouvernance\TraiterLitige;
 use App\Actions\Invitations\AccepterInvitation;
+use App\Actions\Invitations\AnnulerInvitation;
 use App\Actions\Invitations\InviterDansUneEcole;
+use App\Actions\Invitations\RefuserInvitation;
 use App\Actions\Invitations\RenvoyerInvitation;
 use App\Actions\Mandats\DeleguerFonction;
+use App\Actions\Mandats\QuitterEcole;
 use App\Enums\RoleEcole;
 use App\Enums\StatutInvitation;
 use App\Enums\StatutMandat;
@@ -21,6 +25,7 @@ use App\Models\User;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Validation\ValidationException;
+use Spatie\Activitylog\Models\Activity;
 
 beforeEach(fn () => Notification::fake());
 
@@ -103,6 +108,34 @@ test('la date programmée ferme le mandat sortant à la seconde prévue, même s
         $this->actingAs($entrant)->get(route('ecole.espace', $mandat))->assertOk();
     }
 })->with([true, false]);
+
+test('annuler ou refuser une invitation datée rend le poste à la direction en place, avant la date seulement', function (string $fin) {
+    $sortant = SchoolMembership::factory()->create();
+    [$entrant, $agent] = [User::factory()->create(), agentInterne('gestionnaire_acces')];
+    $titre = SchoolOwnership::factory()->create(['institution_id' => $sortant->institution_id]);
+    $effet = now()->addDays(2)->startOfMinute();
+    $invitation = app(NommerDirection::class)->handle($titre->user, $sortant->institution,
+        designation($entrant, ['sortant' => $sortant->id, 'effet' => $effet->copy()->timezone('Africa/Brazzaville')->format('Y-m-d\TH:i')]), $titre);
+    expect($sortant->refresh()->ends_at->equalTo($effet))->toBeTrue();
+    if ($fin === 'départ fixé autrement') {
+        $sortant->forceFill(['ends_at' => $effet->copy()->addDay()])->save();
+    }
+    if ($fin === 'date passée') {
+        $this->travelTo($effet->copy()->addMinute());
+    }
+    match ($fin) {
+        'refusée' => app(RefuserInvitation::class)->handle($invitation->id, $entrant),
+        'école quittée' => app(QuitterEcole::class)->handle($entrant, $sortant->institution_id, null, app(QuitterEcole::class)->handle($entrant, $sortant->institution_id, null)['preuve']),
+        default => app(AnnulerInvitation::class)->handle($invitation, 'Mauvaise personne', $agent),
+    };
+    $rendu = ! in_array($fin, ['départ fixé autrement', 'date passée'], true);
+    expect($invitation->refresh()->status)->toBe(StatutInvitation::Annulee)->and($sortant->refresh()->ends_at === null)->toBe($rendu)
+        ->and($invitation->succession_cancelled_at)->not->toBeNull()
+        ->and(PasserDirection::aVenir($sortant->institution_id, null)->exists())->toBeFalse()
+        ->and(Activity::query()->where('log_name', 'invitations')->latest('id')->value('event'))->toBe(in_array($fin, ['refusée', 'école quittée'], true) ? 'refuse' : 'annule');
+    $this->travelTo($effet->copy()->addDays(2));
+    expect(SchoolMembership::query()->direction($sortant->institution_id, null)->open()->exists())->toBe($rendu);
+})->with(['annulée', 'refusée', 'école quittée', 'départ fixé autrement', 'date passée']);
 
 test('une passation datée fait expirer à son heure les invitations de la direction sortante', function () {
     $site = Campus::factory()->create();

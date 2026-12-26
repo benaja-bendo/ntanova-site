@@ -40,7 +40,7 @@ class PromoteurController extends Controller
     public function ouvrir(Request $request, string $titre, TraiterLitige $action): RedirectResponse
     {
         $droit = $this->titre($request, $titre);
-        $champs = $request->validate(['site' => 'nullable|uuid', 'motif' => 'required|string|min:3|max:500']);
+        $champs = $request->validate(['site' => 'nullable|uuid', 'motif' => 'required|string|min:3|max:500'], attributes: ['motif' => '« Qui n’est pas d’accord, et sur quoi »']);
         $action->ouvrir($request->user(), $droit->institution_id, $champs['site'] ?? null, $champs['motif'], $droit->id);
 
         return back()->with('status', 'Désaccord signalé à NTanova. Toute nomination sur ce périmètre est gelée.');

@@ -25,7 +25,7 @@ final class ConsequencesInvitation
 
         return new Consequence(
             'Inviter '.($compte->name ?? $email).' ?',
-            $qui.' recevra une invitation. En l’acceptant, cette personne '.($role === RoleEcole::Directeur ? 'dirigera ' : 'gérera la page de ').$lieu.'.',
+            $qui.' recevra une invitation. En l’acceptant, cette personne '.($role === RoleEcole::Directeur ? 'dirigera '.$lieu : 'gérera la page '.Enseignement::de($lieu)).'.',
             ['Personne' => $this->personne($compte, $email), 'École' => $lieu, 'Rôle' => $role->libelle()],
             'Confirmer et inviter',
             array_values(array_filter([
@@ -43,14 +43,14 @@ final class ConsequencesInvitation
         $autres = SchoolMembership::query()->nonEchus()->where('user_id', $personne->id)->count();
 
         return new Consequence(
-            'Refuser la demande de '.$personne->name.' ?',
-            $personne->name.' n’aura pas d’accès à '.$lieu.' par cette demande, et elle sera close.',
+            'Refuser la demande '.Enseignement::de($personne->name).' ?',
+            $personne->name.' n’aura pas d’accès à '.$lieu.' par cette demande, qui sera close.',
             ['Personne' => $this->personne($personne), 'École' => $lieu, 'Rôle demandé' => $demande->role->libelle()],
             'Confirmer le refus',
             array_values(array_filter([
                 'La personne lira : « '.$message.' »',
                 $autres ? 'Ses autres accès ne changent pas ('.$autres.').' : null,
-                'Elle pourra faire une nouvelle demande.',
+                $personne->name.' pourra faire une nouvelle demande.',
             ])),
             retire: true,
         );
@@ -60,18 +60,21 @@ final class ConsequencesInvitation
     {
         $compte = $this->compte($invitation->email);
         $lieu = $this->lieu($invitation->institution, $invitation->campus);
-        // La date de départ de la direction en poste a été écrite à l'envoi : annuler l'invitation ne la reprend pas.
+        // La date de départ de la direction en poste a été écrite à l'envoi : annuler l'invitation avant cette date la reprend.
         $sortant = $invitation->predecessor_id && $invitation->takes_office_at?->isFuture() ? SchoolMembership::query()->with('user')->find($invitation->predecessor_id) : null;
 
         return new Consequence(
-            'Annuler l’invitation de '.($compte->name ?? $invitation->email).' ?',
+            'Annuler l’invitation '.Enseignement::de($compte->name ?? $invitation->email).' ?',
             ($compte->name ?? $invitation->email).' ne pourra plus accepter cette invitation pour '.$lieu.'.',
             ['Personne' => $this->personne($compte, $invitation->email), 'École' => $lieu, 'Rôle proposé' => $invitation->libelle()],
             'Confirmer l’annulation',
-            ['Ses autres accès ne changent pas.'],
-            $sortant?->ends_at?->equalTo($invitation->takes_office_at)
-                ? $sortant->user->name.' perdra quand même la direction le '.Enseignement::date($sortant->ends_at->copy()->timezone('Africa/Brazzaville')).'. Sans autre nomination, plus personne ne dirigera ce lieu.' : null,
-            true,
+            array_values(array_filter([
+                $sortant && ! $sortant->revoked_at && $sortant->ends_at?->equalTo($invitation->takes_office_at)
+                    ? $sortant->user->name.' garde la direction : son départ, prévu le '.Enseignement::date($sortant->ends_at).', est annulé aussi.' : null,
+                'Les autres accès de la personne invitée ne changent pas.',
+            ])),
+            retire: true,
+            renoncer: 'Garder l’invitation',
         );
     }
 }

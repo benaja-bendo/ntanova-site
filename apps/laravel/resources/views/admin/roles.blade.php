@@ -10,8 +10,9 @@
     </ul>
 
     <h2>Donner ou retirer une fonction</h2>
-    <form method="POST" action="{{ route('admin.roles.modifier') }}" @if (old('email')) data-non-envoye @endif>
+    <form method="POST" action="{{ route('admin.roles.modifier') }}" @if (old('email')) id="saisie" data-non-envoye @endif>
         @csrf
+        <input type="hidden" name="formulaire" value="equipe">
         <x-ui.champ nom="email" libelle="Adresse e-mail de la personne" aide="Son compte doit exister et son adresse être confirmée." type="email" maxlength="255" autocomplete="off" required :value="old('email')"/>
         @include('admin.roles-choix')
         <x-ui.bouton name="geste" value="attribuer">Donner cette fonction</x-ui.bouton>

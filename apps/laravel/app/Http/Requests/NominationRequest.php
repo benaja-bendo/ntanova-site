@@ -23,4 +23,16 @@ class NominationRequest extends FormRequest
     {
         return ['date.before_or_equal' => DatesScolaires::FUTUR];
     }
+
+    /** Le nom des champs, tel qu'il se lit à l'écran : le promoteur et NTanova n'ont pas les mêmes mots.
+     * @return array<string,string>
+     */
+    public function attributes(): array
+    {
+        [$canal, $date, $note, $confirmation] = $this->routeIs('promoteur.*')
+            ? ['Forme de la décision', 'Date de la décision', 'Motif, lu seulement par NTanova', 'Je confirme cette désignation et sa date d’effet.']
+            : ['Comment as-tu vérifié ?', 'Jour de la vérification', 'Qui a confirmé, et comment', 'J’ai vérifié cette responsabilité sans passer par la personne concernée.'];
+
+        return ['email' => '« Adresse e-mail de la personne qui dirigera »', 'effet' => '« À partir de quand »', 'canal' => '« '.$canal.' »', 'date' => '« '.$date.' »', 'note' => '« '.$note.' »', 'confirmation' => $confirmation];
+    }
 }

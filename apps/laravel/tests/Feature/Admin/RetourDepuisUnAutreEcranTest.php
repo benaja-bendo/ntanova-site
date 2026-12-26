@@ -108,13 +108,13 @@ test('décider sur un autre écran ramène à la liste : même filtre, même end
     expect($retour->headers->get('Location'))->toEndWith('#ligne-'.$apres);
     $page = suivie($retour);
     expect(endroit($page))->toBe([$filtre, $apres, false])->and(texteDe($page))->toContain($reussite)
-        // La demande suivante est déjà à l'écran : la phrase dit de laquelle elle parle, sauf si rien ne la nomme.
-        ->and(preg_match('/C’était pour : .+\./u', texteDe($page)))->toBe(in_array($source, ['assistance', 'acces'], true) ? 0 : 1)
+        // La demande suivante est déjà à l'écran : la phrase dit de laquelle elle parle
+        ->and(preg_match('/C’était pour : .+\./u', texteDe($page)))->toBe(1)
         ->and(accueilLu(ouvrirEnInterne($agent, route('admin', ['filtre' => $filtre])))['lignes'])->toBe([$avant, $apres]);
 })->with([
     'un relevé' => ['releves', 'soumis', 'relire', 'Examiner le relevé', 'Refuser', ['message' => 'Cette école est déjà connue.'], 'Refus enregistré.'],
     'une représentation' => ['representation', 'envoyee', 'verifier', 'Voir la demande', 'Relire avant de refuser', ['message' => 'Cette fonction n’est pas confirmée.'], 'Demande refusée.', 'Confirmer le refus'],
-    'un désaccord' => ['gouvernance', 'ouvert', 'verifier', 'Ouvrir le désaccord', 'Relire avant de clore', ['motif' => 'Les deux personnes sont d’accord.'], 'Désaccord clos.', 'Confirmer la fin du désaccord'],
+    'un désaccord' => ['gouvernance', 'ouvert', 'verifier', 'Voir le désaccord', 'Relire avant de clore', ['motif' => 'Les deux personnes sont d’accord.'], 'Désaccord clos.', 'Confirmer la fin du désaccord'],
     'une candidature' => ['candidatures', 'attente', 'verifier', 'Voir la candidature', 'Accepter la candidature', [], 'Candidature acceptée : la collecte lui est ouverte.'],
     'une aide' => ['assistance', 'ouverte', 'verifier', 'Ouvrir la demande', 'Répondre dans Mon compte', ['reponse' => 'confirmation'], 'Demande mise à jour.'],
     'un accès' => ['acces', 'transmise', 'verifier', 'Ouvrir la demande', 'Répondre dans Mon compte', ['reponse' => 'confirmation'], 'Demande mise à jour.'],
@@ -213,7 +213,7 @@ test('une page qui montre plusieurs demandes s’ouvre sur la bonne, même loin 
     $autre = GovernanceCase::factory()->create(['institution_id' => $ancien->institution_id, 'reason' => 'Second désaccord.',
         'campus_id' => Campus::factory()->create(['institution_id' => $ancien->institution_id])->id]);
     foreach ([$ancien, $autre] as $cas) {
-        expect($premier(ouvrirAilleurs($agent, ['demande' => 'gouvernance.'.$cas->id], 'Ouvrir le désaccord')))->toContain($cas->reason);
+        expect($premier(ouvrirAilleurs($agent, ['demande' => 'gouvernance.'.$cas->id], 'Voir le désaccord')))->toContain($cas->reason);
     }
 });
 

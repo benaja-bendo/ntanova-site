@@ -24,4 +24,10 @@ class AnnulerInvitationRequest extends FormRequest
             'motif' => ['required', 'string', 'min:3', 'max:500'],
         ];
     }
+
+    /** @return array<string,string> */
+    public function attributes(): array
+    {
+        return ['motif' => '« Motif de l’annulation »'];
+    }
 }

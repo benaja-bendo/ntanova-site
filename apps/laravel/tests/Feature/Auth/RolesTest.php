@@ -66,6 +66,22 @@ test('role:retirer retire le rôle, le journalise et se rejoue sans doublon', fu
         ->and($entree->properties['geste'])->toBe('retirer');
 });
 
+test('role:retirer garde toujours une personne qui peut gérer les accès', function (string $role) {
+    $this->seed(RoleSeeder::class);
+    [$seule, $aide] = User::factory()->count(2)->create();
+    $seule->assignRole($role);
+    $aide->assignRole(Role::Assistance);
+    $retirer = fn (User $compte, string $role) => $this->artisan('role:retirer', ['email' => $compte->email, 'role' => $role]);
+
+    $retirer($seule, $role)->expectsOutput('C’est la dernière personne qui peut gérer les accès : rien n’a changé. Donne d’abord ce droit à une autre personne avec role:attribuer.')->assertFailed();
+    expect($seule->fresh()->peutEnInterne('acces'))->toBeTrue()->and(Activity::query()->count())->toBe(0);
+    // Une autre fonction se retire toujours ; et dès qu'une deuxième personne gère les accès, la première peut partir.
+    $retirer($aide, 'assistance')->assertSuccessful();
+    $aide->assignRole(Role::Administrateur);
+    $retirer($seule, $role)->expectsOutput('Rôle retiré.')->assertSuccessful();
+    expect($seule->fresh()->peutEnInterne('acces'))->toBeFalse();
+})->with(['fondateur', 'administrateur', 'gestionnaire_acces']);
+
 test('les commandes refusent un rôle inconnu et une adresse inconnue sans rien écrire', function (string $commande) {
     $user = User::factory()->create();
 
