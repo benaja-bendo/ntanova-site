@@ -469,15 +469,15 @@ test('avant d’écrire, NTanova lit ce que deviendra la pastille', function () 
     $rubrique = route('admin.rubriques.site', [$this->site, 'equipements']);
     $this->get($rubrique)->assertOk()->assertDontSeeText($avis);
     $this->post(route('admin.rubriques.enregistrer', [$this->site, 'equipements']), ($this->equipement)())->assertSessionHasNoErrors();
-    $collee($this->get($rubrique), 'Publier cette correction');
+    $collee($this->get($rubrique), 'Publier');
     $this->post(route('admin.rubriques.enregistrer', [$this->site, 'equipements']), ($this->equipement)('cantine'))->assertSessionHasNoErrors();
-    $collee($this->get($rubrique), 'Publier cette correction');
-    $collee($this->get(route('admin.rubriques.index')), 'Publier cette correction');
+    $collee($this->get($rubrique), 'Publier');
+    $collee($this->get(route('admin.rubriques.index')), 'Publier');
 
     $adresse = route('admin.formations.preparer', [$this->site, 'creer']);
     $preuve = lirePage($this->get($adresse)->assertOk()->assertDontSeeText($avis))->querySelector('input[name="preuve"]')->getAttribute('value');
     $collee($this->post($adresse, ['geste' => 'apercu', 'preuve' => $preuve, 'cycle' => 'primaire', 'titre' => 'Initiation', 'source_origin' => 'declaration_ecole',
-        'date' => $this->jour, 'source_reference' => 'Appel de la direction']), 'Publier sur la page');
+        'date' => $this->jour, 'source_reference' => 'Appel de la direction']), 'Publier');
 
     ($this->confirmer)();
     ($this->interne)()->get(route('admin.rubriques.site', [$this->site, 'equipements']))->assertOk()

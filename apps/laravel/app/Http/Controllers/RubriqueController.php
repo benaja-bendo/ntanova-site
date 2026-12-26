@@ -279,7 +279,7 @@ final class RubriqueController extends Controller
         $geste = (string) $request->post('geste');
         $item = CampusSectionProposal::query()->findOrFail($propositionId);
         [$message, $ancre] = $geste === 'approuver'
-            ? MessageDeSuivi::apresAccord($item, $item->campus, $request->user(), 'Publier sur la page publique')
+            ? MessageDeSuivi::apresAccord($item, $item->campus, $request->user())
             : [MessageDeSuivi::apresGeste($geste, $mandat !== null, app(RetourEnLigne::class)->quoi($item, $item->campus)), ''];
         if ($mandat === null && $request->post('retour') === 'index') {
             return redirect(route('admin.rubriques.index').$ancre)->with('status', $message);

@@ -56,14 +56,14 @@
                 <input type="hidden" name="revision" value="{{ $item->revision }}">
                 @if ($item->status === 'soumis')
                     <p>Vérifie la portée de l’accord et chaque valeur auprès du bon établissement.</p>
-                    <button name="geste" value="verifier">Valider la vérification</button>
+                    <button name="geste" value="verifier">Accepter</button>
                 @elseif ($item->status === 'verifie')
-                    <button name="geste" value="publier">Publier cette version</button>
+                    <button name="geste" value="publier">Publier</button>
                 @endif
                 <details>
                     <summary>{{ $item->status === 'soumis' ? 'Refuser' : 'Retirer' }}</summary>
                     <label>Motif destiné à l’école <textarea name="motif" maxlength="300"></textarea></label>
-                    <button name="geste" value="{{ $item->status === 'soumis' ? 'refuser' : 'retirer' }}" class="secondaire">Confirmer la décision</button>
+                    <button name="geste" value="{{ $item->status === 'soumis' ? 'refuser' : 'retirer' }}" class="secondaire">{{ $item->status === 'soumis' ? 'Refuser' : 'Retirer cet accord' }}</button>
                 </details>
             </form>
             @endif

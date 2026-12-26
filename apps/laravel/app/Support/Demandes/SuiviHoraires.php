@@ -24,8 +24,8 @@ final readonly class SuiviHoraires
         $envoi = ['revision' => $item->revision];
         $suite = $conflit ? null : QuiAgit::horaires($item, $acteur, $droits);
         $principal = match ($suite?->geste) {
-            'approuver' => new Geste('Approuver cette version', $action, $envoi + ['geste' => 'approuver'], ensuite: Geste::RESTE_A_PUBLIER),
-            'publier' => new Geste('Publier les horaires', route('admin.publication.publier', $item).$suffixe, $envoi,
+            'approuver' => new Geste('Accepter', $action, $envoi + ['geste' => 'approuver'], ensuite: Geste::RESTE_A_PUBLIER),
+            'publier' => new Geste('Publier', route('admin.publication.publier', $item).$suffixe, $envoi,
                 'Accepté, pas encore en ligne.'.($site->public_number ? '' : ' Cette première publication montrera aussi le nom et le site de l’école.'), 'publier-'.$item->id),
             default => null,
         };

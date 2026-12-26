@@ -69,8 +69,8 @@ test('approuver laisse la demande ouverte pour la publier, puis la suivante s’
     expect(ouverte($page))->toBe('rubriques.'.$suivante->id)->and($page->querySelector('main .a-traiter')->hasAttribute('data-choisie'))->toBeFalse()
         ->and($page->querySelector('[data-filtre][aria-current]')->getAttribute('data-filtre'))->toBe('relire');
 })->with([
-    'une rubrique' => ['rubriques', 'Approuver', 'Publier sur la page publique'],
-    'des horaires' => ['horaires', 'Approuver cette version', 'Publier les horaires'],
+    'une rubrique' => ['rubriques', 'Accepter', 'Publier'],
+    'des horaires' => ['horaires', 'Accepter', 'Publier'],
 ]);
 
 test('approuver ne change pas la place d’une demande, et sa publication ouvre celle qui prend sa place', function (string $source, string $etat, string $approuver, string $publier, ?string $filtre) {
@@ -88,10 +88,10 @@ test('approuver ne change pas la place d’une demande, et sa publication ouvre 
     $retour = appuyer($agent, $page, $publier)->assertSessionHasNoErrors();
     expect($retour->headers->get('Location'))->toEndWith('#ligne-'.$cles[2])->and($lignes())->toBe([$cles[0], $cles[2]]);
 })->with([
-    'une rubrique' => ['rubriques', 'envoyee', 'Approuver', 'Publier sur la page publique'],
-    'une formation' => ['formations', 'envoyee', 'Accepter la proposition', 'Publier sur la page publique'],
-    'des horaires' => ['horaires', 'envoyee', 'Approuver cette version', 'Publier les horaires'],
-    'un accord' => ['accords', 'soumis', 'Valider la vérification', 'Publier cette version'],
+    'une rubrique' => ['rubriques', 'envoyee', 'Accepter', 'Publier'],
+    'une formation' => ['formations', 'envoyee', 'Accepter', 'Publier'],
+    'des horaires' => ['horaires', 'envoyee', 'Accepter', 'Publier'],
+    'un accord' => ['accords', 'soumis', 'Accepter', 'Publier'],
 ])->with(['toute la liste' => [null], 'sous « À relire »' => ['relire']]);
 
 test('décider de la dernière demande d’une page ouvre la première de la page suivante, qui prend sa place', function () {
@@ -123,7 +123,7 @@ test('qui ne peut pas publier passe à la demande suivante', function () {
     $this->travel(1)->hours();
     $troisieme = rubriqueATraiter('envoyee');
     $agent = agentInterne('decideur');
-    $retour = appuyer($agent, accueil($agent, ['demande' => 'rubriques.'.$seconde->id]), 'Approuver')->assertSessionHasNoErrors();
+    $retour = appuyer($agent, accueil($agent, ['demande' => 'rubriques.'.$seconde->id]), 'Accepter')->assertSessionHasNoErrors();
     $page = HTMLDocument::createFromString($this->get($retour->headers->get('Location'))->assertOk()->assertSeeText('Une personne habilitée doit encore le publier')->getContent(), LIBXML_NOERROR);
     // Au même endroit : la troisième, pas la première.
     expect(ouverte($page))->toBe('rubriques.'.$troisieme->id)->and($premiere->refresh()->status)->toBe('envoyee');
@@ -135,7 +135,7 @@ test('un second appui trop rapproché ne publie pas la demande, et n’approuve 
     $seconde = rubriqueATraiter('envoyee');
     $agent = agentInterne($role);
     $this->freezeTime();
-    $retour = appuyer($agent, accueil($agent), 'Approuver')->assertSessionHasNoErrors();
+    $retour = appuyer($agent, accueil($agent), 'Accepter')->assertSessionHasNoErrors();
     $page = HTMLDocument::createFromString($this->get($retour->headers->get('Location'))->assertOk()->getContent(), LIBXML_NOERROR);
     $this->travel(400)->milliseconds();
     // L'erreur se lit sur la page : la lire d'abord en session la viderait ici.
@@ -147,7 +147,7 @@ test('un second appui trop rapproché ne publie pas la demande, et n’approuve 
     $this->travel(3)->seconds();
     appuyer($agent, $page, $second)->assertSessionHasNoErrors();
     expect([$premiere->refresh()->status, $seconde->refresh()->status])->toBe($role === 'fondateur' ? ['diffusee', 'envoyee'] : ['acceptee', 'acceptee']);
-})->with(['le bouton qui publie' => ['fondateur', 'Publier sur la page publique'], 'la demande suivante' => ['decideur', 'Approuver']]);
+})->with(['le bouton qui publie' => ['fondateur', 'Publier'], 'la demande suivante' => ['decideur', 'Accepter']]);
 
 test('appuyer encore et encore au même endroit ne publie jamais, sur place comme sur l’écran ouvert par le menu', function (string $source, string $approuver, string $publier, ?string $ecran) {
     [$cle, $item] = demandeDe($source, 'envoyee');
@@ -171,12 +171,12 @@ test('appuyer encore et encore au même endroit ne publie jamais, sur place comm
     appuyer($agent, $page, $publier)->assertSessionHasNoErrors();
     expect($item->refresh()->status)->toBe('diffusee');
 })->with([
-    'rubrique, à traiter' => ['rubriques', 'Approuver', 'Publier sur la page publique', null],
-    'rubrique, son écran' => ['rubriques', 'Approuver', 'Publier sur la page publique', 'admin.rubriques.site'],
-    'formation, à traiter' => ['formations', 'Accepter la proposition', 'Publier sur la page publique', null],
-    'formation, son écran' => ['formations', 'Accepter la proposition', 'Publier sur la page publique', 'admin.formations.site'],
-    'horaires, à traiter' => ['horaires', 'Approuver cette version', 'Publier les horaires', null],
-    'horaires, leur écran' => ['horaires', 'Approuver cette version', 'Publier les horaires', 'admin.relecture'],
+    'rubrique, à traiter' => ['rubriques', 'Accepter', 'Publier', null],
+    'rubrique, son écran' => ['rubriques', 'Accepter', 'Publier', 'admin.rubriques.site'],
+    'formation, à traiter' => ['formations', 'Accepter', 'Publier', null],
+    'formation, son écran' => ['formations', 'Accepter', 'Publier', 'admin.formations.site'],
+    'horaires, à traiter' => ['horaires', 'Accepter', 'Publier', null],
+    'horaires, leur écran' => ['horaires', 'Accepter', 'Publier', 'admin.relecture'],
 ]);
 
 test('une demande déjà acceptée se publie sans attendre', function () {
@@ -184,7 +184,7 @@ test('une demande déjà acceptée se publie sans attendre', function () {
     $agent = agentInterne('fondateur');
     $page = accueil($agent, ['demande' => $cle]);
     expect($page->getElementById('publier-'.$item->id)?->hasAttribute('data-attente'))->toBeFalse();
-    appuyer($agent, $page, 'Publier sur la page publique')->assertSessionHasNoErrors();
+    appuyer($agent, $page, 'Publier')->assertSessionHasNoErrors();
     expect($item->refresh()->status)->toBe('diffusee');
 });
 
@@ -192,18 +192,18 @@ test('sur un réseau lent, le délai part de la page affichée, pas de la décis
     $item = rubriqueATraiter('envoyee');
     $agent = agentInterne('fondateur');
     $this->freezeTime();
-    $retour = appuyer($agent, accueil($agent), 'Approuver')->assertSessionHasNoErrors();
+    $retour = appuyer($agent, accueil($agent), 'Accepter')->assertSessionHasNoErrors();
     $this->travel(8)->seconds();
     $page = HTMLDocument::createFromString($this->get($retour->headers->get('Location'))->assertOk()->getContent(), LIBXML_NOERROR);
     $this->travel(400)->milliseconds();
-    $refus = appuyer($agent, $page, 'Publier sur la page publique')->assertRedirect();
+    $refus = appuyer($agent, $page, 'Publier')->assertRedirect();
     expect($item->refresh()->status)->toBe('acceptee');
     // Relire la page ne relance pas le délai : seul un appui trop tôt le relance, et la personne n'est jamais bloquée.
     $this->get($refus->headers->get('Location'))->assertOk();
     $this->travel(2)->seconds();
     $page = HTMLDocument::createFromString($this->get($refus->headers->get('Location'))->assertOk()->getContent(), LIBXML_NOERROR);
     $this->travel(1)->seconds();
-    appuyer($agent, $page, 'Publier sur la page publique')->assertSessionHasNoErrors();
+    appuyer($agent, $page, 'Publier')->assertSessionHasNoErrors();
     expect($item->refresh()->status)->toBe('diffusee');
 });
 
@@ -234,14 +234,14 @@ test('un motif refusé garde le texte tapé, la demande ouverte et un seul rouge
     $page = HTMLDocument::createFromString($this->get($retour->headers->get('Location'))->assertOk()->getContent(), LIBXML_NOERROR);
     expect(ouverte($page))->toBe($cle)->and($page->querySelector('main')->innerHTML)->toContain('Trop long. Trop long.')
         ->and($page->querySelector('main > .erreur[role="alert"]'))->not->toBeNull()->and($page->querySelectorAll('main .pastille-urgent, main .ligne-rond-rouge')->length)->toBe(0);
-})->with(['une rubrique' => ['rubriques', 'Refuser'], 'un retrait' => ['urgent', 'Refuser'], 'une formation' => ['formations', 'Refuser avec ce motif'], 'des horaires' => ['horaires', 'Refuser']]);
+})->with(['une rubrique' => ['rubriques', 'Refuser'], 'un retrait' => ['urgent', 'Refuser'], 'une formation' => ['formations', 'Refuser'], 'des horaires' => ['horaires', 'Refuser']]);
 
 test('un motif ou une question refusés se corrigent dans leur champ, qui porte la faute avec son nom d’écran', function (string $texte, string $raison) {
     $agent = agentInterne('fondateur');
     foreach ([
         ['rubriques', 'envoyee', 'Refuser', 'message', 'Motif du refus'], ['rubriques', 'envoyee', 'Demander une précision', 'message', 'Ta question'],
         ['urgent', 'envoyee', 'Refuser', 'message', 'Motif du refus'],
-        ['formations', 'envoyee', 'Refuser avec ce motif', 'message', 'Motif du refus'], ['formations', 'envoyee', 'Demander une précision', 'message', 'Ta question'],
+        ['formations', 'envoyee', 'Refuser', 'message', 'Motif du refus'], ['formations', 'envoyee', 'Demander une précision', 'message', 'Ta question'],
         ['horaires', 'envoyee', 'Refuser', 'message', 'Motif du refus'], ['horaires', 'envoyee', 'Demander une précision', 'message', 'Ta question'],
         ['accords', 'soumis', 'Refuser', 'motif', 'Motif destiné à l’école'],
     ] as [$source, $etat, $bouton, $nom, $libelle]) {
@@ -273,7 +273,7 @@ test('une demande ouverte reçoit le clavier, et la suivante après une décisio
     $agent = agentInterne('decideur');
     $vises = fn (HTMLDocument $page): array => [$page->querySelector('[autofocus]')?->localName, $page->querySelector('main [data-reprise]') !== null];
     expect($vises(accueil($agent)))->toBe([null, false])->and($vises($page = accueil($agent, ['demande' => 'rubriques.'.$items[0]->id])))->toBe(['h2', false]);
-    $retour = appuyer($agent, $page, 'Approuver');
+    $retour = appuyer($agent, $page, 'Accepter');
     expect($vises(HTMLDocument::createFromString($this->get($retour->headers->get('Location'))->getContent(), LIBXML_NOERROR)))->toBe([null, true]);
 });
 
@@ -300,7 +300,7 @@ test('une demande décidée entre-temps par un collègue le dit, et la suite s�
     expect(ouverte($page))->toBe('rubriques.'.$reste->id);
     // Un ancien lien vers cette demande ne rend pas une page vide.
     expect(texteDe(accueil($agent, ['demande' => $cle])))->toContain('Cette demande n’attend plus ta décision');
-})->with(['une rubrique' => ['rubriques', 'Approuver'], 'des horaires' => ['horaires', 'Approuver cette version'], 'un accord' => ['accords', 'Valider la vérification']]);
+})->with(['une rubrique' => ['rubriques', 'Accepter'], 'des horaires' => ['horaires', 'Accepter'], 'un accord' => ['accords', 'Accepter']]);
 
 test('la dernière demande d’un filtre laisse un vrai écran, avec le message de réussite', function () {
     rubriqueATraiter('envoyee');
@@ -337,7 +337,7 @@ test('quand une autre personne doit décider, la demande s’ouvre sans bouton d
     $agent = agentInterne('administrateur');
     $sienne = rubriqueATraiter('envoyee', ['author_id' => $agent->id, 'membership_id' => null, 'membership_revision' => null, 'confirmed_by' => null]);
     $page = accueil($agent, ['demande' => 'rubriques.'.$sienne->id]);
-    expect(texteDe($page))->toContain('Une autre personne doit décider')->not->toContain('Approuver')->not->toContain('Refuser');
+    expect(texteDe($page))->toContain('Une autre personne doit décider')->not->toContain('Accepter')->not->toContain('Refuser');
 });
 
 test('l’annuaire en bas de page : chaque nombre est celui de la liste qu’il ouvre', function () {

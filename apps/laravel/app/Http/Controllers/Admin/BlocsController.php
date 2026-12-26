@@ -26,8 +26,8 @@ final class BlocsController extends Controller
         return view('admin.blocs', [
             'mots' => MotsDEtat::MOTS,
             'demandes' => [
-                $exemple('envoyee', 'pastille-attente', $bouton('Approuver')),
-                $exemple('acceptee', 'pastille-attente', $bouton('Publier sur la page publique', 'Accepté, pas encore en ligne.'), urgence: 'Prioritaire · Retrait urgent'),
+                $exemple('envoyee', 'pastille-attente', $bouton('Accepter')),
+                $exemple('acceptee', 'pastille-attente', $bouton('Publier', 'Accepté, pas encore en ligne.'), urgence: 'Prioritaire · Retrait urgent'),
                 $exemple('a_confirmer', 'pastille-attente'),
                 $exemple('refusee', 'pastille-urgent', ouverte: false),
                 $exemple('envoyee', 'pastille-attente', ecole: true),

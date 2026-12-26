@@ -43,11 +43,11 @@ final class ContenuRubrique
     /** Ce qui autorise NTanova à montrer une image. Une image trouvée en ligne n'a pas sa place ici. */
     /** Les noms lus à l'écran, repris tels quels dans les erreurs. */
     private const NOMS = [
-        'identite' => ['label' => 'Libellé de ce site', 'name' => 'Nom officiel', 'acronym' => 'Sigle', 'kind' => 'Statut', 'founded_year' => 'Année de fondation',
+        'identite' => ['label' => 'Nom du lieu', 'name' => 'Nom officiel', 'acronym' => 'Sigle', 'kind' => 'Statut', 'founded_year' => 'Année de fondation',
             'website_url' => 'Site web', 'facebook_url' => 'Page Facebook', 'facebook_public' => 'Afficher le lien Facebook sur la page publique'],
         'localisation' => ['city' => 'Ville', 'district' => 'Arrondissement', 'neighbourhood' => 'Quartier', 'landmark' => 'Repère écrit pour trouver l’entrée',
             'latitude' => 'Latitude', 'longitude' => 'Longitude', 'position_source' => 'Origine de la position'],
-        'enseignement' => ['cycles' => 'Cycles et niveaux enseignés sur ce site', 'cycles.*' => 'Cycles et niveaux enseignés sur ce site', 'teaching_languages' => 'Langues d’enseignement',
+        'enseignement' => ['cycles' => 'Niveaux enseignés sur ce site', 'cycles.*' => 'Niveaux enseignés sur ce site', 'teaching_languages' => 'Langues d’enseignement',
             'teaching_languages.*' => 'Langues d’enseignement', 'shifts' => 'Horaires', 'shifts.*' => 'Horaires', 'curriculum_note' => 'Précision sur le programme', 'declared_on' => 'Date de déclaration'],
         'equipements' => ['equipements' => 'Équipements sur place', 'observed_on' => 'Date de déclaration'],
         'places_effectifs' => ['openings' => 'Disponibilité des places', 'class_sizes' => 'Effectifs par classe',

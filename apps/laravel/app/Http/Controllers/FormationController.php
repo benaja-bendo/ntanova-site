@@ -150,7 +150,7 @@ final class FormationController extends Controller
             return redirect(AdressesEcole::maPage($site, $mandat))->with('status', $reponse);
         }
         [$message, $ancre] = $geste === 'approuver'
-            ? MessageDeSuivi::apresAccord(ProgramProposal::query()->findOrFail($propositionId), $site, $request->user(), 'Publier sur la page publique')
+            ? MessageDeSuivi::apresAccord(ProgramProposal::query()->findOrFail($propositionId), $site, $request->user())
             : [MessageDeSuivi::apresGeste($geste, $mandat !== null), ''];
 
         return redirect(AdressesEcole::formations($site, $mandat).$ancre)->with('status', $message);

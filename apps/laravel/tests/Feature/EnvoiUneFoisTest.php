@@ -71,20 +71,20 @@ it('ne publie qu’une fois une correction publiée deux fois', function () {
     expect($this->site->refresh()->page_version)->toBe($version);
 });
 
-it('après « Approuver », dit que rien n’est encore en ligne et mène au bouton qui publie', function (bool $depuisFile) {
+it('après « Accepter », dit que rien n’est encore en ligne et mène au bouton qui publie', function (bool $depuisFile) {
     ($this->proposerLeMot)();
     $item = CampusSectionProposal::query()->sole();
     ($this->interne)();
 
     $reponse = $this->post(route('admin.rubriques.agir', [$this->site, $item]),
         ['geste' => 'approuver', 'revision' => 1] + ($depuisFile ? ['retour' => 'index'] : []))
-        ->assertSessionHas('status', 'Accepté, pas encore en ligne. Il reste à publier : « Publier sur la page publique ».');
+        ->assertSessionHas('status', 'Accepté, pas encore en ligne. Il reste à publier.');
     $adresse = $reponse->headers->get('Location');
     expect($adresse)->toEndWith('#publier-'.$item->id);
 
     $page = HTMLDocument::createFromString($this->get($adresse)->assertOk()->getContent(), LIBXML_NOERROR);
     // La phrase se lit juste avant le bouton, hors du formulaire : au téléphone, lui seul tient au-dessus de la barre.
-    expect($page->getElementById('publier-'.$item->id)?->textContent)->toContain('Publier sur la page publique')
+    expect($page->getElementById('publier-'.$item->id)?->textContent)->toContain('Publier')
         ->and($page->getElementById('publier-'.$item->id)->previousElementSibling?->textContent)->toBe('Accepté, pas encore en ligne.');
 })->with(['depuis la fiche' => false, 'depuis la file' => true]);
 
@@ -121,12 +121,12 @@ it('fait de même pour une formation acceptée', function () {
     ($this->interne)();
 
     $adresse = $this->post(route('admin.formations.agir', [$item->campus_id, $item]), ['geste' => 'approuver', 'revision' => 1])
-        ->assertSessionHas('status', 'Accepté, pas encore en ligne. Il reste à publier : « Publier sur la page publique ».')
+        ->assertSessionHas('status', 'Accepté, pas encore en ligne. Il reste à publier.')
         ->headers->get('Location');
     expect($adresse)->toEndWith('#publier-'.$item->id);
     $page = HTMLDocument::createFromString($this->get($adresse)->assertOk()->getContent(), LIBXML_NOERROR);
     // La phrase se lit juste avant le bouton, hors du formulaire : au téléphone, lui seul tient au-dessus de la barre.
-    expect($page->getElementById('publier-'.$item->id)?->textContent)->toContain('Publier sur la page publique')
+    expect($page->getElementById('publier-'.$item->id)?->textContent)->toContain('Publier')
         ->and($page->getElementById('publier-'.$item->id)->previousElementSibling?->textContent)->toBe('Accepté, pas encore en ligne.');
 });
 
@@ -135,11 +135,11 @@ it('fait de même pour des horaires approuvés', function () {
     ($this->interne)();
 
     $adresse = $this->post(route('admin.relecture.agir', $item), ['geste' => 'approuver', 'revision' => 1])
-        ->assertSessionHas('status', 'Accepté, pas encore en ligne. Il reste à publier : « Publier les horaires ».')
+        ->assertSessionHas('status', 'Accepté, pas encore en ligne. Il reste à publier.')
         ->headers->get('Location');
     expect($adresse)->toEndWith('#publier-'.$item->id);
     $page = HTMLDocument::createFromString($this->get($adresse)->assertOk()->getContent(), LIBXML_NOERROR);
-    expect($page->getElementById('publier-'.$item->id)?->textContent)->toContain('Publier les horaires');
+    expect($page->getElementById('publier-'.$item->id)?->textContent)->toContain('Publier');
 });
 
 it('laisse les écrans de connexion hors de la question avant de quitter, et « Rechercher » sur une ligne', function () {

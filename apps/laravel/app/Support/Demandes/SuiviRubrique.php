@@ -82,17 +82,13 @@ final readonly class SuiviRubrique
             default => match ($suite->geste) {
                 'transmettre' => new Geste('Envoyer à l’école', $action, $agir + ['geste' => 'transmettre'], 'Cette école a maintenant un compte : c’est elle qui confirme.'),
                 'repondre' => new Geste('Répondre', $action, $agir + ['geste' => 'repondre']),
-                'approuver' => new Geste('Approuver', $action, $agir + ['geste' => 'approuver'], ensuite: $retrait ? Geste::RESTE_A_RETIRER : Geste::RESTE_A_PUBLIER),
-                'publier_seul' => new Geste(match (true) {
-                    $retrait => 'Retirer de la page',
-                    $photo !== null => 'Publier cette photo',
-                    default => 'Publier cette correction',
-                }, $garder(route('admin.rubriques.publier-fondateur', [$site, $item])), $envoi + ['demande' => $item->id]
+                'approuver' => new Geste('Accepter', $action, $agir + ['geste' => 'approuver'], ensuite: $retrait ? Geste::RESTE_A_RETIRER : Geste::RESTE_A_PUBLIER),
+                'publier_seul' => new Geste($retrait ? 'Retirer de la page' : 'Publier', $garder(route('admin.rubriques.publier-fondateur', [$site, $item])), $envoi + ['demande' => $item->id]
                     // L'origine de la photo, déjà donnée, dit pourquoi elle paraît.
                     + ($photo ? ['motif' => 'Photo : '.($item->evidence['source'] ?? 'origine non notée')] : []), retrait: $retrait),
                 'avec_la_page' => ($droits['aReprendre'] ?? false) ? null : new Geste('Préparer '.$site->miseEnLigne(), ($droits['place'] ?? null)?->sur(route('admin.catalogue.publier.voir', $site)) ?? Place::garder(route('admin.catalogue.publier.voir', $site)),
                     annonce: $avecElle, lien: true),
-                'publier' => new Geste('Publier sur la page publique', $garder(route('admin.rubriques.publier', [$site, $item])), $envoi,
+                'publier' => new Geste('Publier', $garder(route('admin.rubriques.publier', [$site, $item])), $envoi,
                     ($statut === 'confirmee' ? 'Confirmé par l’école' : 'Accepté').', pas encore en ligne.', 'publier-'.$item->id),
                 default => null,
             },

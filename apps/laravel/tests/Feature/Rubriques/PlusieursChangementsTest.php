@@ -72,7 +72,7 @@ test('publier une demande laisse accepter, préciser, refuser et publier toutes 
 
     ($this->geste)($mot, 'approuver')->assertSessionHasNoErrors();
     ($this->geste)($mot, 'publier')->assertSessionHasNoErrors();
-    $this->get(route('admin.formations.site', $this->site))->assertOk()->assertSeeText('Accepter la proposition')->assertDontSeeText('depuis cette demande');
+    $this->get(route('admin.formations.site', $this->site))->assertOk()->assertSeeText('Accepter')->assertDontSeeText('depuis cette demande');
     ($this->mettreEnLigne)($offre);
     ($this->geste)($equipements, 'preciser', ['message' => 'Depuis quand ?'])->assertRedirect()->assertSessionHasNoErrors();
     $this->actingAs($this->mandat->user)->post(route('ecole.page.rubrique.agir', [$this->site->public_number, $equipements]), [
@@ -120,7 +120,7 @@ test('deux demandes sur le même élément s’opposent, sans jamais retirer le 
         ->get(route('admin.rubriques.site', [$this->site, 'mot_direction']))->assertOk()
         ->assertSeeText('« Mot de la direction » a changé sur la page depuis cette demande. Aujourd’hui sur la page : « Premier mot. »')
         ->assertSee('value="refuser"', false)->assertSee('value="preciser"', false)
-        ->assertDontSee('value="approuver"', false)->assertDontSeeText('Publier sur la page publique')
+        ->assertDontSee('value="approuver"', false)->assertDontSeeText('Publier')
         ->assertSeeText('Refuse cette demande ou demande une précision.')->assertSeeText('Refuse cette demande. ');
     $this->actingAs($this->mandat->user)->get(route('ecole.page.rubrique', [$this->site->public_number, 'mot-de-la-direction']))->assertOk()
         ->assertSeeText('Votre demande est dépassée. Pour garder votre version, envoyez-en une nouvelle.')->assertDontSeeText('NTanova va vous répondre');
@@ -211,9 +211,9 @@ test('deux groupes d’une même formation passent tous les deux, le même group
     $this->flushSession();
     $this->actingAs($this->agent)->withSession(preuveDeSecondFacteur($this->agent))
         ->get(route('admin.formations.site', $this->site))->assertOk()
-        ->assertSeeText('« Groupe du lundi » a changé')->assertSeeText('Lundi à 18 h')->assertDontSeeText('Accepter la proposition');
+        ->assertSeeText('« Groupe du lundi » a changé')->assertSeeText('Lundi à 18 h')->assertDontSeeText('Accepter');
     ($this->geste)($encoreLundi, 'preciser', ['message' => 'Toujours d’accord ?'])->assertSessionHasNoErrors();
-    expect(($this->carte)($encoreLundi))->toContain('Refuse cette demande.', 'Refuser avec ce motif')->not->toContain('Demander une précision');
+    expect(($this->carte)($encoreLundi))->toContain('Refuse cette demande.', 'Refuser')->not->toContain('Demander une précision');
     ($this->geste)($encoreLundi, 'refuser', ['message' => 'Le groupe continue.'])->assertSessionHasNoErrors();
 });
 

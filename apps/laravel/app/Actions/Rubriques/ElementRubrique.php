@@ -36,11 +36,11 @@ final class ElementRubrique
     private const HORS_CONFLIT = ['position_source', 'dates'];
 
     public const LIBELLES = [
-        'label' => 'Libellé du site', 'name' => 'Nom', 'acronym' => 'Sigle', 'kind' => 'Type', 'founded_year' => 'Année de fondation',
+        'label' => 'Nom du lieu', 'name' => 'Nom', 'acronym' => 'Sigle', 'kind' => 'Type', 'founded_year' => 'Année de fondation',
         'website_url' => 'Site web', 'facebook_url' => 'Facebook', 'facebook_public' => 'Facebook affiché',
         'city' => 'Ville', 'district' => 'Arrondissement', 'neighbourhood' => 'Quartier', 'landmark' => 'Repère',
         'latitude' => 'Latitude', 'longitude' => 'Longitude', 'position_source' => 'Origine de la position', 'surveyed_at' => 'Visite sur place',
-        'cycles' => 'Cycles', 'teaching_languages' => 'Langues', 'shifts' => 'Horaires', 'curriculum_note' => 'Précision',
+        'cycles' => 'Niveaux', 'teaching_languages' => 'Langues', 'shifts' => 'Horaires', 'curriculum_note' => 'Précision',
         'show_openings_public' => 'Places affichées', 'show_class_sizes_public' => 'Effectifs affichés',
         'openings' => 'Places', 'class_sizes' => 'Effectifs', 'statement_body' => 'Mot de la direction', 'statement_stated_on' => 'Déclaré le',
     ];

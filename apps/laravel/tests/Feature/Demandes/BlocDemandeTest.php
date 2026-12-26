@@ -48,12 +48,12 @@ test('le bloc se rend avec des données déjà prêtes, sans une seule requête'
         id: 'essai', titre: 'Mot de la direction', etat: 'À relire', pastille: 'pastille-attente', depuis: 'Reçue le 21 décembre 2026', origine: 'Proposée par l’établissement',
         ecole: 'Centre fictif', lieu: 'Moungali, Brazzaville', prive: 'Appel de la directrice',
         comparaison: ['sens' => 'changer', 'titres' => ['avant' => 'Aujourd’hui', 'apres' => 'Proposé'], 'lignes' => [['champ' => 'Repère', 'avant' => 'Portail vert', 'apres' => 'Portail bleu']], 'dates' => null, 'notes' => []],
-        principal: new Geste('Approuver', '/agir', ['geste' => 'approuver', 'revision' => 3]),
+        principal: new Geste('Accepter', '/agir', ['geste' => 'approuver', 'revision' => 3]),
     );
     DB::enableQueryLog();
     $this->blade('<x-ui.demande :demande="$demande"><p>Autres réponses</p></x-ui.demande>', compact('demande'))
         ->assertSeeTextInOrder(['Mot de la direction', 'À relire', 'Centre fictif', 'Moungali, Brazzaville', 'Portail vert', 'Portail bleu', 'Reçue le 21 décembre 2026', 'Proposée par l’établissement',
-            'Gardé en privé : Appel de la directrice', 'Approuver', 'Autres réponses'])
+            'Gardé en privé : Appel de la directrice', 'Accepter', 'Autres réponses'])
         ->assertSee('name="revision" value="3"', false)->assertSee('action="/agir"', false);
     expect(DB::getQueryLog())->toBe([]);
 });
@@ -74,11 +74,11 @@ test('sur le suivi d’une rubrique, chaque état propose un seul bouton princip
         return gestesDeLaDemande($page->getContent(), $item->id);
     };
     $agir = route('admin.rubriques.agir', [$this->site, $item]);
-    expect($lire())->toBe(['principaux' => ['Approuver'], 'adresses' => [$agir, $agir, $agir]])->and($lire(true)['principaux'])->toBe(['Approuver']);
+    expect($lire())->toBe(['principaux' => ['Accepter'], 'adresses' => [$agir, $agir, $agir]])->and($lire(true)['principaux'])->toBe(['Accepter']);
 
     app(SuivreRubrique::class)->agir($this->agent, $this->site->id, $item->id, null, ['geste' => 'approuver', 'revision' => 1]);
     $publier = route('admin.rubriques.publier', [$this->site, $item]);
-    expect($lire()['principaux'])->toBe(['Publier sur la page publique'])->and($lire()['adresses'][0])->toBe($publier);
+    expect($lire()['principaux'])->toBe(['Publier'])->and($lire()['adresses'][0])->toBe($publier);
     ($this->interne)()->get(route('admin.rubriques.site', [$this->site, 'mot_direction']))->assertSee('id="publier-'.$item->id.'"', false)->assertSee('id="suivi"', false);
 
     $item->fresh()->forceFill(['status' => 'precision', 'dialogue' => [['geste' => 'preciser', 'texte' => 'Depuis quand ?']]])->save();
@@ -92,9 +92,9 @@ test('sur le suivi des formations, chaque état propose un seul bouton principal
     $item = ProgramProposal::factory()->create(['campus_id' => $this->site->id, 'author_id' => $this->direction->user_id, 'membership_id' => $this->direction->id,
         'status' => 'envoyee']);
     $lire = fn (): array => gestesDeLaDemande(($this->interne)()->get(route('admin.formations.site', $this->site))->assertOk()->getContent(), $item->id);
-    expect($lire()['principaux'])->toBe(['Accepter la proposition'])->and(array_unique($lire()['adresses']))->toBe([route('admin.formations.agir', [$this->site, $item])]);
+    expect($lire()['principaux'])->toBe(['Accepter'])->and(array_unique($lire()['adresses']))->toBe([route('admin.formations.agir', [$this->site, $item])]);
     $item->forceFill(['status' => 'acceptee', 'decided_by' => $this->agent->id, 'decided_at' => now()])->save();
-    expect($lire()['principaux'])->toBe(['Publier sur la page publique'])->and($lire()['adresses'][0])->toBe(route('admin.formations.publier', [$this->site, $item]));
+    expect($lire()['principaux'])->toBe(['Publier'])->and($lire()['adresses'][0])->toBe(route('admin.formations.publier', [$this->site, $item]));
 });
 
 test('une personne qui peut relire sans décider ni publier ne voit aucun de ces boutons', function () {
@@ -102,7 +102,7 @@ test('une personne qui peut relire sans décider ni publier ne voit aucun de ces
     $formation = ProgramProposal::factory()->create(['campus_id' => $this->site->id, 'author_id' => $this->direction->user_id, 'membership_id' => $this->direction->id, 'status' => 'envoyee']);
     $relecteur = agentInterne('relecteur');
     $lire = fn (string $page, string $id): array => gestesDeLaDemande($this->actingAs($relecteur)->withSession(preuveDeSecondFacteur($relecteur))->get($page)->assertOk()
-        ->assertDontSeeText('Approuver')->assertDontSeeText('Refuser')->assertDontSeeText('Publier sur la page publique')->getContent(), $id)['principaux'];
+        ->assertDontSeeText('Accepter')->assertDontSeeText('Refuser')->assertDontSeeText('Publier')->getContent(), $id)['principaux'];
     $rubrique = route('admin.rubriques.site', [$this->site, 'mot_direction']);
     $formations = route('admin.formations.site', $this->site);
     expect($lire($rubrique, $item->id))->toBe([])->and($lire($formations, $formation->id))->toBe([]);

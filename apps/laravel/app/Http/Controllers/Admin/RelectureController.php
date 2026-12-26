@@ -33,7 +33,7 @@ class RelectureController extends Controller
 
         $item = PageProposal::query()->findOrFail($proposition);
         [$message, $ancre] = $champs['geste'] === 'approuver'
-            ? MessageDeSuivi::apresAccord($item, $item->campus, $request->user(), 'Publier les horaires')
+            ? MessageDeSuivi::apresAccord($item, $item->campus, $request->user())
             : [MessageDeSuivi::apresGeste($champs['geste'], false), ''];
 
         return redirect(route('admin.relecture').$ancre)->with('status', $message);

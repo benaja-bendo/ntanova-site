@@ -46,7 +46,7 @@ it('ajoute une formation en deux gestes, avec sa source, et la recherche la trou
 
     $apercu = ($this->apercevoir)($url, $this->ebenisterie)->assertOk()
         ->assertSeeTextInOrder(['Ce que verront les familles', 'Ébénisterie', '6 mois · Le soir', 'D’après l’établissement, le '.now()->subDay()->isoFormat('Do MMMM YYYY')])
-        ->assertSeeText('Publier sur la page');
+        ->assertSeeText('Publier');
     $this->assertDatabaseCount('program_proposals', 0);
     $this->get('/ecoles/?q=ebenisterie+soir')->assertOk()->assertDontSeeText('Atelier des métiers fictif');
 
@@ -141,7 +141,7 @@ it('dit aux familles qui a donné le renseignement', function (string $origine, 
 
 it('garde toute la saisie quand la source ou un renseignement manque', function (array $manque, string $message) {
     $reponse = ($this->apercevoir)(($this->adresse)('creer'), $manque + $this->ebenisterie)->assertUnprocessable()
-        ->assertSeeText($message)->assertDontSeeText('Publier sur la page')->assertSessionMissing('_old_input');
+        ->assertSeeText($message)->assertDontSeeText('Publier')->assertSessionMissing('_old_input');
     foreach (array_diff_key(['titre' => 'value="Ébénisterie"', 'duree' => 'value="6"', 'source_reference' => 'value="Appel avec le responsable"'], $manque) as $attendu) {
         $reponse->assertSee($attendu, false);
     }
@@ -213,7 +213,7 @@ it('laisse confirmer l’école dès qu’elle a un compte, même ouvert après 
 
     // L'aperçu d'avant le compte ne publie plus. Le même formulaire prépare maintenant un envoi à l'école.
     $this->post($this->publication, ['preuve' => $apercu])->assertRedirect($this->accueil)->assertSessionHasErrors(['representation']);
-    $this->post($url, ['preuve' => $formulaire] + $this->ebenisterie)->assertOk()->assertSeeText('Envoyer à l’école')->assertDontSeeText('Publier sur la page');
+    $this->post($url, ['preuve' => $formulaire] + $this->ebenisterie)->assertOk()->assertSeeText('Envoyer à l’école')->assertDontSeeText('Publier');
     $this->assertDatabaseCount('program_proposals', 0);
     $this->assertDatabaseCount('campus_programs', 1);
 });
@@ -257,7 +257,7 @@ it('publie seul la réponse que l’école a donnée à une question', function 
     ])->save();
     $url = route('admin.formations.completer', [$this->site, $item]);
     $this->get($this->accueil)->assertOk()->assertSee($url);
-    $apercu = ($this->apercevoir)($url, $this->ebenisterie)->assertOk()->assertSeeText('Publier sur la page');
+    $apercu = ($this->apercevoir)($url, $this->ebenisterie)->assertOk()->assertSeeText('Publier');
     $preuve = ['preuve' => preuveDeFormation($apercu)];
     $this->post($this->publication, $preuve)->assertRedirect()->assertSessionHasNoErrors();
     $this->post($this->publication, $preuve)->assertRedirect()->assertSessionHasNoErrors();

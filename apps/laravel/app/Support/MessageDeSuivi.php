@@ -34,11 +34,11 @@ final class MessageDeSuivi
     }
 
     /**
-     * Après « Approuver » : le message, et l'ancre du bouton qui publie quand cette personne l'a sous la main.
+     * Après « Accepter » : le message, et l'ancre du bouton qui publie quand cette personne l'a sous la main.
      *
      * @return array{string,string}
      */
-    public static function apresAccord(CampusSectionProposal|ProgramProposal|PageProposal $item, Campus $site, User $acteur, string $bouton): array
+    public static function apresAccord(CampusSectionProposal|ProgramProposal|PageProposal $item, Campus $site, User $acteur): array
     {
         $retrait = $item instanceof CampusSectionProposal && $item->operation === 'retirer';
         if (! $retrait && ! $item instanceof PageProposal && $site->publication === Publication::Brouillon) {
@@ -48,6 +48,6 @@ final class MessageDeSuivi
             return ['Accepté, pas encore en ligne. Une personne habilitée doit encore le publier.', ''];
         }
 
-        return ["Accepté, pas encore en ligne. Il reste à publier : « {$bouton} ».", '#publier-'.$item->id];
+        return ['Accepté, pas encore en ligne. Il reste à publier.', '#publier-'.$item->id];
     }
 }

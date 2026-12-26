@@ -99,7 +99,7 @@
                 <input type="hidden" name="geste" value="{{ $geste }}">
                 <input type="hidden" name="revision" value="{{ $item->revision }}">
                 <x-ui.champ nom="message" :id="$geste.'-'.$item->id" :libelle="$geste === 'preciser' ? Motif::QUESTION : Motif::REFUS" lignes="3" :fautif="isset($ecrit[$geste])" :autofocus="isset($ecrit[$geste])" required>{{ $ecrit[$geste] ?? '' }}</x-ui.champ>
-                @if ($geste === 'preciser')<x-ui.bouton second>Demander une précision</x-ui.bouton>@else<button type="submit" value="refuser">Refuser avec ce motif</button>@endif
+                @if ($geste === 'preciser')<x-ui.bouton second>Demander une précision</x-ui.bouton>@else<button type="submit" value="refuser">Refuser</button>@endif
             </form>
         @endif
     @endforeach

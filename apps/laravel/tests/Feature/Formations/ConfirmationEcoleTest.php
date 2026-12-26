@@ -61,7 +61,7 @@ beforeEach(function () {
 test('l’école confirme une formation préparée par NTanova, puis le fondateur la publie', function () {
     ($this->ntanova)()->get($this->accueil)->assertOk()->assertSeeText('Cette école a un compte : tu prépares, elle confirme, puis tu publies.')->assertSeeText('Ajouter une formation');
     $apercu = ($this->apercevoir)()->assertOk()->assertSeeTextInOrder(['Ce que verront les familles', 'Ébénisterie', 'Rien ne paraît avant qu’elle confirme', 'Envoyer à l’école'])
-        ->assertDontSeeText('Publier sur la page');
+        ->assertDontSeeText('Publier');
     $preuve = ['preuve' => preuveDeFormation($apercu)];
     $this->post($this->publication, $preuve)->assertConflict();
     $this->post($this->envoi, $preuve)->assertRedirect($this->accueil)->assertSessionHas('status', 'C’est envoyé à l’école. La page ne change pas tant qu’elle n’a pas confirmé.');
@@ -81,7 +81,7 @@ test('l’école confirme une formation préparée par NTanova, puis le fondateu
     ($this->repondre)($item, 'confirmer')->assertRedirect($this->maPage)->assertSessionHasNoErrors();
     expect($item->refresh()->only(['status', 'revision', 'confirmed_by', 'membership_id']))
         ->toBe(['status' => 'confirmee', 'revision' => 2, 'confirmed_by' => $this->directrice->id, 'membership_id' => $this->mandat->id]);
-    ($this->ntanova)()->get($this->accueil)->assertOk()->assertSeeText('Publier sur la page publique');
+    ($this->ntanova)()->get($this->accueil)->assertOk()->assertSeeText('Publier');
     $this->assertDatabaseCount('campus_programs', 1);
 
     ($this->publier)($item)->assertRedirect()->assertSessionHasNoErrors();

@@ -54,7 +54,7 @@ dataset('rubriques', function () {
 
     return [
         'identité' => ['identite', [], ['label' => 'Annexe du marché', 'acronym' => 'LP'], ['label' => 'Annexe du marché', 'acronym' => 'PL'],
-            ['Libellé du site', 'Centre', 'Annexe du marché', 'Sigle', 'LP']],
+            ['Nom du lieu', 'Centre', 'Annexe du marché', 'Sigle', 'LP']],
         'repère' => ['localisation', [], ['city' => 'Brazzaville', 'district' => 'Moungali', 'landmark' => 'Portail bleu, face à la pharmacie', 'latitude' => '-4.262', 'longitude' => '15.262'],
             ['city' => 'Brazzaville', 'district' => 'Moungali', 'landmark' => 'Portail vert, face à la pharmacie', 'latitude' => '-4.262', 'longitude' => '15.262'],
             ['Repère', 'Derrière le marché', 'Portail bleu, face à la pharmacie']],
@@ -95,12 +95,12 @@ dataset('rubriques', function () {
     ];
 });
 
-test('chaque rubrique s’écrit en entier avant « Approuver », et deux demandes ne se lisent jamais pareil', function (string $section, array $enLigne, array $a, array $b, array $mots) {
+test('chaque rubrique s’écrit en entier avant « Accepter », et deux demandes ne se lisent jamais pareil', function (string $section, array $enLigne, array $a, array $b, array $mots) {
     $this->site->forceFill($enLigne)->save();
     [$premiere, $seconde] = [($this->proposer)($section, $a), ($this->proposer)($section, $b)];
 
     $texte = ($this->lire)($premiere);
-    expect($texte)->toContain('Aujourd’hui sur la page', 'Proposé', 'Approuver', ...$mots)
+    expect($texte)->toContain('Aujourd’hui sur la page', 'Proposé', 'Accepter', ...$mots)
         ->not->toMatch('/carte_en_ligne|\.\.\.|…|élément\(s\)|non_precise|college|35_a_49/')
         ->and($texte)->not->toBe(($this->lire)($seconde));
 })->with('rubriques');

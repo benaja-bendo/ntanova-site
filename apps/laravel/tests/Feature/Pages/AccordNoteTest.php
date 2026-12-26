@@ -81,7 +81,7 @@ test('le fondateur note les prix d’une école sans compte, relit, puis publie 
         'verified_by' => $this->fondateur->id, 'published_by' => null,
     ])->and($item->agreed_at->timezone('Africa/Brazzaville')->toDateString())->toBe('2026-12-22');
     $this->get(($this->ecran)('frais'))->assertOk()
-        ->assertSeeTextInOrder(['Ce que verront les familles', fcfa('25 000 FCFA par mois'), 'Publication autorisée le 22 décembre 2026', 'Publier sur la page', 'Gardé en privé', 'Direction', 'Appel', 'Madame Exemple', 'Message vocal gardé']);
+        ->assertSeeTextInOrder(['Ce que verront les familles', fcfa('25 000 FCFA par mois'), 'Publication autorisée le 22 décembre 2026', 'Publier', 'Gardé en privé', 'Direction', 'Appel', 'Madame Exemple', 'Message vocal gardé']);
     $this->get($this->page)->assertOk()->assertDontSeeText(fcfa('25 000 FCFA'))->assertSeeText('Quels frais faut-il prévoir');
 
     ($this->traiter)($item, 'publier')->assertRedirect(($this->ecran)('frais'))->assertSessionHasNoErrors();
@@ -292,7 +292,7 @@ test('un accord noté mais pas publié attend l’école dès qu’elle a un com
     $item = PublicationAgreement::sole();
     $mandat = ($this->ouvrirCompte)();
     ($this->traiter)($item, 'publier')->assertSessionHasErrors(['demande' => 'Cette école a un compte : c’est à elle de confirmer.']);
-    $this->get(($this->ecran)('frais'))->assertOk()->assertDontSeeText('Publier sur la page')->assertSeeText('À confirmer par l’école');
+    $this->get(($this->ecran)('frais'))->assertOk()->assertDontSeeText('Publier')->assertSeeText('À confirmer par l’école');
     $this->get(route('admin'))->assertOk()->assertSeeText('À confirmer par l’école : 1')->assertDontSee('data-demande="accords.', false);
 
     // Un compte qui n'a pas ce droit ne répond pas ; la personne qui a noté l'accord non plus.

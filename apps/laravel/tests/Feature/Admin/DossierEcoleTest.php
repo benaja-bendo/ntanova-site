@@ -275,18 +275,18 @@ test('approuver puis publier se font dans le dossier, et la demande suivante de 
     $seconde = formationATraiter('envoyee', ['campus_id' => $site->id, 'membership_id' => $mandat->id]);
     $origine = ['place' => ['filtre' => 'relire', 'demande' => 'rubriques.'.$premiere->id, 'suite' => 'formations.'.$seconde->id]];
 
-    $retour = appuyer($agent, dossier($agent, $site, $origine), 'Approuver')->assertSessionHasNoErrors();
+    $retour = appuyer($agent, dossier($agent, $site, $origine), 'Accepter')->assertSessionHasNoErrors();
     expect(resteAuDossier($retour, $site))->toBeTrue();
     $page = apres($retour, 'Il reste à publier');
     expect(ouverte($page))->toBe('rubriques.'.$premiere->id);
 
     // Un second appui, trop tôt, ne publie pas : la demande reste à relire.
-    $retour = appuyer($agent, $page, 'Publier sur la page publique', ['confirmer' => '1']);
+    $retour = appuyer($agent, $page, 'Publier', ['confirmer' => '1']);
     expect($premiere->refresh()->status)->toBe('acceptee')->and(resteAuDossier($retour, $site))->toBeTrue();
     $page = apres($retour, 'Seul ton premier appui a compté');
 
     $this->travel(5)->seconds();
-    $retour = appuyer($agent, $page, 'Publier sur la page publique')->assertSessionHasNoErrors();
+    $retour = appuyer($agent, $page, 'Publier')->assertSessionHasNoErrors();
     expect($premiere->refresh()->status)->toBe('diffusee')->and(resteAuDossier($retour, $site))->toBeTrue();
     $page = apres($retour, 'La page publique se vérifie toute seule');
     // La suivante est celle de cette école, pas celle de l'accueil ; l'école est déjà en haut, la phrase ne la répète pas.
@@ -295,7 +295,7 @@ test('approuver puis publier se font dans le dossier, et la demande suivante de 
         ->and($page->querySelector('.retour-a-traiter a')->getAttribute('href'))->toContain('filtre=relire')->toEndWith('#ligne-formations.'.$seconde->id);
 
     $this->travel(5)->seconds();
-    $page = apres(appuyer($agent, $page, 'Refuser avec ce motif', ['message' => 'Cette formation n’existe plus.'])->assertSessionHasNoErrors());
+    $page = apres(appuyer($agent, $page, 'Refuser', ['message' => 'Cette formation n’existe plus.'])->assertSessionHasNoErrors());
     expect(ouverte($page))->toBeNull()->and(texteDe($page))->toContain('Rien n’attend ta décision ici');
 });
 
@@ -346,7 +346,7 @@ test('une correction préparée depuis le dossier s’y relit et s’y publie', 
     expect(resteAuDossier($retour, $site))->toBeTrue()->and(ouverte($page = apres($retour)))->toBe('rubriques.'.$item->id);
 
     $this->travel(5)->seconds();
-    $retour = appuyer($agent, $page, 'Publier cette correction', ['motif' => 'Appel reçu', 'confirmer' => '1'])->assertSessionHasNoErrors();
+    $retour = appuyer($agent, $page, 'Publier', ['motif' => 'Appel reçu', 'confirmer' => '1'])->assertSessionHasNoErrors();
     expect(resteAuDossier($retour, $site))->toBeTrue()->and($item->refresh()->status)->toBe('diffusee')->and(ouverte(apres($retour)))->toBeNull();
 
     // Ouvert par le menu, rien ne change : on reste sur la rubrique.
@@ -794,7 +794,7 @@ test('une approbation dit qu’il restera à publier', function (string $source,
     $page = dossier(agentInterne('fondateur'), siteDe($item));
     $form = $page->querySelector('[data-ouverte] form[data-principal]');
     expect(trim($form->querySelector('button')->textContent))->toBe($bouton)->and($form->textContent)->toContain('Ensuite, il restera à publier.')->not->toContain('Rien ne paraît encore');
-})->with([['rubriques', 'Approuver'], ['formations', 'Accepter la proposition'], ['horaires', 'Approuver cette version']]);
+})->with([['rubriques', 'Accepter'], ['formations', 'Accepter'], ['horaires', 'Accepter']]);
 
 test('la simulation compte avec le bon pluriel', function () {
     $lire = fn (Campus $site): string => dossier(agentInterne('fondateur'), $site, ['sim_operation' => 'scinder_etablissement'])->querySelector('#simulation-structurelle')->textContent;
@@ -859,6 +859,6 @@ test('le formulaire qui publie ne porte que son bouton, et ce qui se lit reste d
     $agent = agentInterne('fondateur');
     $demande = rubriqueATraiter('acceptee');
     $form = dossier($agent, $demande->campus)->querySelector('.demande-ouverte form[id="publier-'.$demande->id.'"]');
-    expect($form)->not->toBeNull()->and(trim($form->textContent))->toBe('Publier sur la page publique')
+    expect($form)->not->toBeNull()->and(trim($form->textContent))->toBe('Publier')
         ->and($form->parentElement->textContent)->toContain('Accepté, pas encore en ligne.');
 });

@@ -47,7 +47,7 @@
                     <button value="retirer">Retirer de la page</button>
                 @else
                     <x-avant-correction :site="$site"/>
-                    <button>Publier sur la page</button>
+                    <button>Publier</button>
                 @endif
             </form>
         </x-ui.bloc>

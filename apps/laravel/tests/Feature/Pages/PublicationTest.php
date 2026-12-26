@@ -126,7 +126,7 @@ test('une version acceptée attend tant que l’espace privé du site est suspen
     $site->forceFill(['private_status' => 'suspendu'])->save();
 
     $this->actingAs($agent)->withSession(preuveDeSecondFacteur($agent))->get(route('admin.publication.index'))->assertOk()
-        ->assertSee('Espace de l’école suspendu')->assertDontSee('Publier les horaires');
+        ->assertSee('Espace de l’école suspendu')->assertDontSee('Publier');
     $this->post(route('admin.publication.publier', $item), ['revision' => 1])->assertConflict();
     expect($site->refresh()->shifts)->toBe(['matin'])->and($item->refresh()->status)->toBe('acceptee');
 

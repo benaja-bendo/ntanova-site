@@ -6,5 +6,5 @@
     @if (! $item->campus->public_number)
         <p>Cette première publication montrera aussi le nom et le site de l’école.</p>
     @endif
-    <button>Publier les horaires</button>
+    <button>Publier</button>
 </form>

@@ -66,7 +66,7 @@ it('publie seul une couverture : cadrage d’abord, puis la fiche, la liste et l
     // Rien n'est public avant que le cadrage soit relu.
     $this->assertDatabaseCount('campus_media', 0);
     $this->get($this->rubrique)->assertOk()->assertSee('id="cadrage-'.$item->id.'"', false)
-        ->assertSeeTextInOrder(['À publier', 'Sur la page, à l’ordinateur', 'Sur la page, au téléphone', 'Donnée par l’école pour sa page', 'Envoyée par le directeur', 'Publier cette photo', 'Annuler']);
+        ->assertSeeTextInOrder(['À publier', 'Sur la page, à l’ordinateur', 'Sur la page, au téléphone', 'Donnée par l’école pour sa page', 'Envoyée par le directeur', 'Publier', 'Annuler']);
     ($this->publier)($item)->assertRedirect($this->rubrique)->assertSessionHasNoErrors();
 
     $media = CampusMedia::sole();
@@ -225,7 +225,7 @@ it('fait paraître la photo choisie avec la première publication de la page', f
     $this->post(route('admin.rubriques.photo-releve', [$brouillon, $photo]), ['kind' => 'cover', 'controle_personnes' => '1'])
         ->assertSessionHas('status', 'Photo prête. Elle paraîtra avec la première publication de la page.');
     $item = ($this->enAttente)();
-    $this->get($rubrique)->assertOk()->assertDontSeeText('Publier cette photo')
+    $this->get($rubrique)->assertOk()->assertDontSeeText('Publier')
         ->assertSeeInOrder(['Paraîtra avec la page', 'Cette photo paraîtra avec la première publication de la page.', $voir, 'Préparer la première publication', 'Annuler']);
     $this->get($voir)->assertOk()->assertSee(route('admin.rubriques.apercu', [$brouillon, $item]))->assertDontSeeText('Aucune photographie publique autorisée');
     $this->post(route('admin.catalogue.publier.preparer', $brouillon), [

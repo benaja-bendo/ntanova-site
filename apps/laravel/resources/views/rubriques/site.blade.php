@@ -96,7 +96,7 @@
     @if ($rubrique === 'identite')
         <article class="dossier">
             <p><strong>Établissement :</strong> {{ $ecole->name }}@if ($ecole->acronym) ({{ $ecole->acronym }})@endif · {{ Enseignement::TYPES[$ecole->kind] ?? 'Statut non indiqué' }}</p>
-            @if ($site->label)<p><strong>Libellé de ce site :</strong> {{ $site->label }}</p>@endif
+            @if ($site->label)<p><strong>Nom du lieu :</strong> {{ $site->label }}</p>@endif
             @if ($ecole->founded_year)<p><strong>Année de fondation :</strong> {{ $ecole->founded_year }}</p>@endif
             @if ($ecole->website_url)<p><strong>Site web :</strong> {{ $ecole->website_url }}</p>@endif
             @if ($ecole->facebook_url)<p><strong>Facebook :</strong> {{ $ecole->facebook_url }} ({{ $ecole->facebook_public ? 'affiché' : 'masqué' }})</p>@endif
@@ -111,7 +111,7 @@
         </article>
     @elseif ($rubrique === 'enseignement')
         <article class="dossier">
-            <p><strong>Cycles :</strong> {{ $cyclesActifs !== [] ? implode(', ', array_map(fn ($c) => Enseignement::CYCLES[$c] ?? $c, $cyclesActifs)) : 'Aucun' }}</p>
+            <p><strong>Niveaux :</strong> {{ $cyclesActifs !== [] ? implode(', ', array_map(fn ($c) => Enseignement::CYCLES[$c] ?? $c, $cyclesActifs)) : 'Aucun' }}</p>
             <p><strong>Langues :</strong> {{ $languesActives !== [] ? implode(', ', array_map(fn ($l) => ContenuRubrique::LANGUES[$l] ?? $l, $languesActives)) : 'Non renseignées' }}</p>
             <p><strong>Horaires :</strong> {{ $horairesActifs !== [] ? implode(', ', array_map(fn ($h) => PageProposal::HORAIRES[$h] ?? $h, $horairesActifs)) : 'Non renseignés' }}</p>
             @if ($site->curriculum_note)<p><strong>Précision :</strong> {{ $site->curriculum_note }}</p>@endif
@@ -274,7 +274,7 @@
     @if ($rubrique === 'identite')
         <form method="post" action="{{ $lienEnregistrer('identite') }}" aria-labelledby="formulaire-rubrique" @if ($repris) data-non-envoye @endif>
             @csrf
-            <label for="id-label">Libellé de ce site (facultatif, ex. Campus Centre)</label>
+            <label for="id-label">Nom du lieu (facultatif, ex. Campus Centre)</label>
             <input id="id-label" type="text" name="label" maxlength="120" value="{{ $saisi('label', $site->label) }}">
             <x-erreur champ="label" viser/>
             @if ($peutCommun)
@@ -366,7 +366,7 @@
         <form method="post" action="{{ $lienEnregistrer('enseignement') }}" aria-labelledby="formulaire-rubrique" @if ($repris) data-non-envoye @endif>
             @csrf
             <fieldset class="mt-4">
-                <legend>Cycles et niveaux enseignés sur ce site (obligatoire, un au moins)</legend>
+                <legend>Niveaux enseignés sur ce site (obligatoire, un au moins)</legend>
                 <x-erreur champ="cycles" viser/>
                 <div class="jours">
                     @foreach (Enseignement::CYCLES as $cle => $libelle)

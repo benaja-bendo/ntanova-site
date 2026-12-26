@@ -110,7 +110,7 @@ test('le fondateur sait comment sortir d’une formation qu’il a écrite et qu
     $item = ecriteParNtanova('formations', 'envoyee', ['author_id' => $agent->id]);
     ouvrirEnInterne($agent, route('admin', ['demande' => 'formations.'.$item->id]))->assertOk()
         ->assertSeeText('Une autre personne doit décider. Tu peux aussi annuler cette démarche, puis refaire la modification et la publier toi-même.')
-        ->assertSeeText('Annuler cette démarche')->assertDontSeeText('Accepter la proposition');
+        ->assertSeeText('Annuler cette démarche')->assertDontSeeText('Accepter');
 });
 
 test('savoir qui doit agir ne coûte pas une requête de plus quand les écoles sont nombreuses', function () {

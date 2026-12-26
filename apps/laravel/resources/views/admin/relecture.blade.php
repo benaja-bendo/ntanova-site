@@ -21,7 +21,7 @@
                     @if ($decision)
                         <button name="geste" value="refuser">Refuser</button>
                         @if ($item->status === 'envoyee' && ! $conflit)
-                            <button name="geste" value="approuver">Approuver cette version</button>
+                            <button name="geste" value="approuver">Accepter</button>
                         @endif
                     @endif
                 </form>

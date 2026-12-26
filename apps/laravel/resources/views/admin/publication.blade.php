@@ -1,5 +1,5 @@
 <x-mise-en-page titre="Publication des fiches">
-    <h2>Horaires approuvés</h2>
+    <h2>Horaires à publier</h2>
     @forelse ($propositions as $p)
         <article>
             <h3>{{ $p->campus->institution->name }} · {{ $p->campus->displayName() }}</h3>

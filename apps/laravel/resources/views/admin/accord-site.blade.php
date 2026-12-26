@@ -48,7 +48,7 @@
                 <form method="post" action="{{ Place::garder(route('admin.accords.traiter', $notee)) }}">
                     @csrf
                     <input type="hidden" name="revision" value="{{ $notee->revision }}">
-                    <button name="geste" value="publier">Publier sur la page</button>
+                    <button name="geste" value="publier">Publier</button>
                 </form>
             @endif
             @if ($peutNoter)
