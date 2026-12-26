@@ -231,6 +231,18 @@ final class ContenuRubrique
     }
 
     /**
+     * Les textes de la page où ce numéro reste écrit, une fois retiré.
+     *
+     * @return list<string>
+     */
+    public static function textesAvecNumero(Campus $site, string $numero): array
+    {
+        return array_keys(array_filter([
+            'le repère' => $site->landmark, 'la présentation des cours' => $site->curriculum_note, 'le mot de la direction' => $site->statement_body,
+        ], fn (?string $texte): bool => TelephoneCongo::detecterDansTexte($texte, $numero)));
+    }
+
+    /**
      * `$surPlace` : ce qu'un relais a vu. La demande n'écrit que cela, avec la date de sa visite, et ne touche pas au reste de la rubrique.
      *
      * @param  array<string,mixed>  $champs

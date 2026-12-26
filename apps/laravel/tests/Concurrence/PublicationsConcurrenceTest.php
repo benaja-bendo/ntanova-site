@@ -21,6 +21,7 @@ use App\Models\CampusFee;
 use App\Models\CampusSectionProposal;
 use App\Models\PageProposal;
 use App\Models\PublicationAgreement;
+use App\Models\PublicRequest;
 use App\Models\SchoolMembership;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -245,4 +246,29 @@ test('un ancien prix retiré par l’école dans deux onglets ne laisse qu’une
     expect(array_filter(array_column($resultats, 'ok')))->toHaveCount(2)
         ->and(DB::table('publication_decisions')->where('campus_id', $site->id)->count())->toBe(1)
         ->and($site->refresh()->page_version)->toBe(1)->and($prix->refresh()->retired_at)->not->toBeNull();
+});
+
+test('deux envois du même retrait au même instant ne font qu’une demande', function (bool $memePersonne) {
+    $site = Campus::factory()->publiee()->create(['public_number' => 523485, 'public_slug' => 'retrait-double', 'public_phone' => '242060000041', 'public_phone_agreed_on' => '2026-10-02']);
+    $agents = [agentInterne('fondateur'), agentInterne()];
+    $resultats = $this->jouerEnSimultane(array_map(fn (int $i): array => ['retirer-en-urgence', [
+        'acteur' => $agents[$memePersonne ? 0 : $i]->id, 'site' => $site->id, 'rubrique' => 'telephone', 'cible' => '242060000041', 'motif' => "Envoi {$i}",
+    ]], [0, 1]));
+    expect(array_filter(array_column($resultats, 'ok')))->toHaveCount(2, json_encode($resultats))
+        ->and(CampusSectionProposal::query()->where('campus_id', $site->id)->count())->toBe(1)
+        ->and(app(PresenterSite::class)->handle($site->fresh(), [])['telephone'])->toBeNull();
+})->with(['la même personne' => [true], 'deux personnes' => [false]]);
+
+test('un retrait terminé deux fois depuis le même message ne laisse qu’une décision', function () {
+    $site = Campus::factory()->publiee()->create(['public_number' => 523486, 'public_slug' => 'retrait-message', 'public_phone' => '242060000041', 'public_phone_agreed_on' => '2026-10-02']);
+    $message = PublicRequest::factory()->create(['kind' => 'retrait', 'campus_id' => $site->id, 'state' => 'ouverte', 'opened_at' => now(), 'reply_channel' => 'email', 'reply_state' => 'a_faire',
+        'versions' => [1 => ['content' => ['aRetirer' => 'tel'], 'received_at' => now()->toIso8601String(), 'late' => false]],
+        'handling' => ['removal' => ['outcome' => 'concernee', 'check_kind' => 'numero', 'checked_at' => now()->toIso8601String()]]])->refresh();
+    $fondateur = agentInterne('fondateur');
+    $geste = ['message', ['acteur' => $fondateur->id, 'message' => $message->id, 'version' => $message->row_version, 'geste' => 'retirer', 'champs' => ['quoi' => 'telephone', 'cible' => '242060000041']]];
+    $resultats = $this->jouerEnSimultane([$geste, $geste]);
+    expect(array_filter(array_column($resultats, 'ok')))->toHaveCount(1, json_encode($resultats))
+        ->and($message->refresh()->decision)->toBe('retiree')
+        ->and(CampusSectionProposal::query()->where('campus_id', $site->id)->count())->toBe(1)
+        ->and(DB::table('publication_decisions')->where('campus_id', $site->id)->count())->toBe(1);
 });

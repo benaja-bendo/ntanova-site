@@ -16,6 +16,7 @@ use App\Actions\Mandats\AccorderMandat;
 use App\Actions\Mandats\RetablirMandat;
 use App\Actions\Mandats\RetirerMandat;
 use App\Actions\Mandats\SuspendreMandat;
+use App\Actions\Messages\Traiter;
 use App\Actions\Pages\AccordDePublication;
 use App\Actions\Pages\FaireConfirmerPage;
 use App\Actions\Pages\ProposerHoraires;
@@ -97,6 +98,8 @@ class ActeurConcurrent
             'repondre-page' => ['geste' => app(FaireConfirmerPage::class)->repondre(User::findOrFail($a['acteur']), $a['site'], $a['page'], $a['mandat'], $a['champs'])],
             'publier-page' => ['numero' => app(PublierBrouillon::class)->deciderEtPublier(User::findOrFail($a['acteur']), $a['page'], $a['revision'])->public_number],
             'retirer-horaires' => ['fait' => app(TraiterProposition::class)->handle(User::findOrFail($a['acteur']), $a['demande'], 'retirer', 2, null, $a['mandat'], $a['site']) === null],
+            'retirer-en-urgence' => ['id' => app(ProposerRubrique::class)->retirerEnUrgence(User::findOrFail($a['acteur']), $a['site'], $a['rubrique'], $a['cible'], $a['motif'], $a['mandat'] ?? null)->id],
+            'message' => ['decision' => app(Traiter::class)->handle(User::findOrFail($a['acteur']), $a['message'], $a['version'], $a['geste'], $a['champs'])->decision],
             'corriger-rubrique' => ['id' => app(ProposerRubrique::class)->enregistrer(User::findOrFail($a['acteur']), $a['site'], $a['rubrique'], null, $a['champs'])->id],
             'publier-rubrique' => ['fait' => app(PublierRubrique::class)->handle(User::findOrFail($a['acteur']), $a['site'], $a['demande'], 2) === null],
             'decider-rubrique' => ['fait' => app(SuivreRubrique::class)->agir(User::findOrFail($a['acteur']), $a['site'], $a['demande'], null, ['geste' => $a['decision'], 'revision' => 1, 'message' => 'Décision fictive.']) === null],

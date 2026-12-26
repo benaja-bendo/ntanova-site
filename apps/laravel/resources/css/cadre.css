@@ -319,6 +319,25 @@
     .lignes-courtes > .choix + .choix { border-top: 1px solid var(--trait); }
     .lignes-courtes > .choix:not(:has(span))::after { grid-row: 1; }
     .lignes-courtes > .choix:hover strong { text-decoration: underline; }
+    /* Les messages : ce qu'on demande, l'école, le jour. Une ligne les sépare, sans boîte. */
+    .liste-messages { margin: 0; padding: 0; list-style: none; }
+    .liste-messages > li { padding-block: .6rem .75rem; border-top: 1px solid var(--trait); overflow-wrap: anywhere; }
+    .liste-messages p { margin: 0; }
+    .liste-messages > li > a, .liste-messages p > a { display: inline-flex; align-items: center; min-height: 2.75rem; }
+    .liste-messages > li > a { margin-inline-end: .5rem; }
+    /* Ce qu'un message permet de retirer : l'information, puis son bouton. */
+    .a-retirer { display: grid; gap: .75rem; margin: 1rem 0; padding: 0; list-style: none; }
+    .a-retirer > li { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: .5rem .85rem; align-items: center; padding: .75rem; border: 1px solid var(--trait); border-radius: var(--rayon-s); }
+    .a-retirer img { width: 6rem; height: 4.5rem; border-radius: var(--rayon-s); object-fit: cover; }
+    .a-retirer :is(p, form) { margin: 0; }
+    .a-retirer li > p:first-child, .a-retirer form { grid-column: 1 / -1; }
+    @media (min-width: 40rem) {
+        .a-retirer > li { grid-template-columns: auto minmax(0, 1fr) auto; }
+        .a-retirer form { grid-column: 3; }
+        .a-retirer li > p:first-child { grid-column: 1 / 3; }
+    }
+    .gestes-message { margin-block-start: 1rem; }
+    .gestes-message form { margin: 0; }
     .lieu-ecole + .lieu-ecole { margin-top: .85rem; }
     .lieu-ecole { padding: 1rem 1.125rem .5rem; border: 1px solid var(--trait); border-radius: 1.0625rem; background: var(--fond-releve); }
     .lieu-ecole > header { display: flex; gap: .75rem; align-items: center; }

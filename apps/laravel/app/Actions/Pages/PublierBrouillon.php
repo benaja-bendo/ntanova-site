@@ -6,6 +6,7 @@ use App\Actions\Ecoles\VerifierRepresentationSite;
 use App\Actions\Rubriques\ContenuRubrique;
 use App\Actions\Rubriques\DemandeEnAttente;
 use App\Actions\Rubriques\ElementRubrique;
+use App\Actions\Rubriques\PhotoRetiree;
 use App\Enums\Publication;
 use App\Models\Campus;
 use App\Models\CampusPublicationProposal;
@@ -395,6 +396,9 @@ final class PublierBrouillon
                     $rubriqueProp->forceFill($proposition->only(['confirmation_due_at', 'confirmed_by', 'membership_id', 'membership_revision', 'function_revision']));
                 } elseif ($rubriqueProp->author_id === $agent->id) {
                     abort_unless($proposition->founder_exception, 403);
+                    if (PhotoRetiree::revient($rubriqueProp, $site)) {
+                        throw ValidationException::withMessages(['demande' => PhotoRetiree::A_DEUX]);
+                    }
                     $rubriqueProp->founder_exception = true;
                 }
 
@@ -470,7 +474,7 @@ final class PublierBrouillon
      */
     public function droits(User $acteur, CampusPublicationProposal $proposition, Campus $site, bool $depassee): array
     {
-        return ['depassee' => $depassee || ($proposition->status === 'confirmee' && ! $this->confirmation->ouiValable($proposition, $site))]
+        return ['aDeux' => ChangerPublication::retireeSurDemande($site), 'depassee' => $depassee || ($proposition->status === 'confirmee' && ! $this->confirmation->ouiValable($proposition, $site))]
             + QuiAgit::droits($acteur->gestesInternes()) + $this->representation->parSite(Campus::query()->getModel()->newCollection([$site]))[$site->id];
     }
 

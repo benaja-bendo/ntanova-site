@@ -3,7 +3,6 @@
 namespace App\Actions\Messages;
 
 use App\Actions\Ecoles\ReconnaitreEcole;
-use App\Enums\Role;
 use App\Models\Campus;
 use App\Models\PublicRequest;
 use App\Models\User;
@@ -62,7 +61,7 @@ final readonly class MenerAUneEcole
     /** Dans la transaction qui crée : le verrou fait attendre un second agent, qui trouve alors l'école du premier. */
     public function reserver(User $acteur, string $reference): PublicRequest
     {
-        abort_unless($acteur->hasRole(Role::Administrateur), 403);
+        abort_unless($acteur->traiteLesMessages(), 403);
         $message = PublicRequest::query()->lockForUpdate()->find($reference);
         if ($message === null || ($message->campus_id === null && ! self::attend($message))) {
             throw ValidationException::withMessages(['message' => 'Rien n’est créé : ce message n’attend plus d’école. Relis-le, et rouvre-le si besoin.']);
@@ -78,7 +77,7 @@ final readonly class MenerAUneEcole
 
     public static function suite(PublicRequest $message): string
     {
-        return $message->state === 'close' ? ' Ce message est clos.' : ' Il reste à répondre à la personne, puis à clore ce message.';
+        return $message->state === 'close' ? ' Ce message est clos.' : ' Il reste à répondre à la personne, puis à classer ce message.';
     }
 
     /**

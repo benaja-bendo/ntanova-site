@@ -18,6 +18,9 @@ final readonly class RetourEnLigne
 {
     public const PHRASE = ' est de nouveau visible des familles';
 
+    /** NTanova a caché cette information : la même personne ne la remet pas en ligne en annulant sa demande. */
+    public const A_DEUX = 'Ce retrait cache une information. Pour la remettre en ligne, une autre personne doit refuser ce retrait.';
+
     public function __construct(private NumeroEnseigne $enseigne) {}
 
     /** « le numéro +242 06 … », « la photo » ou « le logo » ; null quand cette demande ne cache, ou n'a caché, rien que la page montrerait. */

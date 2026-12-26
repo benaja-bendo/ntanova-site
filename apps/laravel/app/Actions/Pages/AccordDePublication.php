@@ -123,8 +123,10 @@ class AccordDePublication
             || ($section === RubriquePublique::Telephone && $this->enseigne->masque($site, $accord->payload['numero'])) ? null : $accord;
     }
 
-    /** Ce qui empêche encore de publier un accord noté par NTanova ; null quand il peut paraître. */
-    public function obstacle(PublicationAgreement $item, Campus $site): ?string
+    public const NUMERO_RETIRE = 'Ce numéro a été retiré de la page. Pour le remettre, il faut une deuxième personne : l’école avec son compte, ou une autre personne qui a le rôle fondateur.';
+
+    /** Ce qui empêche encore cette personne de publier un accord noté par NTanova ; null quand il peut paraître. */
+    public function obstacle(PublicationAgreement $item, Campus $site, User $agent): ?string
     {
         return match (true) {
             $site->publication !== Publication::Publiee || $site->public_number === null => NoterAccord::PAGE_ABSENTE,
@@ -134,6 +136,9 @@ class AccordDePublication
             $item->section === RubriquePublique::Telephone && CampusSectionProposal::query()->where('campus_id', $site->id)
                 ->where('section', 'telephone')->where('urgent', true)->whereIn('status', CampusSectionProposal::EN_COURS)
                 ->where('target_key', $item->payload['numero'])->exists() => 'Un retrait urgent de ce numéro est en cours. Termine-le ou refuse-le d’abord.',
+            // Noté puis publié par la même personne, un numéro retiré reviendrait par une seule.
+            $item->section === RubriquePublique::Telephone && $item->confirmed_at === null && $item->author_id === $agent->id
+                && $this->enseigne->retire($site, $item->payload['numero']) => self::NUMERO_RETIRE,
             default => null,
         };
     }
@@ -209,7 +214,7 @@ class AccordDePublication
 
         if ($geste === 'publier') {
             abort_unless($item->intact(), 409);
-            if (($obstacle = $this->obstacle($item, $site)) !== null) {
+            if (($obstacle = $this->obstacle($item, $site, $agent)) !== null) {
                 throw ValidationException::withMessages(['demande' => $obstacle]);
             }
             $this->mettreEnLigne($item, $site, $agent);

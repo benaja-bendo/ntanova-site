@@ -152,7 +152,8 @@ final readonly class QuiAgit
     public static function premiere(CampusPublicationProposal $item, User $acteur, array $droits): self
     {
         $peut = fn (string $droit): bool => (bool) ($droits[$droit] ?? false);
-        $sansEcole = $peut('sansRepresentation') && ! $item->assistee();
+        // Une page retirée à la demande de sa direction ne revient pas par une seule personne.
+        $sansEcole = $peut('sansRepresentation') && ! $item->assistee() && ! $peut('aDeux');
         if ($peut('depassee') || ($item->assistee() && $peut('sansRepresentation'))) {
             return self::si($peut('relecture'), 'preparer', 'Une autre personne doit préparer la page de nouveau : elle a changé.');
         }
@@ -182,6 +183,7 @@ final readonly class QuiAgit
         $part = $item->author_id === $acteur->id ? 'Tu as préparé cette page' : 'Tu as écrit une partie de cette page';
 
         return $part.match (true) {
+            (bool) ($droits['aDeux'] ?? false) && ! ($droits['ecoleConfirmePage'] ?? false) => '. Elle a été retirée à la demande de la direction : une autre personne doit la relire et la publier.',
             $item->status === 'confirmee' => '. L’école l’a confirmée : le fondateur, ou une personne qui peut publier et n’a rien écrit ici, doit la publier.',
             (bool) ($droits['ecoleConfirmePage'] ?? false) => '. Sans attendre l’école, une personne qui peut publier, et qui n’a rien écrit ici, peut la mettre en ligne.',
             default => '. Une personne qui peut publier, et qui n’a rien écrit ici, doit la relire.',

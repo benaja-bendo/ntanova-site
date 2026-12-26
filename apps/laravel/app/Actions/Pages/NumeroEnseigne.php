@@ -64,6 +64,18 @@ final readonly class NumeroEnseigne
             ->where('status', 'remplacee')->whereNull('published_at')->get(['id', 'campus_id', 'target_key'])->toBase();
     }
 
+    /** Ce numéro est parti par un retrait urgent, et personne ne l'a remis en ligne depuis, même si un autre a pris sa place. */
+    public function retire(Campus $site, string $numero): bool
+    {
+        $dernier = CampusSectionProposal::query()->where('campus_id', $site->id)->where('section', 'telephone')->where('urgent', true)
+            ->whereIn('status', [...self::TIENNENT, 'remplacee'])->latest()->get(['id', 'target_key', 'created_at'])
+            ->first(fn (CampusSectionProposal $retrait): bool => TelephoneCongo::memesNumeros($retrait->target_key, $numero));
+
+        return $dernier !== null && ! PublicationAgreement::query()->where('campus_id', $site->id)->where('section', 'telephone')
+            ->whereNotNull('published_at')->where('created_at', '>', $dernier->created_at)->get()
+            ->contains(fn (PublicationAgreement $accord): bool => TelephoneCongo::memesNumeros($accord->payload['numero'] ?? null, $numero));
+    }
+
     /** Un retrait urgent cache ce numéro, d'où qu'il vienne. */
     public function masque(Campus $site, string $numero): bool
     {

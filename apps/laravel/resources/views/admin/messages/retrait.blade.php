@@ -1,40 +1,64 @@
 @use('App\Actions\Messages\Retirer')
-<h2>Suivi du retrait</h2>
-@if($etape==='verifier')
-    <label for="controle">Comment as-tu vérifié la demande ?</label>
-    <select name="controle" id="controle">
-        <option value="">Choisir</option>
-        @foreach(Retirer::CONTROLES as $cle=>$texte)<option value="{{ $cle }}">{{ $texte }}</option>@endforeach
-    </select>
-    <label for="precisions">Précision pour une autre vérification</label>
-    <input id="precisions" name="precisions" maxlength="160">
-    <button name="geste" value="verifier">Confirmer la vérification</button>
-    <button name="geste" value="verification_impossible">Vérification impossible</button>
-@elseif($etape==='retirer')
-    <fieldset><legend>Éléments concernés</legend>
-        @foreach(Retirer::CIBLES as $cle=>$texte)
-            <label><input type="checkbox" name="cibles[]" value="{{ $cle }}" @checked(in_array($cle,$message->handling['removal']['targets'] ?? []))> {{ $texte }}</label>
-        @endforeach
-    </fieldset>
-    @if(count($photos))
-        <label for="photo">Photo concernée</label>
-        <select name="photo" id="photo"><option value="">Aucune</option>
-            @foreach($photos as $photo)<option value="{{ $photo->id }}" @selected(($message->handling['removal']['target_photo_id'] ?? null)===$photo->id)>{{ $photo->kind }} · {{ $photo->public_code }}</option>@endforeach
-        </select>
+@use('App\Support\Demandes\Place')
+<section class="dossier" aria-labelledby="titre-retrait">
+    @if ($etape === 'verifier')
+        @php($ici = $repris === 'verifier')
+        <h2 id="titre-retrait">1. Vérifier qui demande</h2>
+        <p>Parle à cette personne avant de retirer quoi que ce soit.</p>
+        <form method="post" action="{{ $agir }}" @if ($ici) id="saisie" data-non-envoye @endif>
+            @csrf
+            <input type="hidden" name="version" value="{{ $message->row_version }}">
+            <input type="hidden" name="formulaire" value="verifier">
+            <fieldset>
+                <legend>Comment as-tu vérifié ?</legend>
+                @foreach (Retirer::CONTROLES as $cle => $texte)
+                    <label><input type="radio" name="controle" value="{{ $cle }}" required @checked($ici && old('controle') === $cle)> {{ $texte }}</label>
+                @endforeach
+            </fieldset>
+            <x-ui.champ nom="precisions" libelle="Si c’est autrement, dis comment" maxlength="160" autocomplete="off" value="{{ $ici ? old('precisions') : '' }}"/>
+            <x-ui.bouton name="geste" value="verifier">C’est bien la bonne personne</x-ui.bouton>
+            <x-ui.bouton name="geste" value="verification_impossible" second formnovalidate>Impossible de vérifier</x-ui.bouton>
+        </form>
+    @elseif ($etape === 'confirmer')
+        <h2 id="titre-retrait">2. Confirmer le retrait</h2>
+        <p>Les familles ne voient déjà plus cette information. <strong>Une autre personne doit confirmer ce retrait.</strong> Ce message avancera alors tout seul.</p>
+        @if ($site)<p><a href="{{ route('admin.catalogue.site', $site) }}">Voir la demande dans le dossier de l’école</a></p>@endif
+    @else
+        <h2 id="titre-retrait">2. Retirer l’information</h2>
+        @if (! $site)
+            <p>Dis d’abord de quelle école il s’agit, plus bas.</p>
+        @else
+            @foreach ($faits as $fait)<p>{{ $fait->section === 'telephone' ? 'Le numéro '.\App\Support\TelephoneCongo::lisible($fait->target_key) : 'Une photo' }} est déjà retiré{{ $fait->section === 'telephone' ? '' : 'e' }}.</p>@endforeach
+            @if ($restes)<x-ui.message>Ce numéro reste écrit dans : {{ implode(', ', $restes) }}. <a href="{{ Place::garder(route('admin.catalogue.site', $site)) }}">Corriger ce texte</a></x-ui.message>@endif
+            @if ($visibles)
+                <ul class="a-retirer">
+                    @foreach ($visibles as $visible)
+                        <li>
+                            @if ($visible['photo'])<img src="{{ route('annuaire.media', [$site->public_number, $visible['photo']->public_code, 'apercu']) }}" alt="{{ $visible['photo']->alt_text }}" width="{{ $visible['photo']->width }}" height="{{ $visible['photo']->height }}" loading="lazy">@endif
+                            <p><strong>{{ $visible['nom'] }}</strong><br><span class="indication">Les familles le voient aujourd’hui</span></p>
+                            <form method="post" action="{{ $agir }}">
+                                @csrf
+                                <input type="hidden" name="version" value="{{ $message->row_version }}">
+                                <input type="hidden" name="quoi" value="{{ $visible['quoi'] }}">
+                                @if ($visible['cible'])<input type="hidden" name="cible" value="{{ $visible['cible'] }}">@endif
+                                <x-ui.bouton name="geste" value="retirer" data-retirer>{{ Retirer::BOUTONS[$visible['quoi']] }}</x-ui.bouton>
+                            </form>
+                        </li>
+                    @endforeach
+                </ul>
+            @elseif ($faits->isEmpty())
+                <p>La page ne montre plus rien de ce genre.</p>
+            @endif
+            <details class="detail-fiche" @if (! $visibles) open @endif>
+                <summary>C’est déjà retiré, ou écrit dans un texte</summary>
+                <p>Corrige ou retire l’information depuis <a href="{{ Place::garder(route('admin.catalogue.site', $site)) }}">le dossier de l’école</a>, puis reviens ici.</p>
+                <form method="post" action="{{ $agir }}">
+                    @csrf
+                    <input type="hidden" name="version" value="{{ $message->row_version }}">
+                    <label><input type="checkbox" name="relu" value="1" required> J’ai relu la page : l’information n’y est plus</label>
+                    <x-ui.bouton name="geste" value="fait" second>C’est retiré</x-ui.bouton>
+                </form>
+            </details>
+        @endif
     @endif
-    <button name="geste" value="cibler">Enregistrer les éléments</button>
-    @if(isset($message->handling['removal']['targets']))
-        <p>Effectue le retrait sur la fiche avant de vérifier. Enregistrer les éléments ne modifie pas le site.</p>
-        @if(in_array('texte',$message->handling['removal']['targets']))<label><input type="checkbox" name="texteRelu" value="1"> J’ai relu le texte après le retrait.</label>@endif
-        <button name="geste" value="base">Vérifier le retrait en base</button>
-    @endif
-@elseif($etape==='publier')
-    <label for="execution">Numéro d’exécution, si disponible</label>
-    <input id="execution" name="execution" maxlength="20">
-    <button name="geste" value="publier">Consigner la demande de publication</button>
-@elseif($etape==='constater')
-    <p>Vérifie les deux sites avant de consigner le constat.</p>
-    <label for="essai">Vérification sur le site d’essai</label><input type="date" name="essai" id="essai">
-    <label for="production">Vérification en production</label><input type="date" name="production" id="production">
-    <button name="geste" value="constater">Enregistrer le constat</button>
-@endif
+</section>

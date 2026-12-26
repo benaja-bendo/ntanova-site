@@ -92,7 +92,7 @@ class AccordController extends Controller
             'siteANommer' => ($voisins = Campus::query()->active()->where('institution_id', $site->institution_id)->whereKeyNot($site->id)->get())->isEmpty()
                 ? null : $site->displayName($voisins),
             'attente' => $attente,
-            'obstaclePublication' => $notee ? $accord->obstacle($notee, $site) : null,
+            'obstaclePublication' => $notee ? $accord->obstacle($notee, $site, $agent) : null,
             'peutPublier' => $notee && ($peutNoter || ($notee->confirmed_at !== null && $notee->author_id !== $agent->id)),
             'comparaison' => $notee?->intact() ? $comparer->handle($notee, $site) : null,
             'enLigne' => $enLigne,

@@ -108,6 +108,12 @@ class User extends Authenticatable implements MustVerifyEmail, PasskeyUser
             })->exists();
     }
 
+    /** Lire un message reçu, y répondre et le classer : ces deux rôles, et aucun autre. */
+    public function traiteLesMessages(): bool
+    {
+        return $this->hasAnyRole([Role::Administrateur->value, Role::Fondateur->value]);
+    }
+
     /** Les noms et les numéros privés des écoles et des relais : le seul endroit qui en décide. */
     public function voitContactsPrives(): bool
     {

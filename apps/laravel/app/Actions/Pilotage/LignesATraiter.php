@@ -5,9 +5,10 @@ namespace App\Actions\Pilotage;
 use App\Actions\Ecoles\VerifierRepresentationSite;
 use App\Actions\Formations\ElementFormation;
 use App\Actions\Messages\Formulaire;
+use App\Actions\Messages\MotsDesMessages;
+use App\Actions\Pages\ChangerPublication;
 use App\Actions\Pages\FaireConfirmerPage;
 use App\Actions\Rubriques\ContenuRubrique;
-use App\Enums\Role;
 use App\Models\AccessCase;
 use App\Models\Campus;
 use App\Models\CampusPublicationProposal;
@@ -39,11 +40,6 @@ final class LignesATraiter
 {
     /** Les noms de remplacement : ils ne disent ni l'école, ni la personne. */
     public const SANS_NOM = ['Message reçu', 'École à reconnaître', 'Aide à un compte', 'Candidature de relais', 'École supprimée'];
-
-    private const MESSAGES = ['contact' => 'Un message pour NTanova', 'absente' => 'Une école absente de l’annuaire', 'erreur' => 'Une erreur sur une page', 'retrait' => 'Une information à retirer de la page'];
-
-    /** Ce qu'une personne demande de retirer, comme NTanova le dit. */
-    private const RETRAITS = ['tel' => 'un numéro de téléphone', 'photo' => 'une photo', 'personne' => 'une information personnelle', 'fiche' => 'la page entière', 'autre' => 'un autre élément'];
 
     private const MOTS = 70;
 
@@ -130,7 +126,7 @@ final class LignesATraiter
             ],
             $item instanceof CampusPublicationProposal => [
                 'changement' => $item->campus->public_number ? 'La page entière, pour son retour en ligne' : 'La page entière, pour la première fois',
-                'empechement' => ($qui = QuiAgit::premiere($item, $acteur, $droits + ['depassee' => $this->aRefaire($item)]))->attend,
+                'empechement' => ($qui = QuiAgit::premiere($item, $acteur, $droits + ['depassee' => $this->aRefaire($item), 'aDeux' => $item->campus->public_number !== null && ChangerPublication::retireeSurDemande($item->campus)]))->attend,
                 'geste' => $qui->geste, 'etat' => $this->aRefaire($item) ? MotsDEtat::mot('page_changee', false) : null,
                 'adresse' => $droits['relecture'] ? route('admin.catalogue.publier.voir', $item->campus) : route('admin.historique', ['site' => $item->campus_id]),
             ],
@@ -160,7 +156,7 @@ final class LignesATraiter
                 'nom' => $droits['nommer'] ? $item->user->name : ($item->campus->institution->name ?? 'Aide à un compte'), 'lieu' => $droits['nommer'] ? $item->campus?->institution?->nomEtLieux() : null, 'changement' => '« '.AccessCase::MOTIFS[$item->topic].' »', 'icone' => 'acces',
                 'empechement' => $sienne ? QuiAgit::DECIDER : null, 'adresse' => $sienne ? null : route('aide.'.$source.'.consulter', $item),
             ],
-            $item instanceof PublicRequest => $this->message($item, $acteur) + [
+            $item instanceof PublicRequest => $this->message($item) + [
                 'icone' => 'message',
                 'retrait' => $item->kind === 'retrait', 'etat' => $item->state === 'en_attente' ? 'En attente' : null, 'adresse' => route('admin.messages.detail', $item),
             ],
@@ -205,9 +201,9 @@ final class LignesATraiter
      *
      * @return array{nom: string, changement: string, lieu?: string}
      */
-    private function message(PublicRequest $item, User $acteur): array
+    private function message(PublicRequest $item): array
     {
-        $contenu = $item->opened_at !== null || $acteur->hasRole(Role::Administrateur) ? $item->contenu() : [];
+        $contenu = $item->contenu();
         $lu = fn (string $champ): ?string => $this->mots($contenu[$champ] ?? null);
         $texte = $lu($item->kind === 'contact' ? 'message' : 'correction');
         $information = isset($contenu['information']) ? ', '.Str::lcfirst(Formulaire::lisible('information', $contenu['information'])) : '';
@@ -215,8 +211,8 @@ final class LignesATraiter
         return [
             'nom' => $item->campus->institution->name ?? $lu('nomEcole') ?? ($item->kind === 'contact' ? 'Message reçu' : 'École à reconnaître'),
             'changement' => match (true) {
-                $item->kind === 'retrait' && isset($contenu['aRetirer']) => 'À retirer de la page : '.self::RETRAITS[$contenu['aRetirer']],
-                $texte === null => self::MESSAGES[$item->kind],
+                $item->kind === 'retrait' && isset($contenu['aRetirer']) => 'À retirer de la page : '.MotsDesMessages::RETRAITS[$contenu['aRetirer']],
+                $texte === null => MotsDesMessages::NATURES[$item->kind],
                 $item->kind === 'erreur' => "Erreur signalée{$information} : « {$texte} »",
                 default => "« {$texte} »",
             },

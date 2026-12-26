@@ -5,6 +5,7 @@ namespace App\Actions\Rubriques;
 use App\Actions\Ecoles\PrevenirEcole;
 use App\Actions\Ecoles\VerifierRepresentationSite;
 use App\Actions\Pages\ConflitElement;
+use App\Actions\Pages\RetourEnLigne;
 use App\Enums\PermissionEcole;
 use App\Models\Campus;
 use App\Models\CampusSectionProposal;
@@ -23,6 +24,7 @@ final class SuivreRubrique
         private ElementRubrique $element,
         private VerifierRepresentationSite $representation,
         private PrevenirEcole $prevenir,
+        private RetourEnLigne $retour,
     ) {}
 
     /** @param array<string,mixed> $champs */
@@ -48,6 +50,9 @@ final class SuivreRubrique
 
             if ($geste === 'annuler') {
                 abort_unless(in_array($item->status, CampusSectionProposal::EN_COURS, true), 409);
+                if ($mandat === null && $item->urgent && $this->retour->quoi($item, $site) !== null) {
+                    throw ValidationException::withMessages(['demande' => RetourEnLigne::A_DEUX]);
+                }
                 if ($mandat && $item->assistee()) {
                     $item->retirerAccordDeEcole($agent);
                 } else {

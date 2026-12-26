@@ -1,7 +1,10 @@
 <?php
 
 use App\Actions\Rubriques\ConstaterRubrique;
+use App\Actions\Rubriques\PhotoRetiree;
 use App\Actions\Rubriques\ProposerRubrique;
+use App\Actions\Rubriques\PublierRubrique;
+use App\Actions\Rubriques\SuivreRubrique;
 use App\Enums\Publication;
 use App\Models\Campus;
 use App\Models\CampusCycle;
@@ -12,6 +15,7 @@ use App\Models\SchoolInvitation;
 use App\Models\SchoolMembership;
 use App\Models\SchoolReport;
 use App\Models\SchoolReportPhoto;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
@@ -249,6 +253,33 @@ it('cache aussitôt une photo partout quand son retrait est urgent', function ()
     $this->get('/ecoles/?q=atelier')->assertOk()->assertDontSee($media->public_code);
     $this->get($this->page)->assertOk()->assertDontSee($media->public_code);
 });
+
+it('ne remet pas seul en ligne une photo retirée en urgence, même avec d’autres zones cachées', function (bool $masquee) {
+    $image = file_get_contents(creerImageTest()->getPathname());
+    $envoyer = function () use ($image): CampusSectionProposal {
+        $fichier = UploadedFile::fake()->createWithContent('photo.png', $image);
+        ($this->envoyer)(['fichier' => $fichier])->assertSessionHasNoErrors();
+
+        return ($this->enAttente)();
+    };
+    ($this->publier)($envoyer())->assertSessionHasNoErrors();
+    $media = CampusMedia::sole();
+    $retrait = app(ProposerRubrique::class)->retirerEnUrgence($this->fondateur, $this->site->id, 'photos', $media->id, 'Un enfant se voit', null);
+    $autre = agentInterne();
+    app(SuivreRubrique::class)->agir($autre, $this->site->id, $retrait->id, null, ['geste' => 'approuver', 'revision' => 1]);
+    app(PublierRubrique::class)->handle($autre, $this->site->id, $retrait->id, 2);
+
+    $revient = $envoyer();
+    if ($masquee) {
+        $this->post(route('admin.rubriques.masques', [$this->site, $revient]), ['revision' => 1, 'zones' => '[[0.1,0.1,0.5,0.5]]'])->assertSessionHasNoErrors();
+    }
+    ($this->publier)($revient->refresh())->assertSessionHasErrors(['demande' => PhotoRetiree::A_DEUX]);
+    expect(CampusMedia::query()->actifs()->count())->toBe(0);
+    // Une autre personne la relit et la publie.
+    app(SuivreRubrique::class)->agir($autre, $this->site->id, $revient->id, null, ['geste' => 'approuver', 'revision' => $revient->revision]);
+    app(PublierRubrique::class)->handle($autre, $this->site->id, $revient->id, $revient->refresh()->revision);
+    expect(CampusMedia::query()->actifs()->count())->toBe(1);
+})->with(['telle quelle' => false, 'avec une zone cachée' => true]);
 
 it('cache une zone d’une photo de relevé sans toucher au relevé', function () {
     $releve = releveAvecPhotos($this->site);

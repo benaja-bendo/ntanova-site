@@ -268,6 +268,9 @@ final class MaPageController extends Controller
             // L'écran de la rubrique dit qui peut l'écrire, et comment lui donner son texte.
             $gestes['mot_direction'] = ['url' => $gestes['mot_direction']['url'].'#qui-ecrit', 'qui' => $site->aUneDirection() ? self::DIRECTION : self::SANS_DIRECTION];
         }
+        if ($mandat === null && blank($site->statement_body) && ! $this->representation->aUnCompte($site)) {
+            unset($gestes['mot_direction']);
+        }
         foreach (RubriquePublique::cases() as $section) {
             if ($mandat !== null) {
                 $gestes[$section->value] = $peutRepondre[$section->value]
@@ -439,9 +442,7 @@ final class MaPageController extends Controller
             if ($retrait->section !== 'telephone') {
                 return (($retrait->payload['kind'] ?? null) === 'logo' ? 'Le logo retiré' : 'La photo retirée').' n’est plus visible depuis '.$depuis.'.';
             }
-            $restes = array_keys(array_filter([
-                'le repère' => $site->landmark, 'la présentation des cours' => $site->curriculum_note, 'le mot de la direction' => $site->statement_body,
-            ], fn (?string $texte): bool => TelephoneCongo::detecterDansTexte($texte, (string) $retrait->target_key)));
+            $restes = ContenuRubrique::textesAvecNumero($site, (string) $retrait->target_key);
 
             return $restes === []
                 ? Str::ucfirst($leNumero).' n’est plus visible depuis '.$depuis.'.'

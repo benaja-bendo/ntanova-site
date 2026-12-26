@@ -14,9 +14,21 @@ use Illuminate\Support\Facades\DB;
 
 class ChangerPublication
 {
-    public function handle(User $acteur, string $id, int $version, string $motif, bool $retirer): void
+    /** Une page retirée parce que la direction, vérifiée, l'a demandé : une seule personne ne la remet pas en ligne. */
+    public const RETIREE_SUR_DEMANDE = 'retirer_demande';
+
+    public static function retireeSurDemande(Campus $site): bool
     {
-        DB::transaction(function () use ($acteur, $id, $version, $motif, $retirer): void {
+        return DB::table('publication_decisions')->where('campus_id', $site->id)
+            ->whereIn('action', ['retirer', self::RETIREE_SUR_DEMANDE, ...self::MISES_EN_LIGNE])->orderByDesc('version')->value('action') === self::RETIREE_SUR_DEMANDE;
+    }
+
+    private const MISES_EN_LIGNE = ['publier_fondateur', 'publier_premiere'];
+
+    /** @param bool $demandee La direction de l'école, vérifiée, l'a demandé. */
+    public function handle(User $acteur, string $id, int $version, string $motif, bool $retirer, bool $demandee = false): void
+    {
+        DB::transaction(function () use ($acteur, $id, $version, $motif, $retirer, $demandee): void {
             $acteur = User::query()->sharedLock()->findOrFail($acteur->id);
             abort_unless($acteur->peutEnInterne('publier'), 403);
             $site = Campus::query()->whereHas('institution')->lockForUpdate()->findOrFail($id);
@@ -53,11 +65,15 @@ class ChangerPublication
                 $accord->clore($acteur, 'retire', 'La fiche a été retirée. Un nouvel accord est nécessaire.');
             }
 
-            $action = $retirer ? 'retirer' : 'rouvrir';
+            $action = match (true) {
+                $retirer && $demandee => self::RETIREE_SUR_DEMANDE,
+                $retirer => 'retirer',
+                default => 'rouvrir',
+            };
             DB::table('publication_decisions')->insert([
                 'campus_id' => $id, 'actor_id' => $acteur->id, 'action' => $action, 'reason' => encrypt($motif), 'private_snapshot' => $archive, 'version' => $site->page_version, 'created_at' => now(),
             ]);
-            activity('page')->performedOn($site)->causedBy($acteur)->event($action)->withProperties(['version' => $site->page_version])->log('Visibilité de la fiche');
+            activity('page')->performedOn($site)->causedBy($acteur)->event($retirer ? 'retirer' : 'rouvrir')->withProperties(['version' => $site->page_version])->log('Visibilité de la fiche');
         });
     }
 }

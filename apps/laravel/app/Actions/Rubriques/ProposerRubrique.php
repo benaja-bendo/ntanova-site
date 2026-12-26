@@ -86,6 +86,9 @@ final class ProposerRubrique
             if ($rubrique === 'photos' && ($champs['kind'] ?? null) === 'logo') {
                 $this->verifierCommun($agent, $site, $mandat);
             }
+            if ($rubrique === 'mot_direction' && $mandat === null && ! $this->representation->aUnCompte($site)) {
+                throw ValidationException::withMessages(['rubrique' => VerifierRepresentationSite::MOT_SANS_COMPTE]);
+            }
             $valide = $this->contenu->validerEnregistrement($site, $rubrique, $champs, $mandat !== null, $fichier, $surPlace);
             if ($valide['touche_commun'] ?? false) {
                 $this->verifierCommun($agent, $site, $mandat);
@@ -264,8 +267,19 @@ final class ProposerRubrique
                 $this->verifierCommun($agent, $site, $mandat);
             }
 
-            return $this->envoyer($this->preparer($agent, $site, $mandat, $rubrique, 'retirer', $valide['target_key'], $valide['payload'], null, true, $valideMotif), $agent);
+            // Le site est verrouillé : un double appui, un autre motif ou un second envoi au même moment retrouvent la demande déjà ouverte.
+            return $this->retraitOuvert($site, $mandat, $rubrique, $valide['target_key'], $valide['touche_commun'] ?? false)
+                ?? $this->envoyer($this->preparer($agent, $site, $mandat, $rubrique, 'retirer', $valide['target_key'], $valide['payload'], null, true, $valideMotif), $agent);
         }, 3);
+    }
+
+    /** L'école et NTanova gardent chacune la leur : refuser celle de l'une ne remet pas en ligne ce que l'autre cache. */
+    private function retraitOuvert(Campus $site, ?SchoolMembership $mandat, string $rubrique, string $cible, bool $commun): ?CampusSectionProposal
+    {
+        return CampusSectionProposal::query()->where(['section' => $rubrique, 'operation' => 'retirer', 'target_key' => $cible, 'urgent' => true])
+            ->where($commun ? ['institution_id' => $site->institution_id] : ['campus_id' => $site->id])
+            ->when($mandat === null, fn ($q) => $q->whereNull('membership_id'), fn ($q) => $q->where('membership_id', $mandat?->id)->where('membership_revision', $mandat?->revision))
+            ->whereIn('status', CampusSectionProposal::EN_COURS)->oldest()->first();
     }
 
     /**

@@ -3,6 +3,7 @@
 namespace App\Actions\Messages;
 
 use App\Models\PublicRequest;
+use App\Support\Enseignement;
 use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
@@ -54,20 +55,22 @@ final class Entretien
     {
         $alertes = [];
         if ($this->enRetard('purge', 26 * 60)) {
-            $alertes[] = 'Aucun passage de purge depuis 26 h. Demandes arrivées à échéance · '.$this->echus()->count();
+            $echus = $this->echus()->count();
+            $alertes[] = 'Les vieux messages ne s’effacent plus tout seuls depuis plus d’un jour.'
+                .($echus > 0 ? ' '.Enseignement::nombre($echus, 'message aurait dû partir.', 'messages auraient dû partir.') : '');
         }
         if (! config('contributions.alerte')) {
-            $alertes[] = 'Alertes par e-mail désactivées. Consulte régulièrement cette liste.';
+            $alertes[] = 'Aucun e-mail ne prévient quand un message arrive. Reviens voir cette liste.';
         } elseif ($this->enRetard('annonces', 30)) {
-            $alertes[] = 'Aucun passage d’envoi des alertes depuis 30 minutes.';
+            $alertes[] = 'Les e-mails qui préviennent d’un nouveau message ne partent plus depuis 30 minutes.';
         }
         $echecs = PublicRequest::query()->whereNotNull('notice_error')->whereNull('notified_at')->count();
         if ($echecs) {
-            $alertes[] = 'Alertes en échec · '.$echecs;
+            $alertes[] = Enseignement::nombre($echecs, 'message n’a pas été annoncé par e-mail.', 'messages n’ont pas été annoncés par e-mail.');
         }
         $limite = DB::table('public_request_quotas')->where('bucket', Plafonds::jour())->value('limit_at');
         if ($limite) {
-            $alertes[] = 'Plafond du jour atteint à '.Carbon::parse($limite)->timezone('Africa/Brazzaville')->format('H\hi').'.';
+            $alertes[] = 'Trop de messages aujourd’hui : le formulaire public s’est fermé à '.Carbon::parse($limite)->timezone('Africa/Brazzaville')->format('H\hi').'.';
         }
 
         return $alertes;

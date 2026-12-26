@@ -90,6 +90,8 @@ final class RubriqueController extends Controller
             'jour' => ContenuRubrique::jour(),
             'photosReleve' => $rubrique === 'photos' && ! $mandat && $acteur->peutEnInterne('decider')
                 ? $this->proposer->photosAChoisir($acteur, $site->id) : collect(),
+            // Le mot vient de la direction : sans compte, il ne se propose pas ; déjà en ligne, il se relit et se retire.
+            'motFerme' => ! $mandat && ! $this->representation->aUnCompte($site),
             'horairesEnCours' => $rubrique === 'enseignement'
                 ? PageProposal::query()->where('campus_id', $site->id)->whereIn('status', PageProposal::EN_COURS)->first() : null,
         ]);

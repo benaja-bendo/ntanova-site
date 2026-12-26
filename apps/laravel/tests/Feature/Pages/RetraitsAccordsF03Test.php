@@ -251,9 +251,12 @@ it('F03.3 & F03.4 : deux urgences simultanées maintiennent le masquage, retrait
         'thumb_sha256' => $sha,
     ]);
 
-    // F03.4 : Deux urgences simultanées sur le même numéro : refuser l'une garde le numéro masqué tant que l'autre est active !
+    // F03.4 : la même personne n'ouvre qu'une demande ; l'école et NTanova gardent chacune la leur, et refuser l'une garde le numéro masqué tant que l'autre est active.
     $u1 = app(ProposerRubrique::class)->retirerEnUrgence($mandat->user, $site->id, 'telephone', '242067778899', 'Urgence 1', $mandat->id);
     $u2 = app(ProposerRubrique::class)->retirerEnUrgence($mandat->user, $site->id, 'telephone', '+242 06 777 88 99', 'Urgence 2', $mandat->id);
+    expect($u2->id)->toBe($u1->id);
+    $u2 = app(ProposerRubrique::class)->retirerEnUrgence(agentInterne('fondateur'), $site->id, 'telephone', '242067778899', 'Urgence 2', null);
+    expect($u2->id)->not->toBe($u1->id);
 
     app(SuivreRubrique::class)->agir($decideur, $site->id, $u1->id, null, ['geste' => 'refuser', 'revision' => 1, 'message' => 'Doublon clos']);
 

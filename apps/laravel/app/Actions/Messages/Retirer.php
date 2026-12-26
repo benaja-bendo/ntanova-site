@@ -2,164 +2,213 @@
 
 namespace App\Actions\Messages;
 
+use App\Actions\Pages\ChangerPublication;
+use App\Actions\Pages\NumeroEnseigne;
+use App\Actions\Rubriques\ContenuRubrique;
+use App\Actions\Rubriques\ProposerRubrique;
+use App\Actions\Rubriques\PublierRubrique;
 use App\Models\Campus;
 use App\Models\CampusMedia;
-use App\Models\PublicationAgreement;
 use App\Models\PublicRequest;
 use App\Models\User;
-use Carbon\Carbon;
+use App\Support\Acces\Consequence;
+use App\Support\Demandes\Demande;
+use App\Support\TelephoneCongo;
 use DomainException;
 use Illuminate\Support\Arr;
 
-/** Les opérations de publication restent dans l'espace Écoles. Ici on vérifie et date chaque étape. */
-final class Retirer
+/**
+ * Une demande de retrait, de la vérification à la réponse, sans quitter le message. Le retrait lui-même reste celui des pages :
+ * mêmes droits, mêmes verrous, même trace.
+ */
+final readonly class Retirer
 {
-    public const CIBLES = [
-        'contact_public' => 'Contact autorisé', 'numero_enseigne' => 'Numéro de l’enseigne',
-        'photo' => 'Une photo', 'fiche' => 'Fiche entière', 'texte' => 'Information dans un texte',
+    /** Comment NTanova sait que la demande est légitime. */
+    public const CONTROLES = [
+        'numero' => 'Je lui ai parlé, depuis le numéro concerné', 'direction' => 'La direction de l’école, que nous connaissons déjà, le confirme', 'autre' => 'Autrement',
     ];
 
-    public const CONTROLES = [
-        'numero' => 'Échange depuis le numéro concerné', 'direction' => 'Direction déjà connue', 'autre' => 'Autre vérification',
-    ];
+    public const BOUTONS = ['telephone' => 'Retirer ce numéro', 'photos' => 'Retirer cette photo', 'page' => 'Retirer toute la page'];
+
+    public function __construct(
+        private ProposerRubrique $proposer,
+        private PublierRubrique $publier,
+        private ChangerPublication $pages,
+        private AvancerRetrait $avancer,
+        private NumeroEnseigne $enseigne,
+    ) {}
 
     public function etape(PublicRequest $message): ?string
     {
-        $retrait = $message->handling['removal'] ?? [];
-
         return match (true) {
             $message->kind !== 'retrait' || (bool) $message->decision => null,
-            ! isset($retrait['outcome']) => 'verifier',
-            ! isset($retrait['removed_at']) => 'retirer',
-            ! isset($retrait['publish_requested_at']) => 'publier',
-            default => 'constater',
+            ! isset($message->handling['removal']['outcome']) => 'verifier',
+            $this->avancer->enAttente($message) !== null => 'confirmer',
+            default => 'retirer',
         };
     }
 
-    /** @param array<string,mixed> $champs
-     * @return array<string,mixed> */
-    public function handle(PublicRequest $message, string $geste, array $champs, User $auteur): array
+    /**
+     * Ce que les familles voient encore et que cette demande peut faire retirer.
+     *
+     * @return list<array{quoi: string, cible: ?string, nom: string, photo: ?CampusMedia}>
+     */
+    public function visibles(PublicRequest $message, ?Campus $site, User $agent): array
+    {
+        if ($site === null || $this->etape($message) !== 'retirer' || ! Campus::query()->publiques()->whereKey($site->id)->exists()) {
+            return [];
+        }
+        $visibles = [];
+        foreach (AvancerRetrait::concerne($message, 'telephone') ? ContenuRubrique::numerosAffiches($site) : [] as $numero) {
+            if (! $this->enseigne->masque($site, $numero)) {
+                $visibles[] = ['quoi' => 'telephone', 'cible' => $numero, 'nom' => (string) TelephoneCongo::lisible($numero), 'photo' => null];
+            }
+        }
+        if (AvancerRetrait::concerne($message, 'photos')) {
+            $photos = CampusMedia::query()->visibles()->where(fn ($q) => $q->where('campus_id', $site->id)->orWhere('institution_id', $site->institution_id))->orderBy('sort_order')->orderBy('id')->get();
+            $noms = CampusMedia::noms($photos->toBase());
+            foreach ($photos as $photo) {
+                $visibles[] = ['quoi' => 'photos', 'cible' => $photo->id, 'nom' => $noms[$photo->id], 'photo' => $photo];
+            }
+        }
+        if (self::pageEntiere($message) && $agent->peutEnInterne('publier')) {
+            $visibles[] = ['quoi' => 'page', 'cible' => null, 'nom' => 'Toute la page', 'photo' => null];
+        }
+
+        return $visibles;
+    }
+
+    /** @param array<string,mixed> $champs */
+    public function handle(PublicRequest $message, string $geste, array $champs, User $auteur): void
     {
         $etape = $this->etape($message);
-        $retrait = $message->handling['removal'] ?? [];
-        $instant = now()->toIso8601String();
-        if ($etape === 'verifier' && $geste === 'verification_impossible') {
-            $message->decision = 'impossible_a_verifier';
-
-            return ['outcome' => 'impossible', 'checked_at' => $instant];
+        if ($etape === 'verifier' && in_array($geste, ['verifier', 'verification_impossible'], true)) {
+            $this->verifier($message, $geste, $champs);
+        } elseif ($etape === 'retirer' && $geste === 'retirer') {
+            $this->retirer($message, (string) ($champs['quoi'] ?? ''), (string) ($champs['cible'] ?? ''), $auteur);
+        } elseif ($etape === 'retirer' && $geste === 'fait') {
+            $this->constater($message, $champs, $auteur);
+        } else {
+            throw new DomainException($etape === 'verifier' && $geste === 'retirer'
+                ? 'Vérifie d’abord qui demande ce retrait.' : 'Ce geste ne correspond plus à cette demande. Relis où elle en est.');
         }
-        if ($etape === 'verifier' && $geste === 'verifier') {
-            $controle = $champs['controle'] ?? '';
-            $precisions = $champs['precisions'] ?? null;
-            if (! isset(self::CONTROLES[$controle]) || ($controle === 'autre') !== filled($precisions)) {
-                throw new DomainException('Précise comment tu as vérifié. La note est réservée à l’autre vérification.');
-            }
-            if (($message->contenu()['aRetirer'] ?? '') === 'fiche' && $controle !== 'direction') {
-                throw new DomainException('La direction doit confirmer un retrait de fiche entière.');
-            }
+    }
 
-            return ['outcome' => 'concernee', 'check_kind' => $controle, 'check_note' => $precisions, 'checked_at' => $instant];
-        }
-        if ($etape === 'retirer' && $geste === 'cibler') {
-            $cibles = $champs['cibles'] ?? [];
-            if (! $cibles || array_diff($cibles, array_keys(self::CIBLES))) {
-                throw new DomainException('Sélectionne les éléments à retirer.');
-            }
-            if (in_array('fiche', $cibles, true) && ($retrait['check_kind'] ?? '') !== 'direction') {
-                throw new DomainException('Vérifie le retrait de fiche avec la direction.');
-            }
-            $site = $message->campus_id ? Campus::withTrashed()->find($message->campus_id) : null;
-            if (array_diff($cibles, ['texte']) && ! $site) {
-                throw new DomainException('Rattache d’abord la demande au site concerné.');
-            }
-            $photo = $champs['photo'] ?? null;
-            if (in_array('photo', $cibles, true) !== filled($photo) ||
-                ($photo && (! $site || ! CampusMedia::query()->whereKey($photo)
-                    ->where(fn ($q) => $q->where('campus_id', $site->id)->orWhere('institution_id', $site->institution_id))->exists()))) {
-                throw new DomainException('Désigne la photo de ce site à retirer, uniquement si tu as choisi une photo.');
-            }
+    /** Ce que le bouton va faire, dit avant. */
+    public function consequence(PublicRequest $message, string $quoi, string $cible, User $agent): Consequence
+    {
+        $site = Campus::query()->with('institution')->findOrFail($message->campus_id);
+        $photo = $quoi === 'photos' ? CampusMedia::query()->find($cible) : null;
+        $seul = $agent->peutEnInterne('publier_sans_compte') || $quoi === 'page';
+        [$titre, $phrase] = match ($quoi) {
+            'telephone' => ['Retirer ce numéro', 'Les familles ne verront plus le numéro '.TelephoneCongo::lisible($cible).', tout de suite.'],
+            'photos' => ['Retirer cette photo', 'Les familles ne verront plus '.($photo?->kind === 'logo' ? 'le logo' : 'cette photo').', tout de suite.'],
+            default => ['Retirer toute la page', 'Les familles ne trouveront plus cette école sur le site, tout de suite.'],
+        };
 
-            return [...$retrait, 'targets' => $cibles, 'target_campus_id' => $site?->id, 'target_photo_id' => $photo];
-        }
-        if ($etape === 'retirer' && $geste === 'base') {
-            if (empty($retrait['targets'])) {
-                throw new DomainException('Désigne d’abord ce qui doit être retiré.');
-            }
-            if (in_array('texte', $retrait['targets'], true) && empty($champs['texteRelu'])) {
-                throw new DomainException('Confirme la relecture du texte après son retrait.');
-            }
-            $this->verifierAbsence($retrait);
-            // Ce journal survit à la purge. Aucun nom, texte, numéro ou identifiant de demande.
-            activity('retraits')->causedBy($auteur)->event('retrait')->withProperties([
-                'site' => $retrait['target_campus_id'] ?? null, 'elements' => $retrait['targets'],
-            ])->log('Retrait constaté en base');
-
-            return [...$retrait, 'removed_at' => $instant];
-        }
-        if ($etape === 'publier' && $geste === 'publier') {
-            $this->verifierAbsence($retrait);
-
-            return [...$retrait, 'publish_requested_at' => $instant, 'publish_run' => $champs['execution'] ?? null];
-        }
-        if ($etape === 'constater' && $geste === 'constater') {
-            $this->verifierAbsence($retrait);
-            $depart = Carbon::parse($retrait['publish_requested_at'])->timezone('Africa/Brazzaville')->toDateString();
-            $aujourdhui = now('Africa/Brazzaville')->toDateString();
-            foreach (['production', 'essai'] as $adresse) {
-                if (empty($champs[$adresse]) || $champs[$adresse] < $depart || $champs[$adresse] > $aujourdhui) {
-                    throw new DomainException('Indique les deux dates de constat, entre la demande de publication et aujourd’hui.');
-                }
-            }
-            $message->decision = 'retiree';
-
-            return [...$retrait, 'production_seen_on' => $champs['production'], 'essai_seen_on' => $champs['essai'], 'seen_at' => $instant];
-        }
-
-        throw new DomainException('Cette étape ne correspond pas au retrait en cours.');
+        return new Consequence(
+            titre: $titre, phrase: $phrase,
+            reperes: ['École' => implode(' · ', array_filter([$site->institution->name, Demande::lieu($site)])),
+                'Demande vérifiée' => self::CONTROLES[$message->handling['removal']['check_kind'] ?? ''] ?? 'Oui'],
+            bouton: self::BOUTONS[$quoi] ?? $titre,
+            details: array_values(array_filter([
+                $quoi === 'page' ? 'Ses photos, ses prix, ses numéros et ses formations partent avec la page.' : null,
+                $seul ? 'La demande de cette personne compte comme première décision, la tienne comme seconde.' : 'Une autre personne devra confirmer ce retrait.',
+                'Pour revenir en arrière, il faudra deux personnes.',
+            ])),
+            alerte: $photo?->kind === 'logo' ? 'Le logo est le même sur toutes les pages de cette école : il partira de toutes.' : null,
+            retire: true,
+        );
     }
 
     /** @param array<string,mixed> $retrait
      * @return array<string,mixed> */
     public function rouvrir(array $retrait): array
     {
-        return ($retrait['outcome'] ?? '') === 'concernee'
-            ? Arr::only($retrait, ['outcome', 'check_kind', 'check_note', 'checked_at', 'targets', 'target_campus_id', 'target_photo_id'])
-            : [];
+        return ($retrait['outcome'] ?? '') === 'concernee' ? Arr::only($retrait, ['outcome', 'check_kind', 'check_note', 'checked_at', 'checked_by']) : [];
     }
 
-    /** @param array<string,mixed> $retrait */
-    public function verifierAbsence(array $retrait): void
+    private static function pageEntiere(PublicRequest $message): bool
     {
-        $id = $retrait['target_campus_id'] ?? null;
-        $site = $id ? Campus::query()->publiques()->sharedLock()->find($id) : null;
-        foreach ($retrait['targets'] ?? [] as $cible) {
-            $visible = match ($cible) {
-                'fiche' => (bool) $site,
-                'numero_enseigne' => $site && filled($site->signboard_phone),
-                'contact_public' => $site && (filled($site->public_phone)
-                    || PublicationAgreement::query()->affiches()->where('campus_id', $site->id)->where('section', 'telephone')->get()->contains(fn ($accord) => ! $accord->expire() && $accord->intact())),
-                'photo' => $this->photoVisible($retrait['target_photo_id'] ?? null),
-                'texte' => false,
-                default => true,
-            };
-            if ($visible) {
-                throw new DomainException('Le retrait est encore à faire dans les fiches. Un élément désigné reste publié.');
+        return ($message->handling['removal']['check_kind'] ?? '') === 'direction' && ($message->contenu()['aRetirer'] ?? '') === 'fiche';
+    }
+
+    /** @param array<string,mixed> $champs */
+    private function verifier(PublicRequest $message, string $geste, array $champs): void
+    {
+        $instant = now()->toIso8601String();
+        if ($geste === 'verification_impossible') {
+            $message->decision = 'impossible_a_verifier';
+            $message->handling = ['removal' => ['outcome' => 'impossible', 'checked_at' => $instant]] + $message->handling;
+
+            return;
+        }
+        $controle = $champs['controle'] ?? '';
+        $precisions = $champs['precisions'] ?? null;
+        if (! isset(self::CONTROLES[$controle])) {
+            throw new DomainException('Dis d’abord comment tu as vérifié qui écrit.');
+        }
+        if ($controle === 'autre' && blank($precisions)) {
+            throw new DomainException('Écris en quelques mots comment tu as vérifié.');
+        }
+        if (($message->contenu()['aRetirer'] ?? '') === 'fiche' && $controle !== 'direction') {
+            throw new DomainException('Pour retirer toute la page, c’est la direction de l’école qui doit confirmer.');
+        }
+        $message->handling = ['removal' => ['outcome' => 'concernee', 'check_kind' => $controle,
+            'check_note' => $controle === 'autre' ? $precisions : null, 'checked_at' => $instant]] + $message->handling;
+    }
+
+    private function retirer(PublicRequest $message, string $quoi, string $cible, User $auteur): void
+    {
+        $site = $message->campus_id ? Campus::query()->find($message->campus_id) : null;
+        if ($site === null) {
+            throw new DomainException('Dis d’abord de quelle école il s’agit.');
+        }
+        if ($quoi === 'page') {
+            if (! self::pageEntiere($message)) {
+                throw new DomainException('Toute la page ne se retire que si la direction de l’école l’a demandé.');
             }
+            $this->pages->handle($auteur, $site->id, $site->page_version, self::motif($message), true, demandee: true);
+            $this->avancer->noter($message, $auteur);
+
+            return;
+        }
+        if (! isset(self::BOUTONS[$quoi]) || ! AvancerRetrait::concerne($message, $quoi)) {
+            throw new DomainException('Cette personne n’a pas demandé de retirer cela.');
+        }
+        $retrait = $this->proposer->retirerEnUrgence($auteur, $site->id, $quoi, $cible, self::motif($message), null);
+        if ($retrait->public_request_id === null) {
+            $retrait->forceFill(['public_request_id' => $message->id])->save();
+        }
+        // La demande vérifiée est la première décision. Seul le fondateur peut prendre la seconde sur son propre retrait.
+        if ($auteur->peutEnInterne('publier_sans_compte')) {
+            $this->publier->clorePourDemande($auteur, $retrait->id, $message);
+            $this->avancer->finir($message, $auteur);
         }
     }
 
-    private function photoVisible(?string $identifiant): bool
+    /** L'information n'a pas de bouton : un texte, un prix. La personne qui l'a retirée l'a relu. @param array<string,mixed> $champs */
+    private function constater(PublicRequest $message, array $champs, User $auteur): void
     {
-        if (! $identifiant) {
-            return true;
+        if (($restes = $this->avancer->restes($message)) !== []) {
+            throw new DomainException('Ce numéro reste écrit dans : '.implode(', ', $restes).'. Corrige d’abord ce texte.');
         }
-        $media = CampusMedia::query()->actifs()->sharedLock()->find($identifiant);
-        if (! $media) {
-            return false;
+        if ($this->avancer->revenu($message)) {
+            throw new DomainException('Cette information se voit encore sur la page.');
         }
-        $sites = Campus::query()->publiques();
+        if (empty($champs['relu'])) {
+            throw new DomainException('Relis la page, puis coche la case.');
+        }
+        $this->avancer->noter($message, $auteur);
+    }
 
-        return $media->campus_id ? $sites->whereKey($media->campus_id)->exists()
-            : $sites->where('institution_id', $media->institution_id)->exists();
+    /** Ce que garde le retrait. Ni nom, ni texte, ni référence : il survit au message. */
+    private static function motif(PublicRequest $message): string
+    {
+        return 'Demandé par une personne vérifiée. '.match ($message->handling['removal']['check_kind'] ?? '') {
+            'numero' => 'NTanova lui a parlé depuis le numéro concerné.',
+            'direction' => 'La direction de l’école l’a confirmé.',
+            default => 'NTanova a vérifié autrement.',
+        };
     }
 }

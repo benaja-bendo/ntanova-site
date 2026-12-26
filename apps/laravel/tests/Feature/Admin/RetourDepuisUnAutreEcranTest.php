@@ -6,7 +6,6 @@ use App\Models\CampusCycle;
 use App\Models\CampusPublicationProposal;
 use App\Models\GovernanceCase;
 use App\Models\PublicationAgreement;
-use App\Models\PublicRequest;
 use App\Models\RelayApplication;
 use App\Models\RepresentationRequest;
 use App\Models\User;
@@ -134,16 +133,16 @@ test('un message s’ouvre en un appui, reste ouvert le temps de ses gestes, pui
     expect($message->refresh()->opened_at)->toBeNull();
 
     $ecran = ouvrirAilleurs($agent, $adresse, 'Ouvrir le message');
-    expect($message->refresh()->opened_at)->not->toBeNull()->and(texteDe($ecran))->toContain('Question fictive')->not->toContain('Ouvrir la demande');
-    foreach (['Mettre en attente' => [], 'Reprendre le traitement' => [], 'Enregistrer la décision' => ['decision' => 'traitee']] as $geste => $champs) {
-        $ecran = suivie(appuyer($agent, $ecran, $geste, $champs));
-        expect($ecran->querySelector('main [data-filtre]'))->toBeNull()->and(texteDe($ecran))->toContain('Geste enregistré.')
+    expect($message->refresh()->opened_at)->not->toBeNull()->and(texteDe($ecran))->toContain('Question fictive')->not->toContain('Ouvrir le message')->not->toContain('Geste enregistré');
+    foreach (['Mettre en attente' => 'Mis en attente.', 'Reprendre ce message' => 'Tu as repris ce message.'] as $geste => $dit) {
+        $ecran = suivie(appuyer($agent, $ecran, $geste, []));
+        expect($ecran->querySelector('main [data-filtre]'))->toBeNull()->and(texteDe($ecran))->toContain($dit)
             ->and(lienDeRetour($ecran))->toBe(route('admin', ['filtre' => 'messages', 'suite' => $cle]).'#ligne-'.$cle);
     }
     // Déjà ouvert : un simple lien.
     expect(accueil($agent, $adresse)->querySelector('main [data-principal] a'))->not->toBeNull();
-    $page = suivie(appuyer($agent, $ecran, 'Clore la demande'));
-    expect(endroit($page))->toBe(['messages', $suite, false])->and(texteDe($page))->toContain('Geste enregistré.');
+    $page = suivie(appuyer($agent, $ecran, 'Classer ce message'));
+    expect(endroit($page))->toBe(['messages', $suite, false])->and(texteDe($page))->toContain('C’est classé.');
 });
 
 test('une école absente garde la place jusqu’à la création de l’école, puis rend la liste', function () {
@@ -267,12 +266,10 @@ test('une demande décidée entre-temps ailleurs le dit dans la liste, et un dou
     expect(texteDe(suivie(appuyer($agent, $page, 'Ouvrir le message'))))->toContain('Question fictive');
 });
 
-test('un compte qui ne peut pas ouvrir un message garde un simple lien, jamais un bouton refusé', function () {
-    [$cle] = demandeDe('contact', 'recue');
-    $agent = agentInterne('fondateur');
-    $page = accueil($agent, ['demande' => $cle]);
-    ouvrirEnInterne($agent, $page->querySelector('main [data-principal] a')->getAttribute('href'))->assertOk();
-    expect(PublicRequest::query()->whereNotNull('opened_at')->count())->toBe(0);
+test('le rôle fondateur ouvre un message en un appui, comme un administrateur', function () {
+    [$cle, $message] = demandeDe('contact', 'recue');
+    $ecran = ouvrirAilleurs(agentInterne('fondateur'), ['demande' => $cle], 'Ouvrir le message');
+    expect(texteDe($ecran))->toContain('Question fictive')->and($message->refresh()->opened_at)->not->toBeNull();
 });
 
 test('annuler dans le suivi d’un écran ouvert depuis un dossier garde le chemin du dossier', function (string $source, string $route) {

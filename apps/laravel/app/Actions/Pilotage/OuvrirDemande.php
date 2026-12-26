@@ -3,7 +3,6 @@
 namespace App\Actions\Pilotage;
 
 use App\Actions\Ecoles\VerifierRepresentationSite;
-use App\Enums\Role;
 use App\Http\Middleware\RetourATraiter;
 use App\Models\AccessCase;
 use App\Models\Campus;
@@ -89,7 +88,7 @@ final class OuvrirDemande
             $phrase .= ' '.AccessCase::NOM_CACHE;
         }
         if ($principal && $source === 'messages') {
-            [$phrase, $principal] = $this->message($id, $acteur, $phrase, $principal, $emportee);
+            [$phrase, $principal] = $this->message($id, $phrase, $principal, $emportee);
         }
 
         return ['vue' => 'admin.a-traiter.ailleurs', 'donnees' => ['demande' => new Demande(
@@ -109,14 +108,12 @@ final class OuvrirDemande
      *
      * @return array{string, Geste}
      */
-    private function message(string $id, User $acteur, string $phrase, Geste $lien, Place $place): array
+    private function message(string $id, string $phrase, Geste $lien, Place $place): array
     {
         $message = PublicRequest::query()->select(['id', 'opened_at', 'row_version'])->findOrFail($id);
 
         return match (true) {
             $message->opened_at !== null => ['Ce message est déjà ouvert. Relis-le, puis continue.', $lien],
-            // Son écran dit alors ce qui manque : pas de bouton refusé ici.
-            ! $acteur->hasRole(Role::Administrateur) => [$phrase, $lien],
             default => [$phrase, new Geste($lien->libelle, $place->sur(route('admin.messages.agir', $id)), ['geste' => 'ouvrir', 'version' => $message->row_version])],
         };
     }

@@ -26,6 +26,6 @@ Route::middleware(['auth', 'verified', 'administration', 'role:administrateur|fo
     ->group(function () {
         Route::get('/', 'index')->name('index');
         Route::get('/{reference}', 'detail')->name('detail');
-        Route::post('/{reference}', 'agir')->middleware(['throttle:60,1', 'retour.a-traiter'])->name('agir');
+        Route::post('/{reference}', 'agir')->middleware(['throttle:60,1', 'retour.a-traiter', 'relire'])->name('agir');
         Route::post('/{reference}/ecole', 'ecole')->middleware(['throttle:60,1', 'retour.a-traiter'])->name('ecole');
     });

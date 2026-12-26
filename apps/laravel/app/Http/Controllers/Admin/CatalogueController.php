@@ -20,7 +20,6 @@ use App\Actions\Pilotage\RubriquesDuDossier;
 use App\Actions\Recherche\TexteRecherche;
 use App\Actions\Recherche\TrouverEcole;
 use App\Enums\Publication;
-use App\Enums\Role;
 use App\Http\Controllers\Controller;
 use App\Models\Campus;
 use App\Models\CampusPublicationProposal;
@@ -117,7 +116,7 @@ final class CatalogueController extends Controller
     private function message(Request $request): ?array
     {
         $reference = $request->old('message');
-        $message = is_string($reference) && $request->user()->hasRole(Role::Administrateur) ? PublicRequest::query()->where('kind', 'absente')->find($reference) : null;
+        $message = is_string($reference) && $request->user()->traiteLesMessages() ? PublicRequest::query()->where('kind', 'absente')->find($reference) : null;
 
         return $message ? ['reference' => $message->id,
             'niveaux' => implode(', ', array_intersect_key(Formulaire::NIVEAUX, array_flip($message->contenu()['niveaux'] ?? [])))] : null;

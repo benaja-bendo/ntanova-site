@@ -1,3 +1,4 @@
+@use('App\Actions\Ecoles\VerifierRepresentationSite')
 @use('App\Actions\Pages\PublierBrouillon')
 @use('App\Actions\Rubriques\ContenuRubrique')
 @use('App\Actions\Rubriques\ElementRubrique')
@@ -77,7 +78,7 @@
 
     @unless ($mandat)
     <nav aria-label="Toutes les rubriques de ce site">
-        @foreach (CampusSectionProposal::RUBRIQUES as $cle => $libelle)
+        @foreach (array_diff_key(CampusSectionProposal::RUBRIQUES, $motFerme && $rubrique !== 'mot_direction' && blank($site->statement_body) ? ['mot_direction' => true] : []) as $cle => $libelle)
             @if ($cle === $rubrique)
                 <strong>{{ $libelle }}</strong>
             @else
@@ -245,7 +246,10 @@
         @endforelse
     @endif
 
-    @if ($rubrique === 'mot_direction' && ! $peutCommun)
+    @if ($rubrique === 'mot_direction' && $motFerme)
+        <p>{{ VerifierRepresentationSite::MOT_SANS_COMPTE }}</p>
+        <x-erreur champ="rubrique" viser/>
+    @elseif ($rubrique === 'mot_direction' && ! $peutCommun)
         {{-- Un formulaire qui finirait en refus ne se montre pas. --}}
         <section class="dossier" id="qui-ecrit" aria-labelledby="formulaire-rubrique">
             <h2 id="formulaire-rubrique">Qui peut écrire ce mot ?</h2>

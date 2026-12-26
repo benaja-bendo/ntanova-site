@@ -2,6 +2,7 @@
 
 namespace App\Actions\Pilotage;
 
+use App\Actions\Ecoles\VerifierRepresentationSite;
 use App\Actions\Pages\NumeroPublic;
 use App\Actions\Rubriques\ContenuRubrique;
 use App\Enums\Publication;
@@ -35,7 +36,7 @@ final class RubriquesDuDossier
     /** Prix et numéro ne paraissent qu'avec l'accord de l'école. */
     private const SOUS_ACCORD = ['frais', 'telephone'];
 
-    public function __construct(private ListesDuCatalogue $listes, private NumeroPublic $numero) {}
+    public function __construct(private ListesDuCatalogue $listes, private NumeroPublic $numero, private VerifierRepresentationSite $representation) {}
 
     /**
      * @param  array<string, mixed>  $publique
@@ -45,9 +46,15 @@ final class RubriquesDuDossier
      */
     public function groupes(Campus $site, array $publique, array $gestes, Place $ici, array $attentes): array
     {
+        $valeurs = $this->valeurs($site, $publique);
+        // Le mot vient de la direction : sans compte, le dossier ne propose pas de l'écrire.
+        if (blank($valeurs['Confiance et vie de l’école']['mot_direction']) && ! isset($attentes['mot_direction']) && ! $this->representation->aUnCompte($site)) {
+            unset($valeurs['Confiance et vie de l’école']['mot_direction']);
+        }
+
         return array_map(fn (array $rubriques): array => array_map(fn (string $cle, ?string $valeur): array => [
             'cle' => $cle, 'titre' => $this->titre($cle), 'valeur' => $valeur, 'adresse' => $this->adresse($site, $cle, $gestes, $ici), 'attente' => $attentes[$cle] ?? null,
-        ], array_keys($rubriques), $rubriques), $this->valeurs($site, $publique));
+        ], array_keys($rubriques), $rubriques), $valeurs);
     }
 
     /**

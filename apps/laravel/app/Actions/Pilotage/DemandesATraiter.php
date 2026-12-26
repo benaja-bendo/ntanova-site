@@ -2,7 +2,6 @@
 
 namespace App\Actions\Pilotage;
 
-use App\Enums\Role;
 use App\Models\AccessCase;
 use App\Models\Campus;
 use App\Models\CampusPublicationProposal;
@@ -134,7 +133,7 @@ final class DemandesATraiter
 
     private function messages(User $acteur): bool
     {
-        return $acteur->hasAnyRole([Role::Administrateur->value, Role::Fondateur->value]);
+        return $acteur->traiteLesMessages();
     }
 
     /**
@@ -195,7 +194,9 @@ final class DemandesATraiter
             }
         }
         if ($messages) {
-            $branches[] = $branche(PublicRequest::query()->whereNull('closed_at')->whereNull('spam_since'), 'messages',
+            // Le retrait lancé depuis un message attend une autre personne : une seule ligne, la sienne.
+            $branches[] = $branche(PublicRequest::query()->whereNull('closed_at')->whereNull('spam_since')->whereNotExists(CampusSectionProposal::query()
+                ->whereColumn('public_request_id', 'public_requests.id')->whereIn('status', CampusSectionProposal::EN_COURS)->toBase()), 'messages',
                 "case when kind = 'retrait' then 'verifier' else 'messages' end", "case when kind = 'retrait' then ".self::RETRAIT.' else '.self::MESSAGE.' end', 'received_at', "state = 'en_attente'");
         }
 

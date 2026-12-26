@@ -72,6 +72,8 @@ beforeEach(function () {
 });
 
 test('trois corrections de la même rubrique laissent une seule demande, la dernière, et les autres dans l’historique', function (string $rubrique, array $champs, string $cle, array $valeurs, string $avant) {
+    // NTanova ne prépare ce mot que pour une école qui a un compte.
+    $rubrique === 'mot_direction' && SchoolMembership::factory()->directeurDuSite($this->site)->create();
     foreach ($valeurs as $valeur) {
         ($this->ecrire)([$cle => $valeur] + $champs + ['declared_on' => $this->jour], $rubrique)->assertSessionHasNoErrors();
     }
@@ -105,6 +107,7 @@ test('le formulaire repart de la demande en attente et le dit : corriger le quar
 });
 
 test('renvoyer sans y toucher le formulaire qui repart d’une demande ne crée rien', function (string $rubrique, array $champs) {
+    $rubrique === 'mot_direction' && SchoolMembership::factory()->directeurDuSite($this->site)->create();
     ($this->ecrire)($champs, $rubrique)->assertSessionHasNoErrors();
     $this->travel(1)->days();
     ($this->ecrire)(($this->saisie)($rubrique), $rubrique)->assertSessionHasNoErrors();
@@ -160,6 +163,7 @@ test('écrire ce que dit déjà la page explique quoi faire de la demande qui at
 });
 
 test('un retrait et un nouveau mot de la direction ne s’opposent pas : le dernier geste compte', function () {
+    SchoolMembership::factory()->directeurDuSite($this->site)->create();
     $this->site->forceFill(['statement_body' => 'Ancien mot.', 'statement_stated_on' => '2026-11-01'])->save();
     ($this->ecrire)(['statement_body' => 'Nouveau mot.', 'statement_stated_on' => $this->jour], 'mot_direction')->assertSessionHasNoErrors();
     ($this->ntanova)()->post(route('admin.rubriques.retirer', [$this->site, 'mot_direction']), ['cible' => 'mot'])->assertSessionHasNoErrors();

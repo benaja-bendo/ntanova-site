@@ -1,32 +1,38 @@
-@use('App\Actions\Messages\Formulaire')
+@use('App\Actions\Messages\MotsDesMessages')
 @use('App\Actions\Messages\Traiter')
-<x-mise-en-page titre="Messages reçus">
+@use('App\Support\Enseignement')
+<x-mise-en-page titre="Messages">
     <x-ui.vers-a-traiter/>
-    @foreach($alertes as $alerte)<x-ui.message ton="succes">{{ $alerte }}</x-ui.message>@endforeach
-    <form method="get">
-        <label for="nature">Type de demande</label>
-        <select id="nature" name="nature">
-            <option value="">Tous les types</option>
-            @foreach(Formulaire::NATURES as $code=>$nom)<option value="{{ $code }}" @selected($nature===$code)>{{ $nom }}</option>@endforeach
-        </select>
-        <label for="etat">État</label>
-        <select id="etat" name="etat">
-            @foreach(['a_traiter'=>'À traiter','tous'=>'Tous les états']+Traiter::ETATS as $code=>$nom)<option value="{{ $code }}" @selected($etat===$code)>{{ $nom }}</option>@endforeach
-        </select>
-        <label for="reference">Référence exacte, tous états confondus</label>
-        <input id="reference" name="reference" maxlength="11" value="{{ $reference }}">
-        <button>Rechercher</button>
-    </form>
-    <h2>{{ $messages->total() }} demande(s)</h2>
-    @forelse($messages as $message)
-        <x-ui.ligne href="{{ route('admin.messages.detail',$message) }}">
-            <strong>{{ Formulaire::NATURES[$message->kind] }} · {{ $message->id }}</strong>
-            <span>{{ $message->received_at->timezone('Africa/Brazzaville')->format('d/m/Y H:i') }} · {{ Traiter::ETATS[$message->state] }}</span>
-            @if($message->reply_state==='a_faire')<span>Réponse attendue</span>@endif
-            @if($message->notice_error)<span>Alerte à vérifier</span>@endif
-        </x-ui.ligne>
-    @empty
-        <x-ui.vide>Aucune demande pour ces critères.</x-ui.vide>
-    @endforelse
+    @php($garde = array_filter(['etat' => $etat === 'a_traiter' ? null : $etat]))
+    <x-ui.filtres :choix="MotsDesMessages::FILTRES" :nombres="$nombres" :actif="$reference !== '' ? '' : ($nature ?: null)" nom="Filtrer les messages"
+        :adresses="['tout' => route('admin.messages.index', $garde)] + array_map(fn (string $cle): string => route('admin.messages.index', ['nature' => $cle] + $garde), array_combine(array_keys(MotsDesMessages::FILTRES), array_keys(MotsDesMessages::FILTRES)))"/>
+    <h2>@if ($reference !== '')Le message cherché @elseif ($etat === 'a_traiter')À traiter @elseif ($etat === 'close')Classés @elseif ($etat === 'indesirable')Indésirables @else Tous les messages @endif</h2>
+    <ul class="liste-messages">
+        @forelse ($messages as $message)
+            @php($ecole = $message->campus)
+            <li>
+                <a href="{{ route('admin.messages.detail', $message) }}"><strong>{{ MotsDesMessages::NATURES[$message->kind] }}</strong></a>
+                @if ($message->closed_at === null && $message->kind === 'retrait')<x-ui.etat ton="urgent">Urgent</x-ui.etat>@endif
+                @if ($message->state !== 'recue')<x-ui.etat :ton="$message->state === 'close' ? 'publie' : 'attente'">{{ Traiter::ETATS[$message->state] }}</x-ui.etat>@endif
+                @if ($ecole)<p><a href="{{ route('admin.catalogue.site', $ecole) }}">{{ implode(' · ', array_filter([$ecole->institution?->name, $ecole->label, $ecole->city])) }}</a></p>@endif
+                <p class="indication">Reçu le {{ Enseignement::date($message->received_at) }}@if ($message->reply_state === 'a_faire') · Une réponse est attendue @endif @if ($message->notice_error && ! $message->notified_at) · Aucun e-mail ne l’a annoncé @endif<br>Référence {{ $message->id }}</p>
+            </li>
+        @empty
+            <li><x-ui.vide>{{ $reference !== '' ? 'Aucun message ne porte cette référence.' : ($etat === 'a_traiter' ? 'Aucun message à traiter ici.' : 'Aucun message ici.') }}</x-ui.vide></li>
+        @endforelse
+    </ul>
     {{ $messages->links() }}
+    @foreach ($alertes as $alerte)<x-ui.message>{{ $alerte }}</x-ui.message>@endforeach
+    <details class="detail-fiche" @if ($reference !== '') open @endif>
+        <summary>Retrouver un message</summary>
+        <p>
+            @foreach (['a_traiter' => 'À traiter', 'close' => 'Classés', 'indesirable' => 'Indésirables', 'tous' => 'Tous'] as $code => $nom)
+                <a class="lien-compte" href="{{ route('admin.messages.index', array_filter(['etat' => $code === 'a_traiter' ? null : $code, 'nature' => $nature])) }}" @if ($reference === '' && $etat === $code) aria-current="true" @endif>{{ $nom }}</a>
+            @endforeach
+        </p>
+        <form method="get">
+            <x-ui.champ nom="reference" libelle="Référence du message" aide="Celle que la personne a reçue, par exemple C-7KQ2-M9XA." maxlength="20" autocomplete="off" value="{{ $reference }}"/>
+            <x-ui.bouton second>Chercher</x-ui.bouton>
+        </form>
+    </details>
 </x-mise-en-page>

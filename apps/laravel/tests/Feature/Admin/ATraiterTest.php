@@ -258,11 +258,14 @@ test('une ligne se comprend sans l’ouvrir : qui, quoi, où ; ni contact, ni pe
     expect(PublicRequest::query()->whereNotNull('opened_at')->count())->toBe(0)->and(DB::table('activity_log')->count())->toBe($avant);
 });
 
-test('qui ne peut pas ouvrir un message n’en lit pas les premiers mots dans la liste', function () {
+test('seuls l’administrateur et le fondateur trouvent un message dans la liste, avec ses premiers mots', function () {
     messageATraiter('contact', 'recue');
-    ouvrirEnInterne(agentInterne('fondateur'), route('admin'))->assertOk()->assertSeeText('Un message pour NTanova')->assertDontSee('Question fictive');
-    DB::table('public_requests')->update(['opened_at' => now(), 'state' => 'ouverte']);
-    ouvrirEnInterne(agentInterne('fondateur'), route('admin'))->assertOk()->assertSee('« Question fictive »');
+    foreach (['fondateur', 'administrateur'] as $role) {
+        ouvrirEnInterne(agentInterne($role), route('admin'))->assertOk()->assertSee('« Question fictive »');
+    }
+    foreach (['relecteur', 'decideur', 'publication', 'gestionnaire_acces', 'assistance'] as $role) {
+        ouvrirEnInterne(agentInterne($role), route('admin'))->assertOk()->assertDontSee('Question fictive')->assertDontSeeText('Un message pour NTanova');
+    }
 });
 
 test('vingt messages, candidatures et relevés ne coûtent pas une requête de plus que trois', function () {

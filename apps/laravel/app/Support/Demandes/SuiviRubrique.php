@@ -73,6 +73,8 @@ final readonly class SuiviRubrique
 
         $avecElle = ($photo ? 'Cette photo' : 'Ce changement').' paraîtra avec '.$site->miseEnLigne().' de la page.';
 
+        $revient = $ouverte && $item->urgent ? app(RetourEnLigne::class)->quoi($item, $site) : null;
+
         $principal = match (true) {
             $conflit !== null => null,
             $mandat && $statut === 'a_confirmer' => $auteur || ! $peutRepondre ? null
@@ -123,10 +125,12 @@ final readonly class SuiviRubrique
             // Le message de conflit et les boutons lisent les mêmes droits : l'un n'annonce jamais un geste absent de l'autre.
             peutPreciser: $conflit === null && $peut('relecture') && ! $participe && ! $assistee && ! $aTransmettre && in_array($statut, ['envoyee', 'acceptee'], true),
             peutRefuser: $peut('decision') && ! $participe && ! $assistee && ($statut === 'envoyee' || $conflit !== null),
-            peutAnnuler: $mandat ? $participe && $ouverte : $peut('relecture') && $ouverte && ($assistee ? $auteur || $peut('decision') : ! $item->membership_id && $auteur),
+            peutAnnuler: $mandat ? $participe && $ouverte : $peut('relecture') && $ouverte && ($assistee ? $auteur || $peut('decision') : ! $item->membership_id && $auteur)
+                // Annuler remettrait l'information en ligne : c'est à une autre personne de refuser.
+                && $revient === null,
             peutRepondre: $peutRepondre, aPublier: $aPublier, avecLaPage: $avecLaPage, aTransmettre: $aTransmettre,
             visiteSeule: $element->visiteSeule($item, $site), conflit: $conflit, photo: $photo,
-            revient: $ouverte && $item->urgent ? app(RetourEnLigne::class)->quoi($item, $site) : null,
+            revient: $revient,
         );
     }
 

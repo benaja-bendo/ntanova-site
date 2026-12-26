@@ -37,6 +37,9 @@ final class VerifierRepresentationSite
     /** L'école a un compte, mais personne ne peut répondre en ce moment. */
     public const PERSONNE = 'Personne dans cette école ne peut confirmer sa page aujourd’hui : son accès est suspendu, pas encore ouvert, ou ne couvre pas toute la page.';
 
+    /** Le mot vient de la direction : sans compte, personne ne l'écrit à sa place. */
+    public const MOT_SANS_COMPTE = 'Cette école n’a pas encore de compte. Ce mot vient de sa direction : NTanova ne l’écrit pas à sa place.';
+
     /** Un accès suspendu ou à venir reste un compte : personne ne décide à la place de cette école. */
     public function aUnCompte(Campus $site): bool
     {

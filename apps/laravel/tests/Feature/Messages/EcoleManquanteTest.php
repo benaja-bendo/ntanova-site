@@ -121,7 +121,7 @@ test('cinq brouillons qui ressemblent ne cachent pas la fiche publiée', functio
 test('un message devient une école en brouillon sans rien ressaisir, puis se clôt', function () {
     $message = messageOuvert('École du Pont', 'Dolisie', ['repere' => 'Après le pont, à gauche', 'niveaux' => ['P', 'C'], 'autreChose' => 'Portail vert']);
     $this->get(route('admin.messages.detail', $message))->assertSeeText('Créer cette école')
-        ->assertSeeText('Formulaire ouvert directement')->assertSeeText('Primaire')->assertSeeText('Non, je ne souhaite pas de réponse');
+        ->assertSeeText('Formulaire ouvert directement')->assertSeeText('Primaire')->assertSeeText('Aucune réponse demandée');
 
     $this->followingRedirects();
     $creation = versLaCreation($message)->assertSeeText($message->id)->assertSeeText('Primaire');
@@ -146,12 +146,12 @@ test('un message devient une école en brouillon sans rien ressaisir, puis se cl
 
 test('aucune coordonnée de la personne ne quitte le dossier du message', function () {
     $message = messageOuvert('École du Pont', 'Dolisie', ['reponse' => 'whatsapp', 'coordonnee' => '06 000 00 00', 'autreChose' => 'Demander Fictive au portail']);
-    $this->get(route('admin.messages.detail', $message))->assertSee('242060000000');
+    $this->get(route('admin.messages.detail', $message))->assertSee('+242 06 000 00 00');
     $this->followingRedirects();
-    $creation = versLaCreation($message)->assertDontSee(['242060000000', 'Demander Fictive']);
+    $creation = versLaCreation($message)->assertDontSee(['242060000000', '06 000 00 00', 'Demander Fictive']);
     $this->post(route('admin.catalogue.creer'), ['type' => 'privee'] + saisieDeCreation($creation))->assertSessionHasNoErrors();
     $site = Campus::query()->sole();
-    $this->get(route('admin.catalogue.site', $site))->assertOk()->assertSee($message->id)->assertDontSee(['242060000000', 'Demander Fictive']);
+    $this->get(route('admin.catalogue.site', $site))->assertOk()->assertSee($message->id)->assertDontSee(['242060000000', '06 000 00 00', 'Demander Fictive']);
 
     // La personne attend une réponse : le message garde son école mais ne se clôt pas seul.
     expect($message->refresh()->only(['campus_id', 'state', 'decision', 'reply_state']))
@@ -204,8 +204,7 @@ test('un message traité entre-temps, d’une autre nature ou lu sans droit ne c
     $envoi = ['nom' => 'École du Pont', 'type' => 'privee', 'ville' => 'Dolisie', 'compare' => '1', 'message' => $message->id];
     versLaCreation($message->forceFill(['row_version' => 1]), ['reponse' => 'meme:'.Str::uuid()])->assertNotFound();
     $message->refresh();
-    $this->post(route('admin.messages.agir', $message), ['geste' => 'decider', 'decision' => 'introuvable', 'version' => $message->row_version])->assertSessionHasNoErrors();
-    $this->post(route('admin.messages.agir', $message), ['geste' => 'clore', 'version' => $message->refresh()->row_version])->assertSessionHasNoErrors();
+    $this->post(route('admin.messages.agir', $message), ['geste' => 'classer', 'decision' => 'introuvable', 'version' => $message->row_version])->assertSessionHasNoErrors();
     $this->post(route('admin.catalogue.creer'), $envoi)->assertSessionHasErrors('message');
 
     $contact = PublicRequest::factory()->create(['state' => 'ouverte', 'opened_at' => now()]);

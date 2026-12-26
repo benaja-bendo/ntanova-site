@@ -425,7 +425,7 @@ test('« Ma page » ouverte depuis le dossier garde le chemin du retour, rubriqu
     $pli = array_find(iterator_to_array(dossier($agent, $site)->querySelectorAll('.pli-dossier a')), fn ($a): bool => str_contains($a->textContent, 'Masquer d’urgence'));
     $page = HTMLDocument::createFromString(ouvrirEnInterne($agent, $pli->getAttribute('href'))->assertOk()->getContent(), LIBXML_NOERROR);
     expect($page->querySelector('.retour-a-traiter a')?->getAttribute('href'))->toBe($dossier);
-    foreach (['mot_direction', 'telephone', 'formations'] as $cle) {
+    foreach (['actualites', 'telephone', 'formations'] as $cle) {
         $lien = array_find(iterator_to_array($page->querySelectorAll('main a')), fn ($a): bool => str_contains($a->getAttribute('href'), $cle));
         $ecran = HTMLDocument::createFromString(ouvrirEnInterne($agent, $lien->getAttribute('href'))->assertOk()->getContent(), LIBXML_NOERROR);
         expect($ecran->querySelector('.retour-a-traiter a')?->getAttribute('href'))->toBe($dossier, $cle);
