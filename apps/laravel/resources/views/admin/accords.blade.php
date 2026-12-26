@@ -2,7 +2,7 @@
 <x-mise-en-page titre="Accords de publication">
     <p><x-ui.vers-a-traiter/></p>
     @if ($traitee)
-        <x-ui.demande-traitee :site="$traitee->campus">@include('admin.a-traiter.accord', ['item' => $traitee, 'suivi' => SuiviAccord::pour($traitee, $traitee->campus, auth()->user(), $droits)])</x-ui.demande-traitee>
+        <x-ui.demande-traitee :reste="$reste" :site="$traitee->campus">@include('admin.a-traiter.accord', ['item' => $traitee, 'suivi' => SuiviAccord::pour($traitee, $traitee->campus, auth()->user(), $droits)])</x-ui.demande-traitee>
     @endif
     @if ($aRenouveler->isNotEmpty())
         <x-ui.bloc titre="À renouveler ({{ $aRenouveler->count() }})">
@@ -20,7 +20,7 @@
     @if ($peutNoter && $ecole !== '')
         @include('admin.accords-noter')
     @endif
-    <h2>{{ $traitee ? 'Ensuite : demandes' : 'Demandes' }} à suivre et accords en ligne ({{ $accords->total() }})</h2>
+    <h2 id="suivante">{{ $traitee ? 'Ensuite : demandes' : 'Demandes' }} à suivre et accords en ligne ({{ $accords->total() }})</h2>
     @forelse ($accords as $item)
         @include('admin.a-traiter.accord', ['suivi' => SuiviAccord::pour($item, $item->campus, auth()->user(), $droits)])
     @empty

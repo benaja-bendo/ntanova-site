@@ -2,7 +2,7 @@
     <x-ui.vers-a-traiter/>
     @php($suivi = fn ($item): array => ['item' => $item, 'site' => $item->campus, 'ecoleConfirme' => $representation->ecoleConfirme($item->campus), 'blocage' => $representation->blocage($item->campus)['motif'] ?? null])
     @if ($traitee)
-        <x-ui.demande-traitee>@include('formations.suivi', $suivi($traitee))</x-ui.demande-traitee>
+        <x-ui.demande-traitee :reste="$reste">@include('formations.suivi', $suivi($traitee))</x-ui.demande-traitee>
     @endif
     @if ($relecture)
         <details @if ($recherche !== '' || request()->has('ecoles') || ($propositions->isEmpty() && ! $traitee)) open @endif>
@@ -28,7 +28,7 @@
             {{ $sites->links() }}
         </details>
     @endif
-    <h2>{{ $traitee ? 'Ensuite : demandes' : 'Demandes' }} à suivre ({{ $propositions->total() }})</h2>
+    <h2 id="suivante">{{ $traitee ? 'Ensuite : demandes' : 'Demandes' }} à suivre ({{ $propositions->total() }})</h2>
     @forelse ($propositions as $item)
         @include('formations.suivi', $suivi($item))
     @empty

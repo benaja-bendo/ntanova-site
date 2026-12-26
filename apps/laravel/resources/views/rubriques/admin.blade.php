@@ -11,7 +11,7 @@
             'blocage' => $representation->blocage($item->campus)['motif'] ?? null];
     @endphp
     @if ($traitee)
-        <x-ui.demande-traitee :site="$traitee->campus">@include('rubriques.suivi', $suivi($traitee))</x-ui.demande-traitee>
+        <x-ui.demande-traitee :reste="$reste" :site="$traitee->campus">@include('rubriques.suivi', $suivi($traitee) + ['entier' => true])</x-ui.demande-traitee>
     @endif
     <details class="filtres-replies">
         <summary>{{ $filtres ? 'Filtre : '.implode(' · ', $filtres) : 'Filtrer les demandes' }}</summary>
@@ -49,7 +49,7 @@
         </x-ui.message>
     @endif
 
-    <h2>{{ $traitee ? 'Ensuite : demandes' : 'Demandes' }} à suivre ({{ $propositions->total() }})</h2>
+    <h2 id="suivante">{{ $traitee ? 'Ensuite : demandes' : 'Demandes' }} à suivre ({{ $propositions->total() }})</h2>
     @forelse ($propositions as $item)
         @include('rubriques.suivi', $suivi($item))
     @empty

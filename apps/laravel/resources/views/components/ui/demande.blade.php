@@ -17,7 +17,7 @@
         <h4>Votre demande</h4>
     @endif
     @if ($demande->ecole)<p><strong>{{ $demande->ecole }}</strong>@if ($demande->lieu)<br>{{ $demande->lieu }}@endif</p>@endif
-    @if ($demande->detail)<p>{{ $demande->detail }}</p>@endif
+    @if ($demande->detail)<p class="comparaison-texte">{{ $demande->detail }}</p>@endif
     {{ $alerte }}
     @if ($demande->comparaison && $demande->ouverte)
         <x-comparaison :comparaison="$demande->comparaison"/>

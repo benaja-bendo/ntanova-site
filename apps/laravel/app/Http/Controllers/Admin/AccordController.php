@@ -38,11 +38,15 @@ class AccordController extends Controller
 
         $traitee = PublicationAgreement::query()->with(['campus.institution', 'mandat.fonction'])->find($request->session()->get(MessageDeSuivi::TRAITEE));
 
+        // Ses propres accords donnés par une école attendent une autre personne ; ceux qu'il a notés restent les siens.
+        $accords = PublicationAgreement::query()->whereKeyNot($traitee?->id)->where(fn ($q) => $q->where('author_id', '!=', $agent->id)->orWhere('source', PublicationAgreement::NOTE))
+            ->whereIn('status', $etats)->whereHas('campus.institution');
+
         return view('admin.accords', [
-            // Ses propres accords donnés par une école attendent une autre personne ; ceux qu'il a notés restent les siens.
             'traitee' => $traitee,
-            'accords' => PublicationAgreement::query()->whereKeyNot($traitee?->id)->where(fn ($q) => $q->where('author_id', '!=', $agent->id)->orWhere('source', PublicationAgreement::NOTE))
-                ->whereIn('status', $etats)->whereHas('campus.institution')->with(['campus.institution', 'mandat.fonction'])
+            // Un accord déjà en ligne reste dans la liste, mais n'attend plus rien.
+            'reste' => $traitee ? (clone $accords)->whereIn('status', PublicationAgreement::EN_ATTENTE)->count() : 0,
+            'accords' => $accords->with(['campus.institution', 'mandat.fonction'])
                 ->orderByRaw("case when status in ('soumis', 'verifie') then 0 when status = 'constate' then 2 else 1 end")->orderByDesc('id')->paginate(15)->withQueryString(),
             'aRenouveler' => $this->aRenouveler(),
             'droits' => QuiAgit::droits($agent->gestesInternes()),

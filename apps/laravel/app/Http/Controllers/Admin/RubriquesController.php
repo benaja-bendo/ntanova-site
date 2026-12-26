@@ -57,18 +57,20 @@ final class RubriquesController extends Controller
         };
 
         $traitee = CampusSectionProposal::query()->with('campus.institution')->find($request->session()->get(MessageDeSuivi::TRAITEE));
-        $propositions = CampusSectionProposal::query()->whereKeyNot($traitee?->id)
+        $aSuivre = CampusSectionProposal::query()->whereKeyNot($traitee?->id)
             ->whereIn('status', $statutsAdmis)
             ->when(in_array($statutFiltre, ['ecole', 'refusees'], true), fn ($q) => $q->whereNotNull('confirmation_due_at'))
             ->with('campus.institution')
             ->whereHas('campus', fn (Builder $q) => $this->trouver($q, $recherche))
             ->when($rubrique !== '', fn ($q) => $q->where('section', $rubrique))
-            ->when($urgentSeulement, fn ($q) => $q->where('urgent', true))
-            ->orderByDesc('urgent')
+            ->when($urgentSeulement, fn ($q) => $q->where('urgent', true));
+        // Ce qui se vérifie tout seul, ou attend l'école, n'est pas à traiter ici, quel que soit le filtre.
+        $reste = $traitee ? (clone $aSuivre)->whereNotIn('status', ['a_confirmer', ...CampusSectionProposal::A_VERIFIER])->count() : 0;
+        $propositions = $aSuivre->orderByDesc('urgent')
             ->orderByRaw("case when status in ('acceptee', 'confirmee') then 0 when status in ('envoyee', 'refusee', 'sans_reponse') then 1 when status = 'echec' then 2 when status = 'diffusee' then 3 when status = 'a_confirmer' then 5 else 4 end")
             ->orderBy('id')->paginate(12)->appends($paramsFiltres);
 
-        return view('rubriques.admin', compact('sites', 'recherche', 'rubrique', 'urgentSeulement', 'statutFiltre', 'traitee', 'propositions', 'relecture', 'publication', 'representation') + [
+        return view('rubriques.admin', compact('sites', 'recherche', 'rubrique', 'urgentSeulement', 'statutFiltre', 'traitee', 'reste', 'propositions', 'relecture', 'publication', 'representation') + [
             'decision' => $acteur->peutEnInterne('decider'),
             'peutPublierFondateur' => $acteur->peutEnInterne('publier_sans_compte'),
             'mandat' => null,

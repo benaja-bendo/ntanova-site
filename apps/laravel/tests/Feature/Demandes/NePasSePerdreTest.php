@@ -1,5 +1,6 @@
 <?php
 
+use App\Support\MessageDeSuivi;
 use Database\Seeders\RoleSeeder;
 use Dom\HTMLDocument;
 
@@ -55,6 +56,36 @@ test('après « Refuser », la demande refusée se relit avant la suivante, sans
     'des horaires' => ['horaires', 'envoyee', 'acceptee', 'admin.relecture'],
     'une autorisation' => ['accords', 'soumis', 'verifie', 'admin.accords'],
 ]);
+
+test('la demande traitée annonce combien il en reste, et mène à la suivante', function (string $source, string $envoyee, string $acceptee, string $ecran) {
+    [, $faite] = demandeDe($source, $acceptee);
+    $agent = agentInterne('fondateur');
+    $lire = fn (array $filtre = []): HTMLDocument => HTMLDocument::createFromString($this->withSession([MessageDeSuivi::TRAITEE => $faite->id])->get(route($ecran, $filtre))->assertOk()->getContent(), LIBXML_NOERROR);
+    $ligne = fn (HTMLDocument $page): ?string => ($p = $page->querySelector('.demande-traitee > .reste')) ? trim((string) preg_replace('/\s+/u', ' ', $p->textContent)) : null;
+    ouvrirEnInterne($agent, route($ecran));
+    // Ce qui est déjà en ligne, et se vérifie tout seul, n'attend plus personne.
+    $source === 'horaires' || demandeDe($source, $source === 'accords' ? 'diffuse' : 'diffusee');
+    expect($ligne($lire()))->toBeNull();
+    demandeDe($source, $envoyee);
+    $page = $lire();
+    expect($ligne($page))->toBe('Il en reste une · Voir la suivante')
+        ->and($page->querySelector('.demande-traitee > .reste a')->getAttribute('href'))->toBe('#suivante')
+        ->and((string) $page->querySelector('h2#suivante')?->textContent)->toStartWith('Ensuite');
+    demandeDe($source, $envoyee);
+    expect($ligne($lire()))->toBe('Il en reste 2 · Voir la suivante');
+    $source !== 'rubriques' || expect($ligne($lire(['statut' => 'tous'])))->toBe('Il en reste 2 · Voir la suivante');
+})->with('quatre écrans');
+
+test('le mot de la direction qu’on vient de publier se lit en entier', function () {
+    $mot = "Nos cours du soir sont pensés pour les personnes qui travaillent la journée.\nPassez nous voir avant de vous inscrire.";
+    $item = rubriqueATraiter('acceptee', ['payload' => ['avant' => null, 'apres' => ['statement_body' => $mot, 'statement_stated_on' => '2026-12-01']]]);
+    $agent = agentInterne('fondateur');
+    $page = HTMLDocument::createFromString(ouvrirEnInterne($agent, route('admin.rubriques.index'))->getContent(), LIBXML_NOERROR);
+    $retour = appuyer($agent, $page, 'Publier')->assertSessionHasNoErrors()->headers->get('Location');
+    $page = HTMLDocument::createFromString($this->get($retour)->assertOk()->getContent(), LIBXML_NOERROR);
+    $lu = array_map(fn ($p): string => $p->textContent, iterator_to_array($page->querySelectorAll('.demande-traitee #demande-'.$item->id.' > p')));
+    expect($lu)->toContain($mot);
+});
 
 test('les filtres des rubriques sont repliés, et celui des refus dit « Refusées par l’école »', function () {
     $refusee = ecriteParNtanova('rubriques', 'refusee', ['confirmation_due_at' => now()->addDays(3)]);

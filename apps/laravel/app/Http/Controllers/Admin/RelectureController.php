@@ -18,11 +18,14 @@ class RelectureController extends Controller
     {
         $traitee = PageProposal::query()->with('campus.institution')->find($request->session()->get(MessageDeSuivi::TRAITEE));
 
+        $propositions = PageProposal::query()->whereKeyNot($traitee?->id)->with('campus.institution')->whereHas('campus', fn ($query) => $query->active())
+            ->whereIn('status', PageProposal::EN_COURS)->where('author_id', '!=', $request->user()->id)
+            ->oldest()->orderBy('id')->paginate(15);
+
         return view('admin.relecture', [
             'traitee' => $traitee,
-            'propositions' => PageProposal::query()->whereKeyNot($traitee?->id)->with('campus.institution')->whereHas('campus', fn ($query) => $query->active())
-                ->whereIn('status', PageProposal::EN_COURS)->where('author_id', '!=', $request->user()->id)
-                ->oldest()->orderBy('id')->paginate(15),
+            'reste' => $propositions->total(),
+            'propositions' => $propositions,
             'droits' => QuiAgit::droits($request->user()->gestesInternes()),
         ]);
     }

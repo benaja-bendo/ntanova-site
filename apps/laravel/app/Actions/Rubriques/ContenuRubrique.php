@@ -1127,8 +1127,8 @@ final class ContenuRubrique
         return ($rubrique === null ? '' : $rubrique.' : ').$detail;
     }
 
-    /** Le même résumé sans le nom de la rubrique, pour les écrans qui viennent de le dire. */
-    public static function detail(CampusSectionProposal $item): string
+    /** Le même résumé sans le nom de la rubrique, pour les écrans qui viennent de le dire. Entier : le mot de la direction n'est pas coupé. */
+    public static function detail(CampusSectionProposal $item, bool $entier = false): string
     {
         $apres = $item->payload['apres'] ?? null;
         $prefixe = $item->urgent ? 'Urgent : ' : '';
@@ -1139,7 +1139,7 @@ final class ContenuRubrique
             'enseignement' => implode(', ', array_map(fn (string $c): string => Enseignement::CYCLES[$c] ?? $c, $apres['cycles'] ?? [])),
             'equipements' => self::resumeEquipements($apres['facts'] ?? [], $apres['retires'] ?? []),
             'places_effectifs' => self::resumePlaces($apres['openings'] ?? [], $apres['class_sizes'] ?? []),
-            'mot_direction' => $item->operation === 'retirer' ? 'Retirer le mot de la direction' : Str::limit((string) ($apres['statement_body'] ?? ''), 60),
+            'mot_direction' => $item->operation === 'retirer' ? 'Retirer le mot de la direction' : Str::limit((string) ($apres['statement_body'] ?? ''), $entier ? PHP_INT_MAX : 60),
             'telephone' => 'Retirer le numéro '.(TelephoneCongo::lisible($item->payload['numero'] ?? $item->target_key) ?? 'public'),
             'photos' => $item->operation === 'retirer'
                 ? 'Retirer : '.(self::GENRES_MEDIA[$item->payload['kind'] ?? ''] ?? ($item->payload['kind'] === 'signboard' ? 'Enseigne' : 'Photo'))

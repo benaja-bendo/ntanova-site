@@ -43,7 +43,7 @@ final readonly class SuiviRubrique
         public ?string $revient,
     ) {}
 
-    /** @param array{relecture?: bool, decision?: bool, publication?: bool, peutPublierFondateur?: bool, sansRepresentation?: bool, ecoleConfirme?: bool, depuisFile?: bool, suffixe?: string, place?: ?Place, aReprendre?: bool} $droits */
+    /** @param array{relecture?: bool, decision?: bool, publication?: bool, peutPublierFondateur?: bool, sansRepresentation?: bool, ecoleConfirme?: bool, depuisFile?: bool, suffixe?: string, place?: ?Place, aReprendre?: bool, entier?: bool} $droits */
     public static function pour(CampusSectionProposal $item, Campus $site, ?SchoolMembership $mandat, User $acteur, array $droits): self
     {
         $peut = fn (string $droit): bool => ! $mandat && ($droits[$droit] ?? false);
@@ -111,7 +111,7 @@ final readonly class SuiviRubrique
                 origine: $item->parEcole() ? 'Proposée par l’établissement' : null,
                 ecole: $peut('depuisFile') ? $site->institution->name : null,
                 lieu: $peut('depuisFile') ? Demande::lieu($site) : null,
-                detail: $ouverte ? $element->cible($item) : ContenuRubrique::detail($item),
+                detail: $ouverte ? $element->cible($item) : ContenuRubrique::detail($item, $droits['entier'] ?? false),
                 prive: $mandat ? null : self::prive($item),
                 comparaison: app(ComparerRubrique::class)->handle($item, $site, $mandat),
                 ouverte: $ouverte,

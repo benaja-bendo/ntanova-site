@@ -31,13 +31,15 @@ final class FormationsController extends Controller
                 ->orWhereHas('institution', fn ($ecole) => $ecole->where('name', 'ilike', '%'.$recherche.'%'))))
             ->orderBy('public_number')->paginate(10, ['*'], 'ecoles')->appends(['recherche' => $recherche]) : null;
         $traitee = ProgramProposal::query()->with(['campus.institution', 'formation'])->find($request->session()->get(MessageDeSuivi::TRAITEE));
-        $propositions = ProgramProposal::query()->aSuivre()->whereKeyNot($traitee?->id)->with(['campus.institution', 'formation'])
+        $aSuivre = ProgramProposal::query()->aSuivre()->whereKeyNot($traitee?->id)->with(['campus.institution', 'formation'])
             ->whereHas('campus', fn ($q) => $q->publiques()->ouvert())
-            ->when(! $relecture, fn ($q) => $q->whereIn('status', ['acceptee', 'confirmee', ...ProgramProposal::A_VERIFIER]))
-            ->orderByRaw("case when status in ('acceptee', 'confirmee') then 0 when status = 'envoyee' then 1 when status = 'a_confirmer' then 3 else 2 end")
+            ->when(! $relecture, fn ($q) => $q->whereIn('status', ['acceptee', 'confirmee', ...ProgramProposal::A_VERIFIER]));
+        // Ce qui se vérifie tout seul, ou attend l'école, n'est pas à traiter ici.
+        $reste = $traitee ? (clone $aSuivre)->whereNotIn('status', ['a_confirmer', ...ProgramProposal::A_VERIFIER])->count() : 0;
+        $propositions = $aSuivre->orderByRaw("case when status in ('acceptee', 'confirmee') then 0 when status = 'envoyee' then 1 when status = 'a_confirmer' then 3 else 2 end")
             ->orderBy('follow_up_on')->orderBy('id')->paginate(12)->appends(['recherche' => $recherche]);
 
-        return view('formations.admin', compact('sites', 'recherche', 'traitee', 'propositions', 'relecture', 'publication', 'representation') + [
+        return view('formations.admin', compact('sites', 'recherche', 'traitee', 'reste', 'propositions', 'relecture', 'publication', 'representation') + [
             'decision' => $acteur->peutEnInterne('decider'), 'mandat' => null,
         ]);
     }

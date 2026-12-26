@@ -329,6 +329,8 @@
     }
     .demande-traitee { margin-block: 1rem 2rem; padding-inline-start: 1rem; border-inline-start: 4px solid var(--marque); }
     .demande-traitee > h2 { margin-top: 0; }
+    .demande-traitee > .reste { margin-block: 0; }
+    .demande-traitee > .reste a { display: inline-flex; align-items: center; min-height: 44px; }
     /* Comparaison d'une demande : la page aujourd'hui, puis ce qui est proposé */
     .comparaison { margin-block: 1rem; }
     .comparaison section + section { margin-top: 1rem; }
