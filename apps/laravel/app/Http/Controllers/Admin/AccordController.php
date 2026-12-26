@@ -15,11 +15,14 @@ use App\Http\Middleware\RetourATraiter;
 use App\Models\Campus;
 use App\Models\PublicationAgreement;
 use App\Support\Demandes\Motif;
+use App\Support\Demandes\QuiAgit;
+use App\Support\MessageDeSuivi;
 use App\Support\TelephoneCongo;
 use Illuminate\Contracts\View\View;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
+use Illuminate\Validation\ValidationException;
 
 class AccordController extends Controller
 {
@@ -36,9 +39,10 @@ class AccordController extends Controller
         return view('admin.accords', [
             // Ses propres accords donnés par une école attendent une autre personne ; ceux qu'il a notés restent les siens.
             'accords' => PublicationAgreement::query()->where(fn ($q) => $q->where('author_id', '!=', $agent->id)->orWhere('source', PublicationAgreement::NOTE))
-                ->whereIn('status', $etats)->whereHas('campus.institution')->with('campus.institution')
+                ->whereIn('status', $etats)->whereHas('campus.institution')->with(['campus.institution', 'mandat.fonction'])
                 ->orderByRaw("case when status='constate' then 1 else 0 end")->orderByDesc('id')->paginate(15)->withQueryString(),
             'aRenouveler' => $this->aRenouveler(),
+            'droits' => QuiAgit::droits($agent->gestesInternes()),
             'peutNoter' => $peutNoter,
             'ecole' => $ecole,
             'trouvees' => $peutNoter && $ecole !== ''
@@ -138,15 +142,23 @@ class AccordController extends Controller
         $champs = $request->validate(['revision' => 'required|integer|min:1', 'geste' => 'required|in:verifier,publier,refuser,retirer,annuler',
             'motif' => 'nullable|string', 'partout' => 'nullable|boolean']);
         $item = PublicationAgreement::query()->findOrFail($id);
-        $motif = in_array($champs['geste'], ['refuser', 'retirer'], true)
-            ? Motif::lire($champs['motif'] ?? null, $item->note() ? 'Raison du retrait' : Motif::ACCORD, 'motif', 300) : null;
+        try {
+            $motif = in_array($champs['geste'], ['refuser', 'retirer'], true) ? Motif::lire($champs['motif'] ?? null, match (true) {
+                $item->note() => 'Raison du retrait',
+                $champs['geste'] === 'refuser' => Motif::REFUS,
+                default => Motif::ACCORD,
+            }, 'motif', 300) : null;
+        } catch (ValidationException $erreur) {
+            return back()->withErrors($erreur->validator)->withInput(['demande' => $id] + array_filter($request->only(['geste', 'motif']), is_string(...)));
+        }
+        $ancre = $champs['geste'] === 'verifier' && $request->user()->peutEnInterne('publier') ? '#publier-'.$id : '';
         $action->traiter($request->user(), $id, $champs['geste'], $request->integer('revision'), $motif, $request->boolean('partout'));
 
-        return ($item->note() ? to_route('admin.accords.site', [$item->campus_id, $item->section]) : to_route('admin.accords'))->with('status', match ($champs['geste']) {
+        return ($item->note() ? to_route('admin.accords.site', [$item->campus_id, $item->section]) : redirect(route('admin.accords').$ancre))->with('status', match ($champs['geste']) {
             'publier' => 'C’est publié. La page publique se vérifie toute seule dans les cinq minutes.',
-            'verifier' => 'Accord vérifié. La publication reste à faire.',
+            'verifier' => $request->user()->peutEnInterne('publier') ? MessageDeSuivi::RESTE_A_PUBLIER : MessageDeSuivi::RESTE_A_UN_AUTRE,
             'retirer' => 'Accord retiré. Cette information ne figure plus sur la page.',
-            'refuser' => 'Proposition refusée.',
+            'refuser' => MessageDeSuivi::apresGeste('refuser', false),
             'annuler' => 'Accord annulé. Rien n’a paru sur la page.',
             default => abort(422),
         });

@@ -5,10 +5,12 @@ namespace App\Http\Controllers\Admin;
 use App\Actions\Pages\TraiterProposition;
 use App\Http\Controllers\Controller;
 use App\Models\PageProposal;
+use App\Support\Demandes\QuiAgit;
 use App\Support\MessageDeSuivi;
 use Illuminate\Contracts\View\View;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Validation\ValidationException;
 
 class RelectureController extends Controller
 {
@@ -18,8 +20,7 @@ class RelectureController extends Controller
             'propositions' => PageProposal::query()->with('campus.institution')->whereHas('campus', fn ($query) => $query->active())
                 ->whereIn('status', PageProposal::EN_COURS)->where('author_id', '!=', $request->user()->id)
                 ->oldest()->orderBy('id')->paginate(15),
-            'decision' => $request->user()->peutEnInterne('decider'),
-            'publication' => $request->user()->peutEnInterne('publier'),
+            'droits' => QuiAgit::droits($request->user()->gestesInternes()),
         ]);
     }
 
@@ -29,7 +30,11 @@ class RelectureController extends Controller
             abort_unless($request->user()->peutEnInterne('decider'), 403);
         }
         $champs = $request->validate(['geste' => 'required|in:preciser,approuver,refuser', 'revision' => 'required|integer|min:1', 'message' => 'nullable|string']);
-        $traiter->handle($request->user(), $proposition, $champs['geste'], (int) $champs['revision'], $champs['message'] ?? null);
+        try {
+            $traiter->handle($request->user(), $proposition, $champs['geste'], (int) $champs['revision'], $champs['message'] ?? null);
+        } catch (ValidationException $erreur) {
+            return back()->withErrors($erreur->validator)->withInput(['demande' => $proposition] + array_filter($request->only(['geste', 'message']), is_string(...)));
+        }
 
         $item = PageProposal::query()->findOrFail($proposition);
         [$message, $ancre] = $champs['geste'] === 'approuver'

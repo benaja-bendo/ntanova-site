@@ -64,7 +64,7 @@ final class OuvrirDemande
                 'rubriques' => CampusSectionProposal::query()->with('campus.institution')->find($id),
                 'formations' => ProgramProposal::query()->with(['campus.institution', 'formation'])->find($id),
                 'horaires' => PageProposal::query()->with('campus.institution')->find($id),
-                'accords' => PublicationAgreement::query()->with('campus.institution')->find($id),
+                'accords' => PublicationAgreement::query()->with(['campus.institution', 'mandat.fonction'])->find($id),
                 default => null,
             };
             if ($item instanceof CampusSectionProposal || $item instanceof ProgramProposal) {

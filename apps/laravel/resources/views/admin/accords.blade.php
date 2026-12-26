@@ -1,3 +1,4 @@
+@use('App\Support\Demandes\SuiviAccord')
 <x-mise-en-page titre="Accords de publication">
     <p><x-ui.vers-a-traiter/></p>
     @if ($aRenouveler->isNotEmpty())
@@ -43,31 +44,7 @@
         <h2>Accords en cours et en ligne</h2>
     @endif
     @forelse ($accords as $item)
-        <article class="dossier">
-            <h2>{{ $item->campus->institution->name }} · {{ $item->campus->displayName() }}</h2>
-            <p>École nº {{ $item->campus->public_number ?? 'non attribué' }}</p>
-            <x-version-accord :item="$item"/>
-            @if ($comparaison = App\Support\Demandes\SuiviAccord::comparaison($item, $item->campus))<x-comparaison :comparaison="$comparaison"/>@endif
-            @if ($item->note())
-                <p><a href="{{ route('admin.accords.site', [$item->campus, $item->section]) }}">Ouvrir cet accord</a></p>
-            @else
-            <form method="post" action="{{ route('admin.accords.traiter',$item) }}">
-                @csrf
-                <input type="hidden" name="revision" value="{{ $item->revision }}">
-                @if ($item->status === 'soumis')
-                    <p>Vérifie la portée de l’accord et chaque valeur auprès du bon établissement.</p>
-                    <button name="geste" value="verifier">Accepter</button>
-                @elseif ($item->status === 'verifie')
-                    <button name="geste" value="publier">Publier</button>
-                @endif
-                <details>
-                    <summary>{{ $item->status === 'soumis' ? 'Refuser' : 'Retirer' }}</summary>
-                    <label>Motif destiné à l’école <textarea name="motif" maxlength="300"></textarea></label>
-                    <button name="geste" value="{{ $item->status === 'soumis' ? 'refuser' : 'retirer' }}" class="secondaire">{{ $item->status === 'soumis' ? 'Refuser' : 'Retirer cet accord' }}</button>
-                </details>
-            </form>
-            @endif
-        </article>
+        @include('admin.a-traiter.accord', ['suivi' => SuiviAccord::pour($item, $item->campus, auth()->user(), $droits)])
     @empty
         <x-ui.vide>Aucune rubrique à contrôler.</x-ui.vide>
     @endforelse

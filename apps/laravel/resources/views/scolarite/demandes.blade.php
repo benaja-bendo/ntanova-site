@@ -1,12 +1,13 @@
 @php($famille=$role==='famille')
 @php($prefixe=$famille?'famille':'scolarite')
+@use('App\Support\Demandes\Motif')
 <x-mise-en-page :titre="$famille ? 'Suivre un enfant' : 'Rejoindre une école'">
     <x-essai-scolaire/>
     @if ($famille)
         <p>Utilisez votre propre compte. Présentez une demande par enfant et par année. Vous ne pouvez pas inviter quelqu’un d’autre à la place de l’école.</p>
     @endif
     <p>Cette démarche concerne une inscription existante. Elle ne vaut pas admission. L’établissement vérifie chaque demande avant de donner un accès.</p>
-    <details @if($selection || $errors->any()) open @endif>
+    <details @if($selection || ($errors->any() && ! $errors->has('message'))) open @endif>
         <summary>Demander le rattachement</summary>
         <form method="post" action="{{ route($prefixe.'.demander') }}">
             @csrf
@@ -52,8 +53,9 @@
                 <form method="post" action="{{ route($prefixe.'.repondre',$item) }}">
                     @csrf
                     <input type="hidden" name="revision" value="{{ $item->revision }}">
+                    <input type="hidden" name="demande" value="{{ $item->id }}">
                     @if ($item->status==='precision')
-                        <label>Précision demandée, sans pièce d’identité <textarea name="message" maxlength="300"></textarea></label>
+                        <x-ui.champ nom="message" :id="'message-'.$item->id" :libelle="Motif::REPONSE" aide="Sans pièce d’identité." lignes="3" maxlength="300" :fautif="old('demande') === $item->id">{{ old('demande') === $item->id ? old('message') : '' }}</x-ui.champ>
                         <button name="geste" value="repondre">Répondre à l’école</button>
                     @elseif ($item->status==='invitation' && !$item->invitationEchue() && ! $item->inscription->terminee() && !$item->mandat)
                         <p>Cette invitation doit être réexaminée par l’école.</p>

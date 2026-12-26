@@ -14,6 +14,10 @@ use Illuminate\Support\Str;
 /** Après un geste de suivi, dire ce qui s'est passé, et surtout ce qui n'est pas encore en ligne. */
 final class MessageDeSuivi
 {
+    public const RESTE_A_PUBLIER = 'Accepté, pas encore en ligne. Il reste à publier.';
+
+    public const RESTE_A_UN_AUTRE = 'Accepté, pas encore en ligne. Une personne habilitée doit encore le publier.';
+
     /** @param string|null $revient Ce que la fin d'un retrait urgent rend aux familles : voir RetourEnLigne. */
     public static function apresGeste(string $geste, bool $parEcole, ?string $revient = null): string
     {
@@ -45,9 +49,9 @@ final class MessageDeSuivi
             return ['Accepté. Cela paraîtra avec '.$site->miseEnLigne().' de la page.', ''];
         }
         if (! $acteur->peutEnInterne('publier') || (! $item instanceof PageProposal && ! $item->publiablePar($acteur))) {
-            return ['Accepté, pas encore en ligne. Une personne habilitée doit encore le publier.', ''];
+            return [self::RESTE_A_UN_AUTRE, ''];
         }
 
-        return ['Accepté, pas encore en ligne. Il reste à publier.', '#publier-'.$item->id];
+        return [self::RESTE_A_PUBLIER, '#publier-'.$item->id];
     }
 }

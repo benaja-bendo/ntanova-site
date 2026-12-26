@@ -107,10 +107,10 @@ final class RetourATraiter
      */
     private function parLeMenu(Request $request, Closure $next): Response
     {
-        $publie = $request->routeIs(self::PUBLIER);
+        $publie = $request->routeIs(self::PUBLIER) || ($request->routeIs('admin.accords.traiter') && $request->post('geste') === 'publier');
         $derniere = $request->session()->get(self::MEMOIRE);
         if ($publie && isset($derniere['affichee']) && self::tropTot($derniere)) {
-            return $this->relire($request, $derniere, redirect(url()->previous(route('admin')).'#publier-'.$request->route('proposition')), false);
+            return $this->relire($request, $derniere, redirect(url()->previous(route('admin')).'#publier-'.($request->route('proposition') ?? $request->route('id'))), false);
         }
         $reponse = $next($request);
         if ($reponse instanceof RedirectResponse && ! $this->enErreur($request) && ($publie || str_contains($reponse->getTargetUrl(), '#publier-'))) {

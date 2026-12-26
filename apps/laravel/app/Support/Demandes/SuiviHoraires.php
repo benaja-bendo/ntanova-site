@@ -34,11 +34,13 @@ final readonly class SuiviHoraires
             demande: new Demande(
                 id: $item->id, titre: 'Horaires', etat: $item->etat(), pastille: $item->pastille(),
                 depuis: Demande::depuis('Reçue', $item->created_at, true), origine: 'Proposée par l’établissement',
+                ecole: $suffixe === '' ? $site->institution->name : null, lieu: $suffixe === '' ? Demande::lieu($site) : null,
                 comparaison: $element->comparer($item, $site), principal: $principal, attend: $suite?->attend,
             ),
             action: $action,
-            peutPreciser: $droits['relecture'] && $autre && in_array($item->status, ['envoyee', 'acceptee'], true),
-            peutRefuser: $droits['relecture'] && $droits['decision'] && $autre,
+            peutPreciser: ! $conflit && $droits['relecture'] && $autre && in_array($item->status, ['envoyee', 'acceptee'], true),
+            // Acceptée, elle se publie ou se précise, comme les autres demandes ; dépassée, elle se refuse encore.
+            peutRefuser: $droits['relecture'] && $droits['decision'] && $autre && ($item->status !== 'acceptee' || $conflit !== null),
             conflit: $conflit,
         );
     }

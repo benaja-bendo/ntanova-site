@@ -1,4 +1,4 @@
-@props(['item', 'site', 'ecole' => false, 'refuser' => false, 'preciser' => false])
+@props(['item', 'site', 'ecole' => false])
 @use('App\Actions\Pages\ElementHoraires')
 @use('App\Models\PageProposal')
 @php
@@ -11,7 +11,7 @@
     <x-ui.etat :ton="$item->pastille($ecole)">{{ $item->etat($ecole) }}</x-ui.etat> · demande du {{ $item->created_at->timezone('Africa/Brazzaville')->format('d/m/Y à H:i') }}
 </p>
 @if ($conflit)
-    <x-conflit :conflit="$conflit" :ecole="$ecole" :refuser="$refuser" :preciser="$preciser"/>
+    <x-conflit :conflit="$conflit" :ecole="$ecole"/>
 @endif
 @if ($ouverte)
     <x-comparaison :comparaison="$element->comparer($item, $site)"/>

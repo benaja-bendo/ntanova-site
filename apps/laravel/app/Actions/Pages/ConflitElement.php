@@ -46,7 +46,7 @@ final readonly class ConflitElement
             .$actuel.(str_ends_with($actuel, '»') ? '' : '.');
     }
 
-    public function bloquer(string $suite = 'Refuse cette demande ou demande une précision.'): never
+    public function bloquer(string $suite = 'Refuse cette demande.'): never
     {
         throw ValidationException::withMessages(['conflit' => $this->message().' '.$suite]);
     }

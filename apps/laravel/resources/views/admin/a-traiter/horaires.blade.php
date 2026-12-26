@@ -2,7 +2,7 @@
 @php($ecrit = old('demande') === $item->id ? [old('geste') => (string) old('message')] : [])
 <x-ui.demande :demande="$suivi->demande">
     <x-slot:alerte>
-        @if ($suivi->conflit)<x-conflit :conflit="$suivi->conflit" :refuser="$suivi->peutRefuser" :preciser="$suivi->peutPreciser"/>@endif
+        @if ($suivi->conflit)<x-conflit :conflit="$suivi->conflit" :refuser="$suivi->peutRefuser"/>@endif
     </x-slot:alerte>
     <x-slot:suite>
         @foreach ($item->dialogue ?? [] as $message)

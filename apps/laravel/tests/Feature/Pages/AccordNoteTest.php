@@ -179,6 +179,8 @@ test('l’aperçu dit ce qui quittera la page, et la nouvelle grille remplace to
     // Un montant qui change n'est pas un tarif qui disparaît.
     ($this->noter)('frais', ['tarifs' => [['montant' => '30000'] + $this->tarif]])->assertSessionHasNoErrors();
     $this->get(($this->ecran)('frais'))->assertSeeTextInOrder([fcfa('25 000 FCFA par mois'), 'Après la publication', fcfa('30 000 FCFA par mois')])->assertDontSeeText('ne figurera plus');
+    // Le bouton qui publie attend trois secondes après une publication, ici comme sur les autres demandes.
+    $this->travel(4)->seconds();
     $second = ($this->enLigne)('frais', ['tarifs' => [['montant' => '30000'] + $this->tarif]]);
     expect($premier->refresh()->status)->toBe('remplace')->and($second->edition)->toBe(2);
     $this->get($this->page)->assertSeeText(fcfa('30 000 FCFA par mois'))->assertDontSeeText(fcfa('25 000 FCFA'));
@@ -205,6 +207,7 @@ test('corriger remplace la version en attente, annuler la ferme, un deuxième ap
     ($this->noter)()->assertSessionHasNoErrors();
     $troisieme = PublicationAgreement::query()->where('edition', 3)->sole();
     foreach ([1, 2] as $appui) {
+        $this->travel(4)->seconds();
         ($this->traiter)($troisieme, 'publier', ['revision' => 1])->assertSessionHasNoErrors();
     }
     expect($troisieme->refresh()->only(['status', 'revision']))->toBe(['status' => 'diffuse', 'revision' => 2])
@@ -325,7 +328,7 @@ test('un accès retiré après la confirmation arrête la publication', function
 
 test('l’historique et la liste disent d’où vient l’accord', function () {
     $item = ($this->enLigne)();
-    ($this->ntanova)()->get(route('admin.accords'))->assertOk()->assertSeeText('Atelier des métiers fictif')->assertSeeText('Accord donné à NTanova le 22 décembre 2026')
+    ($this->ntanova)()->get(route('admin.accords'))->assertOk()->assertSeeText('Atelier des métiers fictif')->assertSeeTextInOrder(['Qui a dit oui', 'À quoi', 'Montrer ses prix aux familles', 'Quand', 'Le 22 décembre 2026', 'Noté par NTanova'])
         ->assertDontSeeText('dans l’espace école')->assertDontSee('Madame Exemple');
     $this->get(route('admin.historique', ['circuit' => 'accords', 'origine' => 'ntanova']))->assertOk()->assertSeeText('Origine : NTanova')->assertSee(($this->ecran)('frais'));
     $this->get(route('admin.historique', ['circuit' => 'accords', 'origine' => 'ecole']))->assertOk()->assertSeeText('Aucun événement');

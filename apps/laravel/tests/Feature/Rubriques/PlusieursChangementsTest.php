@@ -91,7 +91,7 @@ test('publier une demande laisse accepter, préciser, refuser et publier toutes 
         ->and($site->facts ?? [])->toBe([])->and($this->formation->fresh()->duration)->toBe(3.0);
 });
 
-test('deux demandes sur le même élément s’opposent, sans jamais retirer le refus ni la précision', function () {
+test('deux demandes sur le même élément s’opposent : la demande dépassée ne laisse que le refus', function () {
     $premier = ($this->mot)('Premier mot.');
     $second = ($this->mot)('Second mot.');
     $troisieme = ($this->mot)('Troisième mot.');
@@ -111,7 +111,7 @@ test('deux demandes sur le même élément s’opposent, sans jamais retirer le 
     $retour = $this->post(route('admin.rubriques.publier', [$this->site, $troisieme] + $place), ['revision' => $troisieme->fresh()->revision])->assertRedirect();
     $page = html_entity_decode(strip_tags($this->get($retour->headers->get('Location'))->assertOk()->getContent()), ENT_QUOTES);
     expect(substr_count($page, 'a changé sur la page depuis cette demande'))->toBe(1)->and(substr_count($page, 'Rien n’a été publié.'))->toBe(1)
-        ->and(substr_count($page, 'Refuse cette demande ou demande une précision.'))->toBe(1);
+        ->and(substr_count($page, 'Refuse cette demande.'))->toBe(1);
     expect($second->fresh()->status)->toBe('envoyee')->and($troisieme->fresh()->status)->toBe('acceptee')
         ->and($this->site->fresh()->statement_body)->toBe('Premier mot.');
 
@@ -119,23 +119,28 @@ test('deux demandes sur le même élément s’opposent, sans jamais retirer le 
     $this->actingAs($this->agent)->withSession(preuveDeSecondFacteur($this->agent))
         ->get(route('admin.rubriques.site', [$this->site, 'mot_direction']))->assertOk()
         ->assertSeeText('« Mot de la direction » a changé sur la page depuis cette demande. Aujourd’hui sur la page : « Premier mot. »')
-        ->assertSee('value="refuser"', false)->assertSee('value="preciser"', false)
+        ->assertSee('value="refuser"', false)->assertDontSee('value="preciser"', false)
         ->assertDontSee('value="approuver"', false)->assertDontSeeText('Publier')
-        ->assertSeeText('Refuse cette demande ou demande une précision.')->assertSeeText('Refuse cette demande. ');
+        ->assertSeeText('Refuse cette demande.')->assertDontSeeText('Demander une précision');
     $this->actingAs($this->mandat->user)->get(route('ecole.page.rubrique', [$this->site->public_number, 'mot-de-la-direction']))->assertOk()
         ->assertSeeText('Votre demande est dépassée. Pour garder votre version, envoyez-en une nouvelle.')->assertDontSeeText('NTanova va vous répondre');
 
-    // Répondre à une demande dépassée ne mènerait nulle part : l'école est conduite au formulaire.
-    ($this->geste)($second, 'preciser', ['message' => 'Lequel garder ?'])->assertSessionHasNoErrors();
+    // Une question ne mènerait nulle part non plus : ni à relire, ni déjà acceptée.
+    foreach ([$second, $troisieme] as $item) {
+        ($this->geste)($item, 'preciser', ['message' => 'Lequel garder ?'])->assertSessionHasErrors('conflit');
+        expect(session('errors')->first('conflit'))->toEndWith('Refuse cette demande.')->and($item->fresh()->status)->not->toBe('precision');
+    }
+
+    // La question posée avant : y répondre ne mènerait nulle part, l'école est conduite au formulaire.
     $rubrique = route('ecole.page.rubrique', [$this->site->public_number, 'mot-de-la-direction']);
-    $this->actingAs($this->mandat->user)->get($rubrique)->assertOk()->assertSeeText('Lequel garder ?')
+    $this->actingAs($this->mandat->user)->get($rubrique)->assertOk()->assertSeeText('Est-ce le bon ?')
         ->assertSee('href="'.$rubrique.'#formulaire-rubrique"', false)->assertSeeText('Envoyer une nouvelle demande')->assertDontSee('value="repondre"', false);
-    $this->post(route('ecole.page.rubrique.agir', [$this->site->public_number, $second]), [
+    $this->post(route('ecole.page.rubrique.agir', [$this->site->public_number, $quatrieme]), [
         'geste' => 'repondre', 'revision' => 2, 'message' => 'Le premier.', 'confirmation' => 1,
     ])->assertSessionHasErrors('conflit');
     expect(session('errors')->first('conflit'))->toStartWith('« Mot de la direction » a changé sur la page depuis cette demande.')
         ->toEndWith('Votre demande est dépassée. Pour garder votre version, envoyez-en une nouvelle.')
-        ->and($second->fresh()->status)->toBe('precision')->and($second->fresh()->revision)->toBe(2);
+        ->and($quatrieme->fresh()->status)->toBe('precision')->and($quatrieme->fresh()->revision)->toBe(2);
     // Déjà acceptée ou en attente d'une réponse, une demande dépassée se refuse directement.
     foreach ([$second, $troisieme, $quatrieme] as $item) {
         ($this->geste)($item, 'refuser', ['message' => 'Déjà remplacé.'])->assertSessionHasNoErrors();
@@ -163,7 +168,7 @@ test('le conflit suit la ligne, la photo ou le mot commun visés', function () {
     [$a, $b, $c] = [$annee('2026-2027', 'Bureau A'), $annee('2027-2028', 'Bureau B'), $annee('2026-2027', 'Bureau C')];
     ($this->mettreEnLigne)($a);
     ($this->mettreEnLigne)($b);
-    ($this->geste)($c, 'approuver')->assertSessionHasErrors(['conflit' => '« Admissions 2026-2027 » a changé sur la page depuis cette demande. Aujourd’hui sur la page : Bureau A. Refuse cette demande ou demande une précision.']);
+    ($this->geste)($c, 'approuver')->assertSessionHasErrors(['conflit' => '« Admissions 2026-2027 » a changé sur la page depuis cette demande. Aujourd’hui sur la page : Bureau A. Refuse cette demande.']);
 
     $photo = fn (string $genre): CampusSectionProposal => app(ProposerRubrique::class)->enregistrer($this->mandat->user, $this->site->id, 'photos', $this->mandat->id,
         ['kind' => $genre, 'controle_personnes' => '1'], creerImageTest());
@@ -212,7 +217,7 @@ test('deux groupes d’une même formation passent tous les deux, le même group
     $this->actingAs($this->agent)->withSession(preuveDeSecondFacteur($this->agent))
         ->get(route('admin.formations.site', $this->site))->assertOk()
         ->assertSeeText('« Groupe du lundi » a changé')->assertSeeText('Lundi à 18 h')->assertDontSeeText('Accepter');
-    ($this->geste)($encoreLundi, 'preciser', ['message' => 'Toujours d’accord ?'])->assertSessionHasNoErrors();
+    ($this->geste)($encoreLundi, 'preciser', ['message' => 'Toujours d’accord ?'])->assertSessionHasErrors('conflit');
     expect(($this->carte)($encoreLundi))->toContain('Refuse cette demande.', 'Refuser')->not->toContain('Demander une précision');
     ($this->geste)($encoreLundi, 'refuser', ['message' => 'Le groupe continue.'])->assertSessionHasNoErrors();
 });

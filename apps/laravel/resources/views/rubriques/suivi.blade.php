@@ -27,7 +27,7 @@
             <p class="indication">L’école peut répondre jusqu’au {{ Enseignement::date($item->confirmation_due_at) }}. Rien ne paraît avant sa réponse.</p>
         @endif
         @if ($suivi->conflit)
-            <x-conflit :conflit="$suivi->conflit" :ecole="(bool) $mandat" :assistee="$suivi->assistee" :annuler="$suivi->peutAnnuler && ! $mandat" :refuser="$suivi->peutRefuser" :preciser="$suivi->peutPreciser"
+            <x-conflit :conflit="$suivi->conflit" :ecole="(bool) $mandat" :assistee="$suivi->assistee" :annuler="$suivi->peutAnnuler && ! $mandat" :refuser="$suivi->peutRefuser"
                 :nouvelle="$mandat && ! $suivi->assistee && array_key_exists($item->section, CampusSectionProposal::RUBRIQUES) ? AdressesEcole::rubrique($site, $item->section, $mandat).'#formulaire-rubrique' : null"/>
         @endif
         @if ($item->urgent && filled($item->urgent_reason))

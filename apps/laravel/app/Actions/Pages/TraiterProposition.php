@@ -47,9 +47,9 @@ class TraiterProposition
                 $geste === 'refuser' && $enCours => 'refusee',
                 default => abort(409),
             };
-            if (in_array($geste, ['approuver', 'repondre'], true)) {
+            if (in_array($geste, ['approuver', 'preciser', 'repondre'], true)) {
                 $conflit = $this->element->conflit($proposition, $site);
-                $geste === 'approuver' ? $conflit?->bloquer() : $conflit?->bloquer(ConflitElement::DEPASSEE);
+                $geste === 'repondre' ? $conflit?->bloquer(ConflitElement::DEPASSEE) : $conflit?->bloquer();
             }
 
             if (in_array($geste, ['preciser', 'repondre', 'refuser'], true)) {

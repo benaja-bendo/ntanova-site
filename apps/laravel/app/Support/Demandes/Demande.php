@@ -2,6 +2,7 @@
 
 namespace App\Support\Demandes;
 
+use App\Models\Campus;
 use App\Support\Enseignement;
 use Carbon\CarbonInterface;
 
@@ -31,6 +32,12 @@ final readonly class Demande
         /** Qui doit agir, quand ce n'est pas cette personne. */
         public ?string $attend = null,
     ) {}
+
+    /** L'école, dite de la même façon sur chaque demande : le lieu, sa ville et son numéro. */
+    public static function lieu(Campus $site): string
+    {
+        return implode(' · ', array_unique(array_filter([$site->label, $site->district, $site->city, $site->public_number ? 'nº '.$site->public_number : null])));
+    }
 
     /** « Reçue le 21 décembre 2026, il y a 3 jours » : le jour, et l'attente dès qu'elle compte. */
     public static function depuis(string $verbe, ?CarbonInterface $instant, bool $ouverte): string

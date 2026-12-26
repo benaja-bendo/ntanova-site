@@ -44,7 +44,8 @@ final readonly class SuiviFormation
         // L'école répond dans son espace ; NTanova lit ici la même suite que dans sa liste.
         $suite = $mandat || $conflit ? null : QuiAgit::correction($item, $site, $acteur, $droits);
         $aTransmettre = QuiAgit::versEcole($item, $peut('ecoleConfirme'));
-        $peutPreciser = $peut('relecture') && $autre && ! $assistee && ! $aTransmettre && in_array($statut, ['envoyee', 'acceptee'], true);
+        // Demander une précision sur une demande dépassée ne mènerait nulle part : elle se refuse.
+        $peutPreciser = ! $conflit && $peut('relecture') && $autre && ! $assistee && ! $aTransmettre && in_array($statut, ['envoyee', 'acceptee'], true);
         $peutRefuser = $peut('relecture') && $peut('decision') && $autre && ! $assistee && ($statut === 'envoyee' || ($conflit && $enCours));
         $suffixe = $droits['suffixe'] ?? '';
         $garder = fn (string $adresse): string => $mandat || $suffixe !== '' ? $adresse.$suffixe : Place::garder($adresse);
@@ -87,7 +88,7 @@ final readonly class SuiviFormation
                 },
                 // « À traiter » nomme déjà l'école au-dessus.
                 ecole: $mandat || $suffixe !== '' ? null : $site->institution->name,
-                lieu: $mandat || $suffixe !== '' ? null : implode(' · ', array_unique(array_filter([$site->label, $site->district, $site->city, 'nº '.$site->public_number]))),
+                lieu: $mandat || $suffixe !== '' ? null : Demande::lieu($site),
                 detail: $item->formation?->title,
                 prive: $provenance ? CampusPublicationProposal::ORIGINES[$provenance['source_origin']].', le '.Enseignement::date($provenance['source_date']).' · '.$provenance['source_reference'] : null,
                 comparaison: $item->payload ? app(ComparerFormation::class)->handle($item, $site) : null,

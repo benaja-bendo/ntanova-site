@@ -110,7 +110,7 @@ final readonly class SuiviRubrique
                 reponse: $mandat ? null : $item->reponseDeEcole(),
                 origine: $item->parEcole() ? 'Proposée par l’établissement' : null,
                 ecole: $peut('depuisFile') ? $site->institution->name : null,
-                lieu: $peut('depuisFile') ? implode(' · ', array_filter([$site->label, $site->public_number ? 'nº '.$site->public_number : null])) : null,
+                lieu: $peut('depuisFile') ? Demande::lieu($site) : null,
                 detail: $ouverte ? $element->cible($item) : ContenuRubrique::detail($item),
                 prive: $mandat ? null : self::prive($item),
                 comparaison: app(ComparerRubrique::class)->handle($item, $site, $mandat),
@@ -121,7 +121,7 @@ final readonly class SuiviRubrique
             ),
             action: $action, ouverte: $ouverte, assistee: $assistee, retrait: $retrait,
             // Le message de conflit et les boutons lisent les mêmes droits : l'un n'annonce jamais un geste absent de l'autre.
-            peutPreciser: $peut('relecture') && ! $participe && ! $assistee && ! $aTransmettre && in_array($statut, ['envoyee', 'acceptee'], true),
+            peutPreciser: $conflit === null && $peut('relecture') && ! $participe && ! $assistee && ! $aTransmettre && in_array($statut, ['envoyee', 'acceptee'], true),
             peutRefuser: $peut('decision') && ! $participe && ! $assistee && ($statut === 'envoyee' || $conflit !== null),
             peutAnnuler: $mandat ? $participe && $ouverte : $peut('relecture') && $ouverte && ($assistee ? $auteur || $peut('decision') : ! $item->membership_id && $auteur),
             peutRepondre: $peutRepondre, aPublier: $aPublier, avecLaPage: $avecLaPage, aTransmettre: $aTransmettre,

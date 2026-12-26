@@ -4,12 +4,14 @@
 <div class="comparaison">
     @if ($sens === 'changer')
         @foreach ($lignes as $ligne)
+            @php($mots = \App\Support\Demandes\MotsChanges::entre($ligne['avant'], $ligne['apres']))
             <section>
                 <h4>{{ $ligne['champ'] }}</h4>
                 <dl class="comparaison-cotes">
-                    <div><dt>{{ $titres['avant'] }}</dt><dd><x-comparaison.valeur :valeur="$ligne['avant']" vide="Non renseigné"/></dd></div>
-                    <div class="comparaison-propose"><dt>{{ $titres['apres'] }}</dt><dd><x-comparaison.valeur :valeur="$ligne['apres']" vide="Ne figurera plus sur la page"/></dd></div>
+                    <div><dt>{{ $titres['avant'] }}</dt><dd><x-comparaison.valeur :valeur="$ligne['avant']" :morceaux="$mots[0] ?? null" marque="del" vide="Non renseigné"/></dd></div>
+                    <div class="comparaison-propose"><dt>{{ $titres['apres'] }}</dt><dd><x-comparaison.valeur :valeur="$ligne['apres']" :morceaux="$mots[1] ?? null" vide="Ne figurera plus sur la page"/></dd></div>
                 </dl>
+                @if ($mots)<p class="indication">Barré : ce qui s’en va. Souligné : ce qui est nouveau.</p>@endif
             </section>
         @endforeach
         @if ($lignes === [])

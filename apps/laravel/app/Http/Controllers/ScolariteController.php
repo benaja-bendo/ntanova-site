@@ -7,6 +7,7 @@ use App\Actions\Scolarite\ResultatsDuCours;
 use App\Http\Requests\RattachementRequest;
 use App\Models\AcademicLink;
 use App\Models\Campus;
+use App\Support\Demandes\Motif;
 use Illuminate\Contracts\View\View;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -42,7 +43,9 @@ class ScolariteController extends Controller
     public function repondre(Request $request, string $lien, InstruireRattachement $action): RedirectResponse
     {
         $champs = $request->validate(['geste' => 'required|in:retirer,repondre,accepter', 'revision' => 'required|integer|min:1',
-            'message' => 'required_if:geste,repondre|nullable|string|max:300']);
+            'message' => 'required_if:geste,repondre|nullable|string|max:300'],
+            ['message.required_if' => '« '.Motif::REPONSE.' » est vide. Écrivez quelques mots, puis appuyez de nouveau.',
+                'message.max' => '« '.Motif::REPONSE.' » est trop long : 300 caractères au plus.']);
         $action->repondre($request->user(), $lien, $champs, $this->role($request));
 
         return to_route($this->role($request) === 'etudiant' ? 'scolarite.demandes' : 'famille.demandes')->with('status', 'Décision enregistrée.');

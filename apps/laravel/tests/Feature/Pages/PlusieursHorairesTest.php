@@ -139,6 +139,17 @@ test('le constat accepte une page plus récente si les horaires attendus y sont'
     expect($horaires->fresh()->status)->toBe('constatee');
 });
 
+test('une question posée avant que la page change ne se répond plus', function () {
+    $horaires = ($this->demander)(['journee']);
+    $enseignement = ($this->enseignement)(['soir']);
+    ($this->decider)($horaires, 'preciser', 'Lesquels garder ?')->assertSessionHasNoErrors();
+    ($this->publierRubrique)($enseignement);
+    ($this->reagir)($horaires, 'repondre', 'Les miens.')->assertSessionHasErrors('conflit');
+    $this->actingAs($this->mandat->user)->get($this->url)->assertSeeText('Votre demande est dépassée.')->assertDontSee('value="repondre"', false);
+    ($this->decider)($horaires, 'refuser', 'La page a changé.')->assertSessionHasNoErrors();
+    expect($horaires->fresh()->status)->toBe('refusee');
+});
+
 test('des horaires vraiment changés entre-temps opposent la demande, sans la laisser sans issue', function () {
     $horaires = ($this->demander)(['journee']);
     $enseignement = ($this->enseignement)(['soir']);
@@ -147,10 +158,10 @@ test('des horaires vraiment changés entre-temps opposent la demande, sans la la
 
     $message = '« Horaires » a changé sur la page depuis cette demande. Aujourd’hui sur la page : Le soir.';
     ($this->decider)($horaires, 'publier')->assertSessionHasErrors('conflit');
-    ($this->relecture)()->assertSeeText($message)->assertSee('value="refuser"', false)->assertSee('value="preciser"', false)
+    ($this->relecture)()->assertSeeText($message)->assertSee('value="refuser"', false)->assertDontSee('value="preciser"', false)
         ->assertDontSee('value="approuver"', false)->assertDontSeeText('Publier');
-    ($this->decider)($horaires, 'preciser', 'Lesquels garder ?')->assertSessionHasNoErrors();
-    ($this->reagir)($horaires, 'repondre', 'Les miens.')->assertSessionHasErrors('conflit');
+    ($this->decider)($horaires, 'preciser', 'Lesquels garder ?')->assertSessionHasErrors('conflit');
+    expect($horaires->fresh()->status)->toBe('acceptee');
     $this->actingAs($this->mandat->user)->get($this->url)->assertSeeText($message)->assertSeeText('Votre demande est dépassée.')
         ->assertDontSee('value="repondre"', false)->assertSee('value="retirer"', false)->assertSee('Voir le résumé');
 

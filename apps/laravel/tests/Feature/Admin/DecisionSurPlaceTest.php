@@ -243,7 +243,7 @@ test('un motif ou une question refusés se corrigent dans leur champ, qui porte 
         ['urgent', 'envoyee', 'Refuser', 'message', 'Motif du refus'],
         ['formations', 'envoyee', 'Refuser', 'message', 'Motif du refus'], ['formations', 'envoyee', 'Demander une précision', 'message', 'Ta question'],
         ['horaires', 'envoyee', 'Refuser', 'message', 'Motif du refus'], ['horaires', 'envoyee', 'Demander une précision', 'message', 'Ta question'],
-        ['accords', 'soumis', 'Refuser', 'motif', 'Motif destiné à l’école'],
+        ['accords', 'soumis', 'Refuser', 'motif', 'Motif du refus'],
     ] as [$source, $etat, $bouton, $nom, $libelle]) {
         [$cle, $item] = demandeDe($source, $etat);
         $retour = appuyer($agent, accueil($agent, ['demande' => $cle]), $bouton, [$nom => $texte])->assertRedirect();

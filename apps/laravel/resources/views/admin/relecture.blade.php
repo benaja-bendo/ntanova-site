@@ -1,32 +1,9 @@
+@use('App\Support\Demandes\SuiviHoraires')
 <x-mise-en-page titre="Relire les horaires">
-    <x-ui.vers-a-traiter/>
+    <p><x-ui.vers-a-traiter/></p>
+    @if ($propositions->isNotEmpty())<h2>Demandes à suivre ({{ $propositions->total() }})</h2>@endif
     @forelse ($propositions as $item)
-        @php
-            $conflit = app(\App\Actions\Pages\ElementHoraires::class)->conflit($item, $item->campus);
-            $peutPreciser = in_array($item->status, ['envoyee', 'acceptee'], true);
-        @endphp
-        <article class="dossier">
-            <h2>{{ $item->campus->institution->name }} · {{ $item->campus->displayName() }}</h2>
-            <x-proposition :item="$item" :site="$item->campus" :refuser="$decision" :preciser="$peutPreciser"/>
-            @if ($publication && $item->status === 'acceptee' && ! $conflit)
-                <x-publier-horaires :item="$item"/>
-            @endif
-            @if ($decision || $peutPreciser)
-                <form method="POST" action="{{ route('admin.relecture.agir', $item) }}">@csrf
-                    <input type="hidden" name="revision" value="{{ $item->revision }}">
-                    <x-ui.champ nom="message" :id="'message-'.$item->id" libelle="Question ou motif envoyé à l’école" lignes="2" :fautif="false" maxlength="500"/>
-                    @if ($peutPreciser)
-                        <button name="geste" value="preciser" class="secondaire">Demander une précision</button>
-                    @endif
-                    @if ($decision)
-                        <button name="geste" value="refuser">Refuser</button>
-                        @if ($item->status === 'envoyee' && ! $conflit)
-                            <button name="geste" value="approuver">Accepter</button>
-                        @endif
-                    @endif
-                </form>
-            @endif
-        </article>
+        @include('admin.a-traiter.horaires', ['suivi' => SuiviHoraires::pour($item, $item->campus, auth()->user(), $droits)])
     @empty
         <x-ui.vide>Aucun horaire à relire.</x-ui.vide>
     @endforelse

@@ -12,6 +12,9 @@ final class Motif
 
     public const QUESTION = 'Ta question';
 
+    /** Ce qu'écrit une famille ou un étudiant, que l'on vouvoie. */
+    public const REPONSE = 'Votre réponse à l’école';
+
     public const ACCORD = 'Motif destiné à l’école';
 
     public static function lire(?string $texte, string $libelle, string $champ = 'message', int $max = 500): string

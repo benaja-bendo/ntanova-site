@@ -25,7 +25,7 @@
             <p class="indication">L’école peut répondre jusqu’au {{ Enseignement::date($item->confirmation_due_at) }}. Rien ne paraît avant sa réponse.</p>
         @endif
         @if ($suivi->conflit)
-            <x-conflit :conflit="$suivi->conflit" :ecole="(bool) $mandat" :assistee="$assistee" :annuler="$suivi->peutAnnuler" :refuser="$suivi->peutRefuser" :preciser="$suivi->peutPreciser"
+            <x-conflit :conflit="$suivi->conflit" :ecole="(bool) $mandat" :assistee="$assistee" :annuler="$suivi->peutAnnuler" :refuser="$suivi->peutRefuser"
                 :nouvelle="$mandat && ! $assistee ? app(ElementFormation::class)->reprendre($item, $site, $mandat) : null"/>
         @endif
     </x-slot:alerte>
