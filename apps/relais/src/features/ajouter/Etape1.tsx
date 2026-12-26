@@ -1,5 +1,5 @@
 /** Étape 1 : la photo de l'école et sa position, devant l'entrée. */
-import { collecteLocale } from '@/config/env';
+import { demonstration } from '@/config/env';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   basculerCeQuOnVoit,
@@ -140,8 +140,8 @@ export function Etape1({ fiche, modifier }: { fiche: FicheLocale; modifier: Modi
   const ecouterGps = () => {
     const gen = ++generationGps.current;
     arret.current();
-    if (!collecteLocale) return demarrerMesure(gen);
-    // L’essai local ne sollicite jamais une autorisation de localisation sur l’appareil.
+    if (!demonstration) return demarrerMesure(gen);
+    // La démonstration ne sollicite jamais une autorisation de localisation sur l’appareil.
     // Les profils de recette munis de positions simulées ont déjà cette autorisation.
     void etatDeLAutorisation().then((etat) => {
       if (gen !== generationGps.current) return;
@@ -235,7 +235,7 @@ export function Etape1({ fiche, modifier }: { fiche: FicheLocale; modifier: Modi
 
   // Le relais va dans les réglages du téléphone, puis revient : la mesure se relance toute seule (sauf s'il est passé à distance).
   useReprisePosition(
-    !collecteLocale && !aDistance && erreurPosition !== null && erreurPosition !== 'absente',
+    !demonstration && !aDistance && erreurPosition !== null && erreurPosition !== 'absente',
     prendrePosition,
   );
 
@@ -396,7 +396,7 @@ export function Etape1({ fiche, modifier }: { fiche: FicheLocale; modifier: Modi
             titre="La position, devant l’entrée"
             libelleAide="Aide : la position"
             aide={
-              collecteLocale ? (
+              demonstration ? (
                 <p>
                   Pour cet essai, saisissez la position fictive -4.79105, 11.92500 sans activer la
                   localisation.
@@ -442,13 +442,13 @@ export function Etape1({ fiche, modifier }: { fiche: FicheLocale; modifier: Modi
                   </div>
                   <Champ
                     libelle={
-                      collecteLocale
+                      demonstration
                         ? 'Position fictive de l’école'
                         : 'Position de l’école (Google Maps)'
                     }
                     facultatif
                     aide={
-                      collecteLocale
+                      demonstration
                         ? 'Saisissez -4.79105, 11.92500 pour cet essai.'
                         : 'Dans Google Maps, faites un appui long sur le portail de l’école puis copiez les chiffres (ex. : -4.79105, 11.92500). Un lien Google Maps complet marche aussi.'
                     }
@@ -462,7 +462,7 @@ export function Etape1({ fiche, modifier }: { fiche: FicheLocale; modifier: Modi
                         inputMode="text"
                         autoComplete="off"
                         placeholder={
-                          collecteLocale
+                          demonstration
                             ? '-4.79105, 11.92500'
                             : '-4.79105, 11.92500 ou lien Google Maps'
                         }

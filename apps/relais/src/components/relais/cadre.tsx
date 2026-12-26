@@ -1,4 +1,4 @@
-import { collecteLocale } from '@/config/env';
+import { missionsEtPaie } from '@/config/env';
 /**
  * Le cadre des écrans de l'espace relais, d'après les planches v2 (canevas du fondateur, 13/11) : l'en-tête blanc avec le
  * titre en Source Serif 4, et la barre du bas à quatre onglets. Tailwind et shadcn seulement (DESIGN_SYSTEM.md, § 6).
@@ -10,6 +10,7 @@ import {
   IconeCompte,
   IconeFiche,
   IconeHorsLigne,
+  IconeMaison,
   IconeMissions,
   IconeOuvrir,
   IconePaie,
@@ -160,13 +161,15 @@ export function LigneLien({
 }
 
 const onglets = [
-  { chemin: 'missions', libelle: collecteLocale ? 'Collecte' : 'Missions', Icone: IconeMissions },
+  missionsEtPaie
+    ? { chemin: 'missions', libelle: 'Missions', Icone: IconeMissions }
+    : { chemin: 'missions', libelle: 'Accueil', Icone: IconeMaison },
   { chemin: 'fiches', libelle: 'Mes fiches', Icone: IconeFiche },
-  { chemin: 'paie', libelle: 'Ma paie', Icone: IconePaie },
+  ...(missionsEtPaie ? [{ chemin: 'paie', libelle: 'Ma paie', Icone: IconePaie }] : []),
   { chemin: 'compte', libelle: 'Compte', Icone: IconeCompte },
-] as const;
+];
 
-/** La barre du bas : quatre onglets, l'onglet ouvert souligné en haut. `#lot` et `#mission/…` sont « Missions ». */
+/** La barre du bas : seulement ce qui sert, l'onglet ouvert souligné en haut. `#lot` et `#mission/…` sont l'accueil. */
 export function BarreDuBas() {
   const [ecranLu = 'missions'] = useLocation().pathname.split('/').filter(Boolean);
   const ecran = ['lot', 'mission', 'aide'].includes(ecranLu) ? 'missions' : ecranLu;
@@ -174,31 +177,29 @@ export function BarreDuBas() {
     <nav
       className={cn(
         'sticky bottom-0 z-10 grid border-t border-border bg-card',
-        collecteLocale ? 'grid-cols-3' : 'grid-cols-4',
+        missionsEtPaie ? 'grid-cols-4' : 'grid-cols-3',
       )}
       aria-label="Espace relais"
     >
-      {onglets
-        .filter((o) => !collecteLocale || o.chemin !== 'paie')
-        .map(({ chemin, libelle, Icone }) => {
-          const ouvert = ecran === chemin;
-          return (
-            <Link
-              key={chemin}
-              to={`/${chemin}`}
-              aria-current={ouvert ? 'page' : undefined}
-              className={cn(
-                'flex min-h-16 flex-col items-center justify-center gap-0.5 pt-[9px] pb-3 text-xs font-bold no-underline outline-none focus-visible:ring-[3px] focus-visible:ring-ring focus-visible:ring-inset',
-                ouvert
-                  ? 'text-primary-strong shadow-[inset_0_3px_0_var(--marque)]'
-                  : 'text-muted-foreground',
-              )}
-            >
-              <Icone className="size-[22px]" aria-hidden />
-              {libelle}
-            </Link>
-          );
-        })}
+      {onglets.map(({ chemin, libelle, Icone }) => {
+        const ouvert = ecran === chemin;
+        return (
+          <Link
+            key={chemin}
+            to={`/${chemin}`}
+            aria-current={ouvert ? 'page' : undefined}
+            className={cn(
+              'flex min-h-16 flex-col items-center justify-center gap-0.5 pt-[9px] pb-3 text-xs font-bold no-underline outline-none focus-visible:ring-[3px] focus-visible:ring-ring focus-visible:ring-inset',
+              ouvert
+                ? 'text-primary-strong shadow-[inset_0_3px_0_var(--marque)]'
+                : 'text-muted-foreground',
+            )}
+          >
+            <Icone className="size-[22px]" aria-hidden />
+            {libelle}
+          </Link>
+        );
+      })}
     </nav>
   );
 }

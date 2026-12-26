@@ -1,9 +1,9 @@
-import { collecteLocale } from '@/config/env';
+import { avecLaravel, missionsEtPaie } from '@/config/env';
 /**
  * Les écrans de l'espace relais et leurs adresses (après le dièse : `#/fiches/<id>`). Chaque écran est chargé à la demande
  * (« Ajouter une école » est le plus lourd) ; le tout reste disponible hors ligne, le service worker garde tous les fichiers.
  */
-import { createHashRouter, Navigate, useParams } from 'react-router';
+import { createHashRouter, Navigate, redirect, useParams } from 'react-router';
 import { Garde } from '@/app/Garde';
 import { enregistrerRouteur } from '@/lib/navigation';
 
@@ -29,6 +29,9 @@ function AvecIdentifiant<P extends string>({
   return <Ecran key={valeur} {...({ [propriete]: valeur } as Record<P, string>)} />;
 }
 
+/** Les écrans des missions et de la paie, et leurs adresses gardées dans un ancien lien : à l'accueil quand ils sont éteints. */
+const versAccueil = { loader: () => redirect('/missions') };
+
 export const routeur = createHashRouter([
   {
     element: <Garde />,
@@ -36,19 +39,28 @@ export const routeur = createHashRouter([
       { index: true, element: <Navigate to="/missions" replace /> },
       {
         path: 'missions',
-        lazy: async () => ({ Component: (await import('@/features/missions/Accueil')).Accueil }),
+        lazy: async () => ({
+          Component: missionsEtPaie
+            ? (await import('@/features/missions/Accueil')).Accueil
+            : (await import('@/features/accueil/Accueil')).Accueil,
+        }),
       },
       // L'ancien « Mon secteur » mène à l'accueil.
-      { path: 'lot', element: <Navigate to="/missions" replace /> },
+      { path: 'lot', ...versAccueil },
       {
         path: 'mission/:ecoleId',
-        lazy: async () => {
-          if (collecteLocale) return { element: <Navigate to="/missions" replace /> };
-          const { Mission } = await import('@/features/missions/Mission');
-          return {
-            element: <AvecIdentifiant parametre="ecoleId" propriete="ecoleId" Ecran={Mission} />,
-          };
-        },
+        ...(missionsEtPaie
+          ? {
+              lazy: async () => {
+                const { Mission } = await import('@/features/missions/Mission');
+                return {
+                  element: (
+                    <AvecIdentifiant parametre="ecoleId" propriete="ecoleId" Ecran={Mission} />
+                  ),
+                };
+              },
+            }
+          : versAccueil),
       },
       {
         path: 'ajouter/:etape?',
@@ -83,11 +95,11 @@ export const routeur = createHashRouter([
       },
       {
         path: 'paie',
-        lazy: async () =>
-          collecteLocale
-            ? { element: <Navigate to="/missions" replace /> }
-            : { Component: (await import('@/features/paie/MaPaie')).MaPaie },
+        ...(missionsEtPaie
+          ? { lazy: async () => ({ Component: (await import('@/features/paie/MaPaie')).MaPaie }) }
+          : versAccueil),
       },
+      ...(missionsEtPaie ? [] : [{ path: 'aide/paie', ...versAccueil }]),
       {
         path: 'compte',
         lazy: async () => ({ Component: (await import('@/features/compte/Compte')).Compte }),
@@ -95,7 +107,7 @@ export const routeur = createHashRouter([
       {
         path: 'premiers-pas',
         lazy: async () =>
-          collecteLocale
+          avecLaravel
             ? { element: <Navigate to="/aide" replace /> }
             : {
                 Component: (await import('@/features/compte/PremiersPas')).PremiersPas,
@@ -104,13 +116,13 @@ export const routeur = createHashRouter([
       {
         path: 'aide/:sujet?',
         lazy: async () => {
-          if (collecteLocale)
+          if (avecLaravel)
             return { Component: (await import('@/features/aide/Collecte')).AideCollecte };
           const { AideRoute } = await import('@/features/aide/AideRoute');
           return { Component: AideRoute };
         },
       },
-      { path: '*', element: <Navigate to="/missions" replace /> },
+      { path: '*', ...versAccueil },
     ],
   },
 ]);

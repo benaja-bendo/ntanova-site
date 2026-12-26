@@ -1,3 +1,4 @@
+import { demonstration } from '@/config/env';
 import { BarreDuBas, EnTete } from '@/components/relais/cadre';
 
 export function AideCollecte() {
@@ -7,8 +8,9 @@ export function AideCollecte() {
       <main className="flex flex-1 flex-col gap-3 p-4 [&_h2]:mt-3 [&_h2]:font-serif [&_h2]:text-xl [&_h2]:font-bold">
         <h2>Avant de commencer</h2>
         <p>
-          Cette démonstration utilise des écoles fictives. Utilisez les coordonnées d’essai, une
-          photo sans personne et un numéro fictif.
+          {demonstration
+            ? 'Cette démonstration utilise des écoles fictives. Utilisez les coordonnées d’essai, une photo sans personne et un numéro fictif.'
+            : 'Placez-vous devant l’entrée. Notez ce que vous voyez : le nom écrit, le quartier, un repère que tout le monde connaît. N’inventez rien.'}
         </p>
         <h2>À l’école</h2>
         <p>

@@ -1,4 +1,4 @@
-import { collecteLocale } from '@/config/env';
+import { demonstration } from '@/config/env';
 /**
  * La position est bloquée : ce qui se passe, pourquoi, et quoi faire sur CE téléphone (ticket #72). Le texte est écrit
  * pour le téléphone et le navigateur que le relais utilise (`src/modele/aide-position.ts`) : un iPhone avec Chrome se
@@ -39,7 +39,7 @@ export function AidePosition({
       );
     }
   };
-  if (collecteLocale) {
+  if (demonstration) {
     return (
       <p className="rounded-lg border border-border bg-card p-3 text-sm" role="status">
         Pour cet essai, gardez la localisation désactivée. Choisissez « Je ne suis pas devant

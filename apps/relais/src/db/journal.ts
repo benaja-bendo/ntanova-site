@@ -1,5 +1,5 @@
 /** Le journal des erreurs de l'application, envoyé avec les fiches. Aucune donnée personnelle. */
-import { collecteLocale } from '@/config/env';
+import { avecLaravel } from '@/config/env';
 import { base, compteConnecte } from '@/db/base-locale';
 
 declare const __VERSION_APP__: string;
@@ -15,8 +15,8 @@ export async function journaliser(ecran: string, code: string, erreur?: unknown)
       survenueLe: new Date().toISOString(),
       ecran,
       code,
-      ...(collecteLocale ? { compteId: await compteConnecte() } : {}),
-      detail: collecteLocale ? null : (detail?.slice(0, 500) ?? null),
+      ...(avecLaravel ? { compteId: await compteConnecte() } : {}),
+      detail: avecLaravel ? null : (detail?.slice(0, 500) ?? null),
       versionApp,
       appareil: navigator.userAgent.slice(0, 200),
     });

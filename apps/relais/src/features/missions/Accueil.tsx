@@ -1,4 +1,4 @@
-import { collecteLocale } from '@/config/env';
+import { avecLaravel } from '@/config/env';
 import { useState } from 'react';
 import { Link } from 'react-router';
 import type { Valeur } from '@/domain/listes';
@@ -31,7 +31,11 @@ import { Bande, Ebauche, EtatVide } from '@/components/relais/etats';
 import { Pastille } from '@/components/shared/choix';
 import { BoutonGoogle } from '@/features/auth/Connexion';
 import { commencerCorrection } from '@/services/actions-fiches';
-import { missionsDeLAccueil, semaineDuRelais } from '@/domain/accueil-relais';
+import {
+  missionsDeLAccueil,
+  semaineDuRelais,
+  type MissionDeLAccueil,
+} from '@/domain/accueil-relais';
 
 /**
  * L'état de la file d'envoi, sur l'accueil et dans « Mes fiches ». `calme` : `montrer` (par défaut) dit aussi « Tout est
@@ -81,7 +85,7 @@ export function EtatEnvoi({
             {refusees} fiche{refusees > 1 ? 's' : ''} n'{refusees > 1 ? 'ont' : 'a'} pas pu être
             envoyée{refusees > 1 ? 's' : ''}.
           </b>{' '}
-          {collecteLocale && dansListe ? (
+          {avecLaravel && dansListe ? (
             'Ouvrez la fiche refusée pour la corriger.'
           ) : (
             <>La raison est dans «&nbsp;Mes fiches&nbsp;».</>
@@ -93,7 +97,7 @@ export function EtatEnvoi({
     const pluriel = enAttente > 1;
     // Ce que le dernier essai a fait, dit au relais : fiches parties, ou ce qui n'a pas pu partir (ticket #74).
     const phrase =
-      collecteLocale && bilan?.echecs.length
+      avecLaravel && bilan?.echecs.length
         ? {
             ton: 'echec',
             texte: 'La connexion a été interrompue. La collecte réessaiera dans quelques minutes.',
@@ -126,13 +130,13 @@ export function EtatEnvoi({
             <b>
               {enAttente} fiche{pluriel ? 's' : ''} attend{pluriel ? 'ent' : ''}{' '}
               {enLigne
-                ? collecteLocale && bilan?.echecs.length
+                ? avecLaravel && bilan?.echecs.length
                   ? 'une confirmation'
                   : "d'être envoyée" + (pluriel ? 's' : '')
                 : 'le réseau'}
               .
             </b>{' '}
-            {collecteLocale && !enLigne
+            {avecLaravel && !enLigne
               ? 'Gardez la collecte ouverte ou rouvrez-la quand le réseau revient.'
               : enLigne
                 ? envoi === 'erreur' && !phrase
@@ -166,8 +170,36 @@ export function EtatEnvoi({
   );
 }
 
+/** Une seule fiche en cours à la fois : la suivante attend. */
+export const DEJA_UNE_FICHE =
+  'Une autre fiche est déjà en cours. Terminez-la ou abandonnez-la d’abord (« Reprendre la fiche en cours »).';
+
+/** Une fiche renvoyée par NTanova : ce qu'elle demande, et le bouton pour la corriger. */
+export function CarteACorriger({
+  fiche,
+  surCorriger,
+}: {
+  fiche: MissionDeLAccueil;
+  surCorriger: () => void;
+}) {
+  return (
+    <article className="flex flex-col gap-2 rounded-lg border-2 border-ambre bg-card p-3">
+      <div className="flex items-center gap-2">
+        <Badge variant="attention" className="text-xs">
+          {fiche.etiquette}
+        </Badge>
+        <b className="min-w-0 flex-1 font-serif">{fiche.nom}</b>
+      </div>
+      <p className="m-0 text-sm">{fiche.texte}</p>
+      <Button variant="outline" className="self-start" onClick={surCorriger}>
+        Corriger la fiche
+      </Button>
+    </article>
+  );
+}
+
 /**
- * L'accueil (lot H, planche « Relais · Missions ») : le bouton d'abord, puis ce qui attend le relais (ses fiches renvoyées,
+ * L'accueil de l'ancienne base, avec ses missions (lot H, planche « Relais · Missions ») : le bouton d'abord, puis ce qui attend le relais (ses fiches renvoyées,
  * les missions de NTanova), sa semaine, et « Quoi dire en entrant ». « Mon secteur » est parti (décision du fondateur du
  * 13/11 : on relève partout au Congo-Brazzaville) ; seul le lot d'entraînement se dit encore.
  */
@@ -260,93 +292,63 @@ export function Accueil() {
           {brouillon ? 'Reprendre la fiche en cours' : 'Ajouter une école'}
         </Button>
 
-        {collecteLocale ? (
-          <section className="mt-2 rounded-lg border border-border bg-card p-4">
-            <h2 className="m-0 font-serif text-lg font-bold">Collecte d’essai</h2>
-            <p className="mt-1 text-sm">
-              Utilisez uniquement des données fictives. Chaque fiche est relue avant publication.
-            </p>
-            <p className="mt-2 text-sm text-muted-foreground">
-              Les missions et la paie ne sont pas disponibles ici.
-            </p>
-          </section>
-        ) : (
-          <section className="mt-2.5 flex flex-col gap-2" aria-label="Vos missions">
-            <div className="flex items-baseline justify-between">
-              <Surtitre>Vos missions</Surtitre>
-              {lu && (
-                <span className="text-[13px] text-muted-foreground">{missions.length} à faire</span>
-              )}
-            </div>
-            {avis && (
-              <Bande ton="attention" role="status" icone={<IconeAlerte />}>
-                <p>{avis}</p>
-              </Bande>
+        <section className="mt-2.5 flex flex-col gap-2" aria-label="Vos missions">
+          <div className="flex items-baseline justify-between">
+            <Surtitre>Vos missions</Surtitre>
+            {lu && (
+              <span className="text-[13px] text-muted-foreground">{missions.length} à faire</span>
             )}
-            {!lu && (
-              <>
-                <Ebauche className="h-[88px]" />
-                <Ebauche className="h-[88px]" />
-              </>
-            )}
-            {lu && missions.length === 0 && (
-              <EtatVide titre="Rien n’attend pour l’instant.">
-                Ajoutez les écoles que vous croisez, partout au Congo-Brazzaville.
-              </EtatVide>
-            )}
-            {missions.map((m) =>
-              m.genre === 'a_corriger' ? (
-                <article
-                  key={`c-${m.id}`}
-                  className="flex flex-col gap-2 rounded-lg border-2 border-ambre bg-card p-3"
-                >
-                  <div className="flex items-center gap-2">
-                    <Badge variant="attention" className="text-xs">
-                      {m.etiquette}
-                    </Badge>
-                    <b className="min-w-0 flex-1 font-serif">{m.nom}</b>
-                  </div>
-                  <p className="m-0 text-sm">{m.texte}</p>
-                  <Button
-                    variant="outline"
-                    className="self-start"
-                    onClick={() => {
-                      const recu = (releves ?? []).find((r) => r.id === m.id);
-                      if (!recu) return;
-                      void commencerCorrection(recu, releves ?? []).then((issue) =>
-                        setAvis(
-                          issue === 'brouillon_existant'
-                            ? 'Une autre fiche est déjà en cours. Terminez-la ou abandonnez-la d’abord (« Reprendre la fiche en cours »).'
-                            : null,
-                        ),
-                      );
-                    }}
+          </div>
+          {avis && (
+            <Bande ton="attention" role="status" icone={<IconeAlerte />}>
+              <p>{avis}</p>
+            </Bande>
+          )}
+          {!lu && (
+            <>
+              <Ebauche className="h-[88px]" />
+              <Ebauche className="h-[88px]" />
+            </>
+          )}
+          {lu && missions.length === 0 && (
+            <EtatVide titre="Rien n’attend pour l’instant.">
+              Ajoutez les écoles que vous croisez, partout au Congo-Brazzaville.
+            </EtatVide>
+          )}
+          {missions.map((m) =>
+            m.genre === 'a_corriger' ? (
+              <CarteACorriger
+                key={`c-${m.id}`}
+                fiche={m}
+                surCorriger={() => {
+                  const recu = (releves ?? []).find((r) => r.id === m.id);
+                  if (!recu) return;
+                  void commencerCorrection(recu, releves ?? []).then((issue) =>
+                    setAvis(issue === 'brouillon_existant' ? DEJA_UNE_FICHE : null),
+                  );
+                }}
+              />
+            ) : (
+              <Link
+                key={`m-${m.id}`}
+                to={`/mission/${m.id}`}
+                className="flex items-center gap-2.5 rounded-lg border border-border bg-card p-3 text-foreground no-underline outline-none focus-visible:ring-[3px] focus-visible:ring-ring"
+              >
+                <span className="flex min-w-0 flex-1 flex-col gap-[3px]">
+                  <Badge
+                    variant={m.enRetard || !m.missionId ? 'attention' : 'succes'}
+                    className="self-start text-xs"
                   >
-                    Corriger la fiche
-                  </Button>
-                </article>
-              ) : (
-                <Link
-                  key={`m-${m.id}`}
-                  to={`/mission/${m.id}`}
-                  className="flex items-center gap-2.5 rounded-lg border border-border bg-card p-3 text-foreground no-underline outline-none focus-visible:ring-[3px] focus-visible:ring-ring"
-                >
-                  <span className="flex min-w-0 flex-1 flex-col gap-[3px]">
-                    <Badge
-                      variant={m.enRetard || !m.missionId ? 'attention' : 'succes'}
-                      className="self-start text-xs"
-                    >
-                      {m.etiquette}
-                    </Badge>
-                    <b className="font-serif">{m.nom}</b>
-                    <span className="text-[13px] text-muted-foreground">{m.texte}</span>
-                  </span>
-                  <IconeOuvrir className="size-5" />
-                </Link>
-              ),
-            )}
-          </section>
-        )}
+                    {m.etiquette}
+                  </Badge>
+                  <b className="font-serif">{m.nom}</b>
+                  <span className="text-[13px] text-muted-foreground">{m.texte}</span>
+                </span>
+                <IconeOuvrir className="size-5" />
+              </Link>
+            ),
+          )}
+        </section>
 
         <section className="mt-2.5 flex flex-col gap-2" aria-label="Cette semaine">
           <Surtitre>Cette semaine</Surtitre>

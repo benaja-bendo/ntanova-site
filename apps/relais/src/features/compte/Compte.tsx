@@ -1,4 +1,4 @@
-import { collecteLocale } from '@/config/env';
+import { avecLaravel, demonstration, missionsEtPaie } from '@/config/env';
 import { useEffect, useState, type ReactNode } from 'react';
 import {
   lireNumeroDePaie,
@@ -98,7 +98,7 @@ export function Compte() {
           <span className="flex min-w-0 flex-1 flex-col">
             {profil?.prenom && <b>{profil.prenom}</b>}
             <span className="truncate text-[13px] text-muted-foreground">
-              {collecteLocale ? (
+              {avecLaravel ? (
                 'Compte personnel NTanova'
               ) : (
                 <>Compte Google · {email ?? 'connecté'}</>
@@ -107,20 +107,22 @@ export function Compte() {
           </span>
         </section>
 
-        {collecteLocale ? (
+        {avecLaravel && (
           <LigneLien
             href={api.session.adresses?.().compte ?? '/compte-personnel'}
             titre="Mon compte personnel"
             detail="Accès et invitations sur le site"
           />
-        ) : (
-          <NumeroDePaie />
         )}
+        {missionsEtPaie && <NumeroDePaie />}
 
-        {collecteLocale ? (
+        {avecLaravel ? (
           <section className="rounded-lg border border-border bg-card p-3.5">
             <h2 className="m-0 font-serif text-lg font-bold">Application relais</h2>
-            <p className="mt-1 text-sm">Version {versionApp} · Démonstration locale</p>
+            <p className="mt-1 text-sm">
+              Version {versionApp}
+              {demonstration && ' · Démonstration'}
+            </p>
             <p className="mt-1 text-sm text-muted-foreground">
               Avant de partir, ouvrez la collecte en ligne. Conservez les données de ce navigateur
               jusqu’à la confirmation de tous les envois.
@@ -141,7 +143,7 @@ export function Compte() {
             aria-label="Aide du relais"
             className="flex flex-col [&>a]:border-t [&>a]:border-border"
           >
-            {collecteLocale ? (
+            {avecLaravel ? (
               <LigneLien
                 to="/aide"
                 titre="Relever une école"
@@ -194,8 +196,8 @@ export function Compte() {
               <AlertDialogTitle>Se déconnecter&nbsp;?</AlertDialogTitle>
               {reste &&
                 [
-                  ...avertissementDeDeconnexion(reste, collecteLocale || enLigne),
-                  ...(collecteLocale
+                  ...avertissementDeDeconnexion(reste, avecLaravel || enLigne),
+                  ...(avecLaravel
                     ? [
                         enLigne
                           ? 'Cette action ferme vos espaces dans ce navigateur.'

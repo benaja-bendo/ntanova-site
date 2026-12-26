@@ -1,4 +1,4 @@
-import { collecteLocale } from '@/config/env';
+import { avecLaravel } from '@/config/env';
 import { useState } from 'react';
 import { Link } from 'react-router';
 import { appartientAuCompte } from '@/domain/compte';
@@ -95,7 +95,7 @@ function gestesDe(f: FicheLocale | undefined) {
     essaisRates: enAlerte(f) ? (f.essais ?? 0) : null,
     echec:
       f.etat === 'a_envoyer'
-        ? collecteLocale && f.dernierEchec
+        ? avecLaravel && f.dernierEchec
           ? {
               releve: 'Réception du relevé à confirmer.',
               photo: 'Réception de la photo à confirmer.',
@@ -104,7 +104,7 @@ function gestesDe(f: FicheLocale | undefined) {
           : phraseDEchecDeLaFiche(f)
         : null,
     peutReessayer:
-      f.etat === 'refusee' && !(collecteLocale && ['409', '422'].includes(f.rejet?.code ?? '')),
+      f.etat === 'refusee' && !(avecLaravel && ['409', '422'].includes(f.rejet?.code ?? '')),
     peutModifier: peutEtreModifiee(f),
     // Une fiche en file dont le relevé est parti est en cours d'envoi : on la laisse finir.
     peutRetirer: f.etat === 'refusee' || (f.etat === 'a_envoyer' && !f.envoyes.releve),
@@ -234,8 +234,8 @@ function aspectDe(l: Ligne): Aspect {
 
 /** L'ordre de la planche : ce qui est encore sur le téléphone, puis ce qui attend le relais, puis NTanova, puis le reste. */
 function rang(l: Ligne): number {
-  if (collecteLocale && l.refus) return -1;
-  if (collecteLocale && l.echec) return 0;
+  if (avecLaravel && l.refus) return -1;
+  if (avecLaravel && l.echec) return 0;
   const a = aspectDe(l);
   if (a === 'telephone' || a === 'envoi') return 0;
   if (a === 'corriger') return 1;
@@ -246,8 +246,8 @@ function rang(l: Ligne): number {
 
 /** La phrase sous le nom : ce que NTanova a dit, sinon ce qui se passe. */
 function phraseDe(l: Ligne, payees: ReadonlySet<string> = new Set(), avecSolde = false): string {
-  if (collecteLocale && l.refus) return l.refus.detail;
-  if (collecteLocale && l.echec) return l.echec;
+  if (avecLaravel && l.refus) return l.refus.detail;
+  if (avecLaravel && l.echec) return l.echec;
   if (l.message) return `NTanova : « ${l.message} »`;
   if (l.repasser) return `À repasser : ${l.repasser}`;
   if (l.peutAjouterLeContact) return 'À repasser : la direction était absente';
@@ -280,7 +280,7 @@ function quand(date: string): string {
 
 /** Le mot du badge, court comme sur la planche. */
 function badgeTexteDe(l: Ligne): string {
-  if (collecteLocale && l.echec) return 'À confirmer';
+  if (avecLaravel && l.echec) return 'À confirmer';
   if (l.refus || l.fiche.classe === 'etat-refusee') return 'Refusée';
   if (l.surTelephone) return l.fiche.libelle.startsWith('Envoi') ? 'Envoi' : 'Sur le téléphone';
   if (l.fiche.classe === 'etat-attente') return 'En attente';
@@ -345,29 +345,32 @@ export function MesFiches() {
   return (
     <div className="ecran bg-card">
       <EnTete titre="Mes fiches" />
-      <Tabs value={filtre} onValueChange={(v) => setFiltre(v as Filtre)} className="gap-0">
-        <TabsList
-          aria-label="Filtrer les fiches"
-          className={cn('sticky top-[60px] z-10', collecteLocale && 'max-sm:gap-1.5 max-sm:px-2')}
-        >
-          {filtres.map((f) => (
-            <TabsTrigger
-              key={f.valeur}
-              value={f.valeur}
-              className={
-                collecteLocale
-                  ? 'max-sm:flex-1 max-sm:flex-col max-sm:gap-0 max-sm:py-1 max-sm:text-[13px]'
-                  : undefined
-              }
-            >
-              {f.libelle}{' '}
-              <span className={filtre === f.valeur ? 'text-muted-foreground' : undefined}>
-                {compte[f.valeur]}
-              </span>
-            </TabsTrigger>
-          ))}
-        </TabsList>
-      </Tabs>
+      {/* Une liste vide ne se filtre pas : quatre zéros ne disent rien. */}
+      {lignes.length > 0 && (
+        <Tabs value={filtre} onValueChange={(v) => setFiltre(v as Filtre)} className="gap-0">
+          <TabsList
+            aria-label="Filtrer les fiches"
+            className={cn('sticky top-[60px] z-10', avecLaravel && 'max-sm:gap-1.5 max-sm:px-2')}
+          >
+            {filtres.map((f) => (
+              <TabsTrigger
+                key={f.valeur}
+                value={f.valeur}
+                className={
+                  avecLaravel
+                    ? 'max-sm:flex-1 max-sm:flex-col max-sm:gap-0 max-sm:py-1 max-sm:text-[13px]'
+                    : undefined
+                }
+              >
+                {f.libelle}{' '}
+                <span className={filtre === f.valeur ? 'text-muted-foreground' : undefined}>
+                  {compte[f.valeur]}
+                </span>
+              </TabsTrigger>
+            ))}
+          </TabsList>
+        </Tabs>
+      )}
       <main className="flex flex-1 flex-col bg-card">
         <div className="flex flex-col gap-2 px-4 pt-3 empty:hidden">
           <EtatEnvoi calme="cacher" dansListe />
@@ -376,6 +379,13 @@ export function MesFiches() {
           <div className="p-4">
             <EtatVide
               titre={lignes.length === 0 ? 'Aucune fiche pour le moment.' : 'Aucune fiche ici.'}
+              action={
+                lignes.length === 0 ? (
+                  <Button size="lg" onClick={() => aller('ajouter/1')}>
+                    Ajouter une école
+                  </Button>
+                ) : undefined
+              }
             >
               {lignes.length === 0
                 ? 'Les écoles que vous ajoutez s’affichent ici, avec ce que NTanova en dit.'
@@ -532,7 +542,7 @@ export function GestesDeLaFiche({ id }: { id: string }) {
       )}
       {l.peutModifier && (
         <Button
-          variant={collecteLocale && l.refus && !l.peutReessayer ? 'default' : 'outline'}
+          variant={avecLaravel && l.refus && !l.peutReessayer ? 'default' : 'outline'}
           size="lg"
           className="w-full"
           onClick={() => void modifierLaFiche(l.id).then(apres)}

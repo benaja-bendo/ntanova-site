@@ -1,4 +1,4 @@
-import { collecteLocale } from '@/config/env';
+import { avecLaravel } from '@/config/env';
 /**
  * La carte d'une position (ticket #72) : une grille de six tuiles d'OpenStreetMap au plus, un repère et le cercle de
  * la précision, dessinés en SVG. Pas de bibliothèque de cartes, pas de JavaScript de carte : le calcul est dans
@@ -47,7 +47,7 @@ export function CartePosition({
   const rayon =
     precisionM === null ? 0 : rayonEnPixels(precisionM, position.latitude, ZOOM_DE_POSITION);
   const coordonnees = ecrirePosition(position);
-  if (collecteLocale)
+  if (avecLaravel)
     return (
       <figure className="carte-position-legende">
         {legende && <span>{legende}</span>}

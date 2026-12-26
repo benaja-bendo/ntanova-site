@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { ApercuPhotos } from '@/features/ajouter/DejaRecu';
 import { ecrirePosition } from '@/domain/coordonnees';
-import { collecteLocale } from '@/config/env';
+import { avecLaravel, missionsEtPaie } from '@/config/env';
 /**
  * « Une de mes fiches » (lot F du ticket 165, canevas « Espace relais ») : ce que le relais lit quand il ouvre une de ses
  * fiches. Où elle en est (envoyée, acceptée, en ligne) ; le message de NTanova ; « Voir la
@@ -65,7 +65,7 @@ export function UneFiche({ releveId }: { releveId: string }) {
           sousTitre={
             locale
               ? locale.etat === 'refusee'
-                ? collecteLocale
+                ? avecLaravel
                   ? 'Envoi refusé'
                   : 'Refusée par la base'
                 : 'Sur le téléphone'
@@ -77,9 +77,9 @@ export function UneFiche({ releveId }: { releveId: string }) {
         <main className="flex flex-1 flex-col gap-3.5 px-4 py-3.5">
           {locale ? (
             <>
-              {(!collecteLocale || locale.etat !== 'refusee') && (
+              {(!avecLaravel || locale.etat !== 'refusee') && (
                 <Bande ton="neutre" icone={<IconeTelephone />}>
-                  {collecteLocale ? (
+                  {avecLaravel ? (
                     <p>
                       La réception reste à confirmer. Laissez cette fiche sur le téléphone et
                       rouvrez la collecte en ligne pour reprendre l’envoi.
@@ -210,7 +210,7 @@ export function UneFiche({ releveId }: { releveId: string }) {
           <dl className="m-0">
             {[
               ...contenu,
-              ...(collecteLocale && recu.position
+              ...(avecLaravel && recu.position
                 ? [{ libelle: 'Position relevée', valeur: ecrirePosition(recu.position) }]
                 : []),
               ...(recu.contactConfirmeLe
@@ -234,7 +234,7 @@ export function UneFiche({ releveId }: { releveId: string }) {
               </div>
             ))}
           </dl>
-          {collecteLocale && recu.photos.length > 0 && (
+          {avecLaravel && recu.photos.length > 0 && (
             <div className="mb-3 flex flex-col gap-2">
               <Button
                 variant="outline"
@@ -271,7 +271,7 @@ export function UneFiche({ releveId }: { releveId: string }) {
           </section>
         )}
 
-        {!collecteLocale && (
+        {missionsEtPaie && (
           <section
             aria-label="Ce qu’elle rapporte"
             className={cn(

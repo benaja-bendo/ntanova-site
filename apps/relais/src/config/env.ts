@@ -9,6 +9,7 @@ const schema = z.object({
   VITE_SUPABASE_URL: z.string().optional(),
   VITE_SUPABASE_PUBLISHABLE_KEY: z.string().optional(),
   VITE_GOOGLE_CLIENT_ID: z.string().optional(),
+  VITE_DEMONSTRATION: z.string().optional(),
   VITE_GUIDE_URL: z.string().default('https://ntanova.com/relais/guide/'),
 });
 
@@ -22,4 +23,14 @@ export const env = {
   guideUrl: lu.VITE_GUIDE_URL,
 } as const;
 
-export const collecteLocale = env.pilote === 'laravel';
+/** L'application parle à Laravel : session du site, reprises d'envoi. Ne dit rien d'une démonstration. */
+export const avecLaravel = env.pilote === 'laravel';
+
+/**
+ * Les missions et la paie, chez le relais. Éteintes avec Laravel : ni menu, ni écran, ni montant, et leurs anciennes adresses
+ * ramènent à l'accueil. Le code et les données restent pour l'ancienne base.
+ */
+export const missionsEtPaie = !avecLaravel;
+
+/** Des écoles inventées : l'écran le dit, et n'active pas la localisation de l'appareil de lui-même. Posé à la construction. */
+export const demonstration = lu.VITE_DEMONSTRATION === '1';

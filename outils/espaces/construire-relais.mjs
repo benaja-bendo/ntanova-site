@@ -11,6 +11,8 @@ executer('pnpm', ['build', '--outDir', 'dist-laravel'], {
   env: {
     ...systeme,
     VITE_API_DRIVER: 'laravel',
+    // Les écoles de l'atelier sont inventées : l'application le dit.
+    VITE_DEMONSTRATION: '1',
     VITE_GUIDE_URL: '/#/aide',
     VITE_BASE: '/',
     GITHUB_SHA: version,

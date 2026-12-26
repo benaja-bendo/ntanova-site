@@ -13,15 +13,16 @@ function reponseDEnvoi(statut: number, donnees: unknown): Reponse {
   throw new Error('Accusé de réception manquant. La fiche reste sur le téléphone.');
 }
 
-async function indisponible(): Promise<never> {
-  throw new Error('Fonction indisponible dans cette démonstration.');
+/** Missions, paie et candidature : aucun écran ne les appelle avec Laravel (`missionsEtPaie`). Un appel serait une erreur du code. */
+async function sansEcran(): Promise<never> {
+  throw new Error('Appel sans écran avec Laravel.');
 }
 
 export const relaisLaravel: PortRelais = {
   async monProfil() {
     return profilCourant();
   },
-  devenirRelais: indisponible,
+  devenirRelais: sansEcran,
   async monLot() {
     return null;
   },
@@ -34,10 +35,10 @@ export const relaisLaravel: PortRelais = {
   async mesMissions() {
     return [];
   },
-  missionPasPu: indisponible,
-  maPaie: indisponible,
-  monNumeroDePaie: indisponible,
-  enregistrerMonNumeroDePaie: indisponible,
+  missionPasPu: sansEcran,
+  maPaie: sansEcran,
+  monNumeroDePaie: sansEcran,
+  enregistrerMonNumeroDePaie: sansEcran,
 
   async lieuxConnus() {
     return (await appeler<Awaited<ReturnType<PortRelais['lieuxConnus']>>>('moi/lieux-connus'))
