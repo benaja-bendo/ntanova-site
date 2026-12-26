@@ -79,5 +79,6 @@
     <textarea id="rattacher-message" name="message" rows="3" maxlength="500" required>{{ old('geste') === 'rattacher' ? old('message') : 'Merci. NTanova connaît déjà cette école : ces renseignements servent à relire sa fiche.' }}</textarea>
     @if (old('geste') === 'rattacher')<x-erreur champ="message" viser/>@endif
 
+    @if ($gain)@include('admin.signalement.gain', ['sien' => old('geste') === 'rattacher'])@endif
     <button type="submit">Rattacher à cette fiche</button>
 </form>

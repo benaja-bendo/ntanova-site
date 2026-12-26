@@ -4,7 +4,7 @@ namespace App\Actions\Ecoles;
 
 use App\Actions\Formations\ContenuFormation;
 use App\Actions\Recherche\TexteRecherche;
-use App\Actions\Relais\GererPaieRelais;
+use App\Actions\Relais\GainDuReleve;
 use App\Actions\Rubriques\ContenuRubrique;
 use App\Actions\Rubriques\ProposerRubrique;
 use App\Models\Campus;
@@ -24,7 +24,7 @@ use Illuminate\Validation\ValidationException;
 /** @phpstan-import-type Releve from LireReleve */
 class ExaminerSignalement
 {
-    public function __construct(private LireReleve $lire, private RapprocherReleve $rapprocher, private ProposerRubrique $proposer, private ReconnaitreEcole $reconnaitre) {}
+    public function __construct(private LireReleve $lire, private RapprocherReleve $rapprocher, private ProposerRubrique $proposer, private ReconnaitreEcole $reconnaitre, private GainDuReleve $gain) {}
 
     /** @param array<string,mixed> $champs */
     public function handle(User $acteur, string $id, array $champs, bool $interne): SchoolReport
@@ -60,19 +60,11 @@ class ExaminerSignalement
                 }
                 $item->status = $suivant;
                 if ($suivant === 'rattache') {
-                    $item->campus_id = $this->identifier($acteur, $item, $champs)->id;
-                    if ($item->origin === 'relais' && ($item->evidence['type'] ?? null) !== 'correction' && ! empty($champs['crediter_relais'])) {
-                        $montant = isset($champs['montant_relais']) && (int) $champs['montant_relais'] > 0 ? (int) $champs['montant_relais'] : 500;
-                        app(GererPaieRelais::class)->enregistrerGainInterne(
-                            $acteur,
-                            $item->author_id,
-                            'releve',
-                            $item->id,
-                            $montant,
-                            now('Africa/Brazzaville')->toDateString(),
-                            'Relevé accepté : '.$item->school_name,
-                        );
+                    $site = $this->identifier($acteur, $item, $champs);
+                    if ($item->origin === 'relais') {
+                        $this->gain->crediter($acteur, $item, $this->lire->handle($item), $geste === 'rattacher' ? $site : null, $champs);
                     }
+                    $item->campus_id = $site->id;
                 }
                 $item->dialogue = [...$item->dialogue, ['action' => $geste, 'texte' => $champs['message'] ?? '', 'le' => now()->toIso8601String()]];
                 $item->revision++;

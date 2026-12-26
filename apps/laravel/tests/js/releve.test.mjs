@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { cadre, cercle, cercleVisible } from '../../resources/js/carte/cercle.js';
+import { phraseDuGain } from '../../resources/js/commun/gain.js';
 import { ouvrirEnGrand } from '../../resources/js/commun/visionneuse.js';
 
 const scene = () => {
@@ -52,4 +53,11 @@ test('le cercle ne s’annonce que s’il dépasse le point à ce cadrage', () =
     assert.equal(cercleVisible({ ...point, precision: 45 }, 16.5), true);
     assert.equal(cercleVisible({ ...point, precision: 45 }, 13), false, 'la voisine élargit le cadre');
     assert.equal(cercleVisible({ ...point, precision: null }, 16.5), false);
+});
+
+test('la phrase du gain suit la case et le montant', () => {
+    assert.equal(phraseDuGain('Lou', true, '500'), '500\u00a0FCFA seront comptés à Lou.');
+    assert.equal(phraseDuGain('Lou', true, '1 500'), '1\u00a0500\u00a0FCFA seront comptés à Lou.');
+    assert.equal(phraseDuGain('Lou', false, '500'), 'Rien ne sera compté.');
+    assert.equal(phraseDuGain('Lou', true, '5,5'), 'Écris un montant en chiffres.');
 });

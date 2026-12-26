@@ -108,5 +108,6 @@
         <textarea id="fiche-message" name="message" rows="3" maxlength="500" required>{{ $repris ? old('message') : App\Models\SchoolReport::MESSAGE_CREATION }}</textarea>
         @if ($repris)<x-erreur champ="message" viser/>@endif
     </details>
+    @if ($gain)@include('admin.signalement.gain', ['sien' => $repris])@endif
     <button type="submit" @if ($proches) formnovalidate @endif>{{ $proches ? 'Continuer' : ($ecole ? 'Ajouter ce lieu' : 'Créer l’école en brouillon') }}</button>
 </form>

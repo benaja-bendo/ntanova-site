@@ -1,7 +1,9 @@
 // L'écran d'un relevé : la photo en grand, et la carte du point relevé.
 import { ouvrirEnGrand } from './commun/visionneuse.js';
+import { suivreLeGain } from './commun/gain.js';
 
 ouvrirEnGrand(document);
+suivreLeGain(document);
 
 const cible = document.querySelector('[data-carte-releve]');
 if (cible) {

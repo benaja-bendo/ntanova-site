@@ -197,3 +197,11 @@ test('deux dossiers identiques décidés simultanément ne créent qu’un site 
     $this->assertDatabaseCount('campuses', 1);
     $this->assertDatabaseCount('school_memberships', 0);
 });
+
+test('un relevé accepté deux fois en même temps ne se compte qu’une fois au relais', function () {
+    $releve = SchoolReport::factory()->create(['origin' => 'relais']);
+    $envoi = ['creer-site', ['auteur' => compteAdministrateur()->id, 'item' => $releve->id, 'champs' => ['crediter_relais' => '1', 'montant_relais' => 500]]];
+    expect(array_filter(array_column($this->jouerEnSimultane([$envoi, $envoi]), 'ok')))->toHaveCount(1);
+    $this->assertDatabaseCount('relay_payout_credits', 1);
+    $this->assertDatabaseCount('campuses', 1);
+});

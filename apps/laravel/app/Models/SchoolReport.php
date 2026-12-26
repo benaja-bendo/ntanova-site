@@ -52,6 +52,12 @@ class SchoolReport extends Model
         return $this->hasMany(SchoolReportContact::class);
     }
 
+    /** @return BelongsTo<User,$this> */
+    public function auteur(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'author_id');
+    }
+
     /** @return BelongsTo<Campus,$this> */
     public function campus(): BelongsTo
     {

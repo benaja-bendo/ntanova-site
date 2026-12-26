@@ -431,6 +431,14 @@
     .rapprochement label input { margin-top: .15rem; }
     .rapprochement label img { display: block; width: 100%; max-width: 18rem; height: auto; margin-top: .5rem; border-radius: var(--rayon-s); }
     .rapprochement label:has(:checked) { border-color: var(--marque); background: var(--fond-appui); }
+    /* Ce qu'un relevé accepté fait gagner : le montant ne se montre que s'il sert. */
+    .gain-releve { margin-block: 1.25rem .5rem; padding: .85rem 1rem; border: 1px solid var(--trait-fort); border-radius: var(--rayon-s); background: var(--fond-releve); }
+    .gain-releve > p { margin-block: .25rem; }
+    .gain-releve ul { margin-block: .25rem .5rem; padding-left: 1.25rem; }
+    .gain-releve > label { display: flex; gap: .65rem; align-items: center; min-height: 2.75rem; margin: 0; }
+    .gain-releve:not(:has([type=checkbox]:checked)) .gain-montant { display: none; }
+    .gain-montant label { margin-top: .25rem; }
+    .gain-montant input { max-width: 12rem; font-variant-numeric: tabular-nums; }
     .champ-aide {
         display: block;
         font-size: .88rem;

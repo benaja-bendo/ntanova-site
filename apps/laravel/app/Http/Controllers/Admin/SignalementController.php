@@ -10,6 +10,7 @@ use App\Actions\Ecoles\RecevoirSignalement;
 use App\Actions\Ecoles\ReconnaitreEcole;
 use App\Actions\Ecoles\VerifierRepresentationSite;
 use App\Actions\Recherche\TexteRecherche;
+use App\Actions\Relais\GainDuReleve;
 use App\Actions\Rubriques\ProposerRubrique;
 use App\Enums\Publication;
 use App\Http\Controllers\Controller;
@@ -51,7 +52,7 @@ class SignalementController extends Controller
         return redirect()->route('admin.signalements.examiner', $item);
     }
 
-    public function examiner(Request $request, string $id, LireReleve $lire, RapprocherReleve $rapprocher, VerifierRepresentationSite $representation, ReconnaitreEcole $reconnaitre, ProposerRubrique $proposer): View
+    public function examiner(Request $request, string $id, LireReleve $lire, RapprocherReleve $rapprocher, VerifierRepresentationSite $representation, ReconnaitreEcole $reconnaitre, ProposerRubrique $proposer, GainDuReleve $gain): View
     {
         $item = SchoolReport::query()->findOrFail($id);
         abort_if($item->author_id === $request->user()->id && $item->origin !== 'administration', 403);
@@ -89,6 +90,7 @@ class SignalementController extends Controller
             'ecole' => $ecole,
             'rapprochement' => $releve && $site ? $rapprocher->handle($releve, $site) : null,
             'photosPage' => $releve && $site ? $proposer->photosPourPageSansPhoto($item, $site) : null,
+            'gain' => $releve && $ouvert ? $gain->evaluer($item, $releve, $site) : null,
             'ecoleConfirme' => $site !== null && $representation->ecoleConfirme($site),
             'proche' => $proche = $releve ? $lire->ecoleProche($item, $releve) : null,
             'alertes' => $releve ? AlertesReleve::phrases($item, $releve, $proche) : [],
@@ -100,7 +102,7 @@ class SignalementController extends Controller
         ]);
     }
 
-    public function decider(DecisionSignalementRequest $request, string $id, ExaminerSignalement $action): RedirectResponse
+    public function decider(DecisionSignalementRequest $request, string $id, ExaminerSignalement $action, GainDuReleve $gain): RedirectResponse
     {
         if ($choix = ReconnaitreEcole::choix($request->validated('reponse'))) {
             $suite = ['id' => $id] + ($choix['geste'] === 'meme' ? ['site' => $choix['site']->id] : ['ecole' => $choix['site']->institution_id]);
@@ -125,6 +127,7 @@ class SignalementController extends Controller
             default => 'Réponse enregistrée.',
         };
         $fait .= $item->status === 'rattache' && $item->origin !== 'relais' ? ' Personne n’a reçu d’accès à cette école.' : '';
+        $fait .= $item->status === 'rattache' && $item->origin === 'relais' ? $gain->dire($item) : '';
         // Ouvert depuis « À traiter », c'est cette liste qui mène à la suivante, avec ses propres mots.
         $suivant = null;
         if (! Place::portee($request)) {

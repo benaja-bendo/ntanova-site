@@ -14,6 +14,9 @@ class DecisionSignalementRequest extends FormRequest
     /** Répondre devant les fiches qui ressemblent, c'est avoir comparé. */
     protected function prepareForValidation(): void
     {
+        if (is_string($this->input('montant_relais'))) {
+            $this->merge(['montant_relais' => preg_replace('/[\s\x{A0}\x{202F}]+/u', '', $this->input('montant_relais'))]);
+        }
         if ($this->input('reponse') === 'autre' || $this->filled('vues')) {
             $this->merge(['compare' => '1']);
         }
@@ -42,7 +45,8 @@ class DecisionSignalementRequest extends FormRequest
             'portee' => ['sometimes', 'accepted'],
             ...ReconnaitreEcole::REPONSE,
             'crediter_relais' => ['sometimes', 'boolean'],
-            'montant_relais' => ['sometimes', 'nullable', 'integer', 'min:1', 'max:1000000'],
+            'montant_relais' => ['exclude_unless:crediter_relais,1', 'sometimes', 'required', 'integer', 'min:1', 'max:1000000'],
+            'gain_lu' => ['nullable', 'string', 'max:32'],
             // Ce que le relais a relevé, vérifié et corrigé avant d'entrer dans la fiche.
             'sigle' => ['nullable', 'string', 'max:24'],
             'repere' => ['nullable', 'string', 'max:250'],
@@ -73,6 +77,10 @@ class DecisionSignalementRequest extends FormRequest
             'ville.required_if' => 'Indique la ville ou la localité.',
             'compare.accepted' => 'Compare les sites avant de décider.',
             'compare.required_if' => 'Compare les sites avant de décider.',
+            'montant_relais.required' => $montant = 'Écris le montant en chiffres, sans virgule, par exemple 500.',
+            'montant_relais.integer' => $montant,
+            'montant_relais.min' => $montant,
+            'montant_relais.max' => 'Ce montant dépasse 1 000 000 FCFA : vérifie les zéros.',
             'sigle.max' => 'Le sigle doit rester sous :max caractères.',
             'repere.max' => 'Le repère doit rester sous :max caractères.',
             'latitude.required_with' => $position,
