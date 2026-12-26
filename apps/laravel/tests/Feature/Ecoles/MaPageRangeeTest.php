@@ -240,6 +240,11 @@ test('« demande » s’écrit et s’accorde, et un numéro se lit comme sur la
     expect(($this->texte)($page->querySelector('#retrait-numero summary')))->toBe('Retirer le numéro +242 06 000 00 44')
         ->and($page->querySelector('meta[name=format-detection]')?->getAttribute('content'))->toBe('telephone=no');
     $this->actingAs($this->direction->user)->post(route('ecole.page.retrait-urgent', $this->site->public_number), ['rubrique' => 'telephone', 'cible' => '242060000044', 'motif' => 'Numéro réattribué'])->assertSessionHasNoErrors();
+    // Ce qui est déjà masqué n'attend plus pour les familles.
+    CampusSectionProposal::query()->where('urgent', false)->delete();
+    expect(($this->texte)(($this->maPage)($this->direction)->querySelector('.etat-page')))->toContain('NTanova vérifie votre retrait urgent', 'ne voient déjà plus')->not->toContain('lisent encore');
+    ($this->equiper)('eau');
+    expect($titre())->toBe('1 changement attend NTanova');
     expect(($this->texte)(($this->maPage)($this->direction)->querySelector('main')))->toContain('Retirer le numéro +242 06 000 00 44')->not->toContain('242060000044', '[URGENT]');
 });
 
@@ -248,9 +253,12 @@ test('le mot de la direction dit qui l’écrit et comment faire quand la person
     $lire = fn (): string => ($this->texte)(($this->lire)($this->page, $adresse)->querySelector('#qui-ecrit'));
     // La direction de ce lieu existe, mais l'école a deux lieux : personne ne dirige l'ensemble.
     $autre = Campus::factory()->for($this->site->institution)->publiee()->create();
-    expect($lire())->toContain('Seule la direction de toute l’école peut l’écrire', 'Personne n’a encore cette fonction ici', 'Écrire à NTanova');
+    expect($lire())->toContain('Seule la direction de toute l’école peut l’écrire', 'Personne ne représente encore toute l’école ici', 'Écrire à NTanova');
+    $ligne = fn (): string => ($this->texte)(($this->maPage)($this->page)->querySelector('[data-rubrique=mot_direction]'));
+    expect($ligne())->toContain('personne ne la représente encore ici')->not->toContain('qui s’en occupe');
     SchoolMembership::factory()->directeurEtablissement($this->site->institution)->create();
-    expect($lire())->toContain('Donnez-lui votre texte', '« Ma page »')->not->toContain('Personne n’a encore');
+    expect($lire())->toContain('Donnez-lui votre texte', '« Ma page »')->not->toContain('Personne ne représente');
+    expect($ligne())->toContain('C’est la direction de toute l’école qui s’en occupe.');
     $autre->delete();
     SchoolMembership::query()->whereNull('campus_id')->delete();
     expect($lire())->toContain('Seule la direction peut l’écrire', 'Donnez-lui votre texte');

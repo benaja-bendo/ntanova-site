@@ -12,5 +12,9 @@ if (champ) {
         champ.setCustomValidity(message);
         refus.textContent = message;
         refus.hidden = !message;
+        const apercu = document.querySelector('[data-apercu-fichier]');
+        if (!apercu) return;
+        apercu.hidden = !photo || !!message;
+        if (photo && !message) apercu.querySelector('img').src = URL.createObjectURL(photo);
     });
 }

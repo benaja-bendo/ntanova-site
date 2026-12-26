@@ -50,10 +50,9 @@
         ->where('institution_id', $site->institution_id)
         ->whereKeyNot($site->id)
         ->get(['label', 'city', 'public_number']);
-    // Qui parle pour toute l'école : sa direction, ou celle du lieu quand il n'y en a qu'un.
-    $directionPresente = $mandat && ! $peutCommun && \App\Models\SchoolMembership::query()->open()
-        ->where('institution_id', $site->institution_id)->where('role', \App\Enums\RoleEcole::Directeur)
-        ->when($autresSitesCommuns->isNotEmpty(), fn ($q) => $q->whereNull('campus_id'))->exists();
+    $directionPresente = $mandat && ! $peutCommun && $site->aUneDirection();
+    // Le logo a son écran court : un fichier, une case, un bouton.
+    $ecranLogo = $mandat && $peutCommun && $rubrique === 'photos' && ($repris ? old('kind') === 'logo' : request()->query('envoi') === 'logo');
 @endphp
 <x-mise-en-page :mandat="$mandat" :titre="$titre" :ecole="$site->institution">
     @if ($mandat)
@@ -156,7 +155,7 @@
         @endif
     @elseif ($rubrique === 'photos')
         @php
-            $medias = $ecole->media->concat($site->media);
+            $medias = $ecranLogo ? $ecole->media->where('kind', 'logo') : $ecole->media->concat($site->media);
         @endphp
         @forelse ($medias as $media)
             @php
@@ -179,7 +178,7 @@
                 @endif
             </article>
         @empty
-            <x-ui.vide>Aucune photo ou logo publié sur ce site.</x-ui.vide>
+            <x-ui.vide>{{ $ecranLogo ? 'Aucun logo publié pour l’instant.' : 'Aucune photo ou logo publié sur ce site.' }}</x-ui.vide>
         @endforelse
         @if ($photosReleve->isNotEmpty())
             <h2 id="photos-releve">Photos prises par le relais</h2>
@@ -258,11 +257,11 @@
             @if ($directionPresente)
                 <p>Donnez-lui votre texte : elle l’enverra depuis « Ma page », rubrique « Mot de la direction ».</p>
             @else
-                <p>Personne n’a encore cette fonction ici. NTanova peut l’ouvrir à la bonne personne. <a href="{{ route('contact') }}">Écrire à NTanova</a></p>
+                <p>Personne ne représente encore {{ $autresSitesCommuns->isNotEmpty() ? 'toute l’école' : 'l’école' }} ici. NTanova peut ouvrir cet accès à la bonne personne. <a href="{{ route('contact') }}">Écrire à NTanova</a></p>
             @endif
         </section>
     @else
-    <h2 id="formulaire-rubrique">{{ $dossierModifie ? 'Modifier '.$dossierModifie['school_year'] : ($mandat ? 'Ajouter ou mettre à jour' : 'Proposer un ajout ou une mise à jour') }}</h2>
+    <h2 id="formulaire-rubrique">{{ $ecranLogo ? 'Envoyer un logo' : ($dossierModifie ? 'Modifier '.$dossierModifie['school_year'] : ($mandat ? 'Ajouter ou mettre à jour' : 'Proposer un ajout ou une mise à jour')) }}</h2>
     @if ($ecoleConfirme)
         <p>Cette école a un compte : tu prépares, elle confirme, puis tu publies.</p>
         @if ($personneNeRepond)
@@ -543,6 +542,8 @@
             @include('rubriques.source')
             <button type="submit">{{ $boutonEnvoi }}</button>
         </form>
+    @elseif ($ecranLogo)
+        @include('rubriques.envoi-logo', ['action' => $lienEnregistrer('photos'), 'retour' => AdressesEcole::rubrique($site, 'photos', $mandat), 'autresSites' => $autresSitesCommuns])
     @elseif ($rubrique === 'photos')
         @if ($mandat)
             @include('rubriques.envoi-photos', ['action' => $lienEnregistrer('photos'), 'retour' => AdressesEcole::rubrique($site, 'photos', $mandat)])
@@ -561,6 +562,7 @@
             <x-erreur champ="kind" viser/>
             <label for="ph-subject">Sujet de la vue</label>
             <select id="ph-subject" name="subject">
+                <option value="">Choisir</option>
                 @foreach (ContenuRubrique::SUJETS_MEDIA as $cle => $libelle)
                     <option value="{{ $cle }}" @selected($saisi('subject') === $cle)>{{ $libelle }}</option>
                 @endforeach

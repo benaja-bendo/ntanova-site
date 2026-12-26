@@ -45,6 +45,8 @@ final class MaPageController extends Controller
 {
     private const DIRECTION = 'C’est la direction de toute l’école qui s’en occupe.';
 
+    private const SANS_DIRECTION = 'C’est à la direction de l’école, mais personne ne la représente encore ici.';
+
     public function __construct(
         private ProposerRubrique $proposer,
         private ResoudreMandatSite $resolution,
@@ -264,7 +266,7 @@ final class MaPageController extends Controller
         $gestes['formations'] = ['url' => $garder(AdressesEcole::formations($site, $mandat)), 'qui' => null];
         if (! $peutCommun) {
             // L'écran de la rubrique dit qui peut l'écrire, et comment lui donner son texte.
-            $gestes['mot_direction'] = ['url' => $gestes['mot_direction']['url'].'#qui-ecrit', 'qui' => self::DIRECTION];
+            $gestes['mot_direction'] = ['url' => $gestes['mot_direction']['url'].'#qui-ecrit', 'qui' => $site->aUneDirection() ? self::DIRECTION : self::SANS_DIRECTION];
         }
         foreach (RubriquePublique::cases() as $section) {
             if ($mandat !== null) {
@@ -287,6 +289,8 @@ final class MaPageController extends Controller
      */
     private function etatDeLaPage(Collection $enCours, Collection $publiees): array
     {
+        // Un retrait urgent est déjà fait pour les familles : il ne compte pas parmi ce qu'elles attendent.
+        [$urgents, $enCours] = $enCours->partition(fn (CampusSectionProposal|ProgramProposal|PageProposal|PublicationAgreement $item): bool => $item instanceof CampusSectionProposal && $item->urgent && $item->status !== 'precision');
         [$chezEcole, $chezNtanova] = $enCours->partition('status', 'precision');
         $un = $enCours->count() === 1;
         $sans = 'Les familles lisent encore la page sans '.($un ? 'ce changement' : 'ces changements').'.';
@@ -299,6 +303,7 @@ final class MaPageController extends Controller
             ]))],
             $arrivent->contains(fn (CampusSectionProposal|ProgramProposal|PageProposal|PublicationAgreement $item): bool => $item->check_attempts > 0) => ['ton' => 'attente', 'titre' => 'Un changement publié n’est pas encore visible', 'phrase' => 'Les familles lisent peut-être encore l’ancienne version. Regardez la rubrique concernée plus bas.'],
             $arrivent->isNotEmpty() => ['ton' => 'publie', 'titre' => 'Vos changements sont publiés', 'phrase' => 'Votre page se met à jour.'],
+            $urgents->isNotEmpty() => ['ton' => 'attente', 'titre' => 'NTanova vérifie votre retrait urgent', 'phrase' => 'Les familles ne voient déjà plus ce que vous avez retiré. Le reste de la page est à jour.'],
             default => ['ton' => 'publie', 'titre' => 'Votre page est à jour', 'phrase' => 'Les familles lisent ce qui est écrit ici.'],
         };
     }

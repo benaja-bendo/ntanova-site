@@ -21,7 +21,7 @@ final class ContenuFormation
 {
     /** Les noms lus à l'écran, repris tels quels dans les erreurs. */
     public const NOMS = [
-        'cycle' => '« À qui s’adresse-t-elle ? »', 'titre' => '« Nom de la formation »', 'diplome' => '« Diplôme »', 'serie' => '« Série »', 'domaine' => '« Domaine »', 'duree' => '« Durée »', 'unite' => '« Unité »',
+        'cycle' => '« Niveau de la formation »', 'titre' => '« Nom de la formation »', 'diplome' => '« Diplôme »', 'serie' => '« Série »', 'domaine' => '« Domaine »', 'duree' => '« Durée »', 'unite' => '« Unité »',
         'rythmes' => '« Quand ont lieu les cours ? »', 'rythmes.*' => '« Quand ont lieu les cours ? »', 'admission' => '« Niveau d’admission »', 'selection' => '« Mode de sélection »',
         'emetteur' => '« Organisme qui délivre le diplôme »', 'groupe' => '« Nom du groupe »', 'etat' => '« Places »', 'debut' => '« Date de début »', 'fin' => '« Date de fin »',
         'seances.*.jour' => '« Quels jours »', 'seances.*.debut' => '« De »', 'seances.*.fin' => '« À »', 'date' => '« Date du renseignement »', 'motif' => '« Pourquoi »',
@@ -171,6 +171,7 @@ final class ContenuFormation
             'emetteur' => 'nullable|string|max:120',
             'date' => 'required|string',
         ], [
+            'cycle.required' => 'Il manque le niveau de la formation.',
             'cycle.in' => 'Ce niveau n’est pas proposé sur ce site.',
             'titre.required' => 'Il manque le nom de la formation.',
             'duree.required_with' => 'Il manque la durée : le nombre de mois ou d’années.',

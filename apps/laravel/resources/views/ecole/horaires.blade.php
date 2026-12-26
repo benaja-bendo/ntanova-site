@@ -11,6 +11,9 @@
         @if ($apercu)
             <h2>Relisez, puis envoyez</h2>
             <p class="prix-dit">{{ PageProposal::phrase($apercu) }}</p>
+            @if (PageProposal::demiJournees($apercu))
+                <p>« Toute la journée » comprend déjà le matin et l’après-midi. Si aucun cours ne se limite à une demi-journée, touchez « Modifier » et gardez « Toute la journée ».</p>
+            @endif
             <div class="dossier"><x-comparaison :comparaison="$comparaison"/></div>
             <p>L’équipe NTanova vérifiera cette demande avant publication.</p>
             <form method="POST" action="{{ route('horaires.fiche', [$mandat, $site]) }}">@csrf

@@ -74,9 +74,11 @@ test('ajouter une formation demande l’essentiel ; le reste est replié, facult
     $adresse = AdressesEcole::formationsPreparer($this->site, 'creer', null, null, $this->direction);
     $reponse = $this->actingAs($this->direction->user)->get($adresse)->assertOk();
     $page = ($this->page)($reponse);
-    $champs = array_map(fn (Element $c): string => $c->getAttribute('name'), array_values(array_filter(iterator_to_array($page->querySelectorAll('#modifier :is(input, select):not([type=hidden])')), fn (Element $c): bool => ! $c->closest('details'))));
+    $visibles = fn (Element $page): array => array_map(fn (Element $c): string => $c->getAttribute('name'), array_values(array_filter(iterator_to_array($page->querySelectorAll('#modifier :is(input, select):not([type=hidden])')), fn (Element $c): bool => ! $c->closest('details'))));
     $reste = $page->querySelector('#modifier details:has([name=diplome])');
-    expect($champs)->toBe(['titre', 'cycle', 'duree', 'unite'])
+    // Un seul niveau dans ce lieu : la question ne se pose pas, mais la réponse part avec la demande.
+    expect($visibles($page))->toBe(['titre', 'duree', 'unite'])
+        ->and($page->querySelector('#modifier input[type=hidden][name=cycle]')?->getAttribute('value'))->toBe('autre_formation')
         ->and($reste->hasAttribute('open'))->toBeFalse()->and(($this->texte)($reste->querySelector('summary')))->toContain('facultatif')
         ->and(($this->texte)($page->querySelector('main')))->not->toContain('grille', 'version', 'séance');
 
@@ -87,4 +89,11 @@ test('ajouter une formation demande l’essentiel ; le reste est replié, facult
 
     $page = ($this->page)($this->post($adresse, ['titre' => ''] + $saisie)->assertStatus(422));
     expect($page->querySelectorAll('main .erreur')->length)->toBe(1);
+
+    // Dès deux niveaux, la personne choisit, sans réponse mise à sa place.
+    CampusCycle::factory()->for($this->site)->create(['cycle' => 'lycee']);
+    $page = ($this->page)($this->get($adresse)->assertOk());
+    expect($visibles($page))->toBe(['titre', 'cycle', 'duree', 'unite'])
+        ->and(($this->texte)($page->querySelector('label[for=cycle]')))->toBe('Niveau de la formation (obligatoire)')
+        ->and($page->querySelector('#cycle option[selected]'))->toBeNull();
 });

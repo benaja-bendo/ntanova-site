@@ -173,7 +173,7 @@
                                 @endforeach
                             </fieldset>
                             <x-ui.champ nom="motif" id="urgent-photo-motif" libelle="Pourquoi retirer cette photo en urgence ?" lignes="2" :fautif="old('rubrique') === 'photos'" minlength="3" maxlength="500" required>{{ old('rubrique') === 'photos' ? old('motif') : '' }}</x-ui.champ>
-                            <div class="photo-choisie" role="status" data-photo-choisie hidden><p>Cette photo part tout de suite :<br><strong></strong></p></div>
+                            <div class="photo-choisie" role="status" data-photo-choisie hidden><p>Cette photo part tout de suite&nbsp;:<br><strong></strong></p></div>
                             <button type="submit" value="retirer">Retirer cette photo en urgence</button>
                         </form>
                     </details>

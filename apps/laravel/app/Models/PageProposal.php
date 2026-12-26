@@ -102,14 +102,26 @@ class PageProposal extends Model
         return implode(' · ', $libelles).(count($choix) === 1 && in_array($choix[0], ['matin', 'apres_midi'], true) ? ' seulement' : '');
     }
 
+    /**
+     * Le matin ou l'après-midi choisis en plus de « toute la journée » : des cours d'une demi-journée, comme en maternelle.
+     *
+     * @param  list<string>  $choix
+     * @return list<string>
+     */
+    public static function demiJournees(array $choix): array
+    {
+        return in_array('journee', $choix, true) ? array_values(array_intersect(['matin', 'apres_midi'], $choix)) : [];
+    }
+
     /** Les mêmes moments, comme on les dirait à un parent.
      * @param  list<string>  $choix
      */
     public static function phrase(array $choix): string
     {
-        $moments = array_map(mb_lcfirst(...), array_values(array_intersect_key(self::HORAIRES, array_flip($choix))));
+        $dire = fn (array $cles, string $lien = ' et '): string => collect(array_map(mb_lcfirst(...), array_intersect_key(self::HORAIRES, array_flip($cles))))->join(', ', $lien);
+        $demis = self::demiJournees($choix);
 
-        return 'Les cours ont lieu '.collect($moments)->join(', ', ' et ').'.';
+        return 'Les cours ont lieu '.$dire(array_diff($choix, $demis)).'.'.($demis ? ' Certains cours ont lieu seulement '.$dire($demis, ' ou ').'.' : '');
     }
 
     public function tracer(?User $acteur, string $geste): void

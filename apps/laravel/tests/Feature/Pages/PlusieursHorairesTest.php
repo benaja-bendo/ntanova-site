@@ -284,7 +284,11 @@ test('l’école touche ses moments et relit une phrase avant d’envoyer ; rien
     $envoi = $page->querySelector('[name=envoi]')->getAttribute('value');
     $version = $page->querySelector('input[name=version]')->getAttribute('value');
     $this->post($this->url, ['geste' => 'apercu', 'version' => $version, 'envoi' => $envoi, 'horaires' => ['soir', 'matin', 'apres_midi']])->assertOk()
-        ->assertSeeText('Les cours ont lieu le matin, l’après-midi et le soir.');
+        ->assertSeeText('Les cours ont lieu le matin, l’après-midi et le soir.')->assertDontSeeText('comprend déjà');
+    // « Toute la journée » contient le matin : l'école le relit, et reste libre de dire qu'une partie des cours s'arrête à midi.
+    $this->post($this->url, ['geste' => 'apercu', 'version' => $version, 'envoi' => $envoi, 'horaires' => ['matin', 'journee', 'soir']])->assertOk()
+        ->assertSeeText('Les cours ont lieu toute la journée et le soir. Certains cours ont lieu seulement le matin.')
+        ->assertSeeText('« Toute la journée » comprend déjà le matin et l’après-midi.');
     $this->from($this->url)->post($this->url, ['geste' => 'apercu', 'version' => $version, 'envoi' => $envoi])->assertRedirect($this->url);
     $page = HTMLDocument::createFromString($this->get($this->url)->getContent(), LIBXML_NOERROR);
     expect(array_map(fn ($e) => trim($e->textContent), iterator_to_array($page->querySelectorAll('main .erreur'))))->toBe(['Choisissez au moins un horaire.'])

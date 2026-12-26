@@ -4,6 +4,7 @@ namespace App\Models;
 
 use App\Enums\PermissionEcole;
 use App\Enums\Publication;
+use App\Enums\RoleEcole;
 use App\Policies\CampusPolicy;
 use App\Support\TelephoneCongo;
 use Database\Factories\CampusFactory;
@@ -111,6 +112,15 @@ class Campus extends Model
     }
 
     /** @param Builder<Campus> $query */
+    /** Quelqu'un parle pour toute l'école : sa direction, ou celle du lieu quand il n'y en a qu'un. */
+    public function aUneDirection(): bool
+    {
+        $plusieurs = self::query()->active()->where('institution_id', $this->institution_id)->whereKeyNot($this->id)->exists();
+
+        return SchoolMembership::query()->open()->where('institution_id', $this->institution_id)->where('role', RoleEcole::Directeur)
+            ->when($plusieurs, fn (Builder $q) => $q->whereNull('campus_id'))->exists();
+    }
+
     #[Scope]
     protected function ouvert(Builder $query): void
     {

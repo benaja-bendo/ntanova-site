@@ -806,7 +806,7 @@ final class ContenuRubrique
         $caption = self::textePropre($donnees['caption'] ?? null);
         $alt = self::textePropre($donnees['alt_text'] ?? null);
         $source = self::textePropre($donnees['source'] ?? null);
-        $subject = $kind === 'logo' ? 'logo' : (($donnees['subject'] ?? null) && $donnees['subject'] !== 'logo' ? $donnees['subject'] : 'batiment');
+        $subject = $kind === 'logo' ? 'logo' : (($donnees['subject'] ?? null) && $donnees['subject'] !== 'logo' ? $donnees['subject'] : 'autre');
 
         return [
             'kind' => $kind,

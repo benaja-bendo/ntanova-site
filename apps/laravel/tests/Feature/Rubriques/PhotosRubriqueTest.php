@@ -6,6 +6,8 @@ use App\Models\CampusMedia;
 use App\Models\CampusSectionProposal;
 use App\Models\SchoolMembership;
 use App\Models\User;
+use Dom\Element;
+use Dom\HTMLDocument;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
@@ -262,3 +264,49 @@ test('un fichier refusé dit quoi choisir et garde le reste du formulaire', func
     'une photo coupée par le serveur' => [fn () => new UploadedFile(creerImageTest()->getPathname(), 'cour.png', 'image/png', UPLOAD_ERR_INI_SIZE, true), 'La photo n’est pas arrivée en entier : il faut l’ajouter de nouveau, {poids} au plus.'],
     'une photo abîmée' => [fn () => UploadedFile::fake()->create('cour.jpg', 40, 'image/jpeg'), 'Cette photo est abîmée ou trop grande : il faut une autre photo, ou la même en qualité normale.'],
 ]);
+
+test('le logo a son écran court : un fichier, une case, un retour, et rien de choisi à la place de l’école', function () {
+    $adresse = route('ecole.page.rubrique', [$this->site->public_number, 'photos-et-logo']);
+    $lire = fn (SchoolMembership $qui, string $url): HTMLDocument => HTMLDocument::createFromString($this->actingAs($qui->user)->get($url)->assertOk()->getContent(), LIBXML_NOERROR);
+    $champs = fn (HTMLDocument $page): array => array_map(fn (Element $e): string => $e->getAttribute('name'), iterator_to_array($page->querySelectorAll('form[aria-labelledby=formulaire-rubrique] :is(input, select, textarea)')));
+
+    expect($lire($this->mandat, $adresse)->querySelector('[data-envoi-photos] a[href*="envoi=logo"]'))->not->toBeNull();
+    $page = $lire($this->mandat, $adresse.'?envoi=logo');
+    expect($champs($page))->toBe(['_token', 'kind', 'fichier', 'controle_personnes'])
+        ->and($page->querySelector('[data-envoi-photos]'))->toBeNull()
+        ->and($page->querySelector('main a[href="'.$adresse.'"].lien-compte')?->textContent)->toBe('Revenir aux photos');
+
+    // Un refus revient sur le même écran court.
+    $this->from($adresse.'?envoi=logo')->post(route('ecole.rubriques.enregistrer', [$this->mandat, $this->site, 'photos']), ['kind' => 'logo', 'controle_personnes' => '1'])->assertSessionHasErrors('fichier');
+    expect($champs($lire($this->mandat, $adresse)))->toBe(['_token', 'kind', 'fichier', 'controle_personnes']);
+
+    // Qui ne tient que la page n'a pas cet écran.
+    $gestionnaire = SchoolMembership::factory()->gestionnaire($this->site)->create();
+    $page = $lire($gestionnaire, $adresse.'?envoi=logo');
+    expect($page->querySelector('[data-envoi-photos]'))->not->toBeNull()->and($page->querySelector('a[href*="envoi=logo"]'))->toBeNull();
+});
+
+test('la position GPS d’une photo n’est gardée nulle part, ni son fichier d’origine', function () {
+    // Un en-tête EXIF minimal, avec un bloc GPS, glissé dans une photo fictive.
+    $gps = pack('v', 1).pack('vvVa4', 1, 2, 2, "N\0\0\0").pack('V', 0);
+    $exif = "Exif\0\0II*\0".pack('V', 8).pack('v', 1).pack('vvVV', 0x8825, 4, 1, 26).pack('V', 0).$gps;
+    $jpeg = file_get_contents(creerImageTest('cour.jpg')->getRealPath());
+    $image = imagecreatefromstring($jpeg);
+    ob_start();
+    imagejpeg($image);
+    $jpeg = ob_get_clean();
+    $avec = substr($jpeg, 0, 2)."\xFF\xE1".pack('n', strlen($exif) + 2).$exif.substr($jpeg, 2);
+    $chemin = tempnam(sys_get_temp_dir(), 'gps');
+    file_put_contents($chemin, $avec);
+    expect(exif_read_data($chemin)['GPSLatitudeRef'] ?? null)->toBe('N');
+
+    $this->actingAs($this->mandat->user)->post(route('ecole.rubriques.enregistrer', [$this->mandat, $this->site, 'photos']), [
+        'kind' => 'gallery', 'subject' => 'cour', 'controle_personnes' => '1', 'fichier' => new UploadedFile($chemin, 'cour.jpg', 'image/jpeg', null, true),
+    ])->assertSessionHasNoErrors();
+    $fichiers = Storage::disk('local')->allFiles();
+    expect($fichiers)->toHaveCount(2);
+    foreach ($fichiers as $fichier) {
+        $octets = Storage::disk('local')->get($fichier);
+        expect($octets)->toStartWith('RIFF')->not->toContain('Exif', 'EXIF', 'GPS');
+    }
+});

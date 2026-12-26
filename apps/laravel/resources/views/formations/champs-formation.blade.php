@@ -1,23 +1,26 @@
 @use('App\Support\Enseignement')
 @php
     $valeur = fn ($champ,$existant) => $initial ? $existant : ($saisie[$champ] ?? '');
+    $niveaux = array_intersect_key(Enseignement::CYCLES, array_flip([...$cycles, ...array_filter([$formation?->cycle])]));
     $rythmes = $initial ? ($formation?->schedules ?? []) : $saisie['rythmes'];
 @endphp
 <label for="titre">Nom de la formation (obligatoire)</label>
 <input id="titre" name="titre" required maxlength="160" value="{{ $valeur('titre',$formation?->title) }}">
 <x-erreur champ="titre" viser/>
-<div>
-    <div>
-        <label for="cycle">À qui s’adresse-t-elle ? (obligatoire)</label>
-        <select id="cycle" name="cycle" required>
-            <option value="">Choisir un niveau</option>
-            @foreach (array_intersect_key(Enseignement::CYCLES,array_flip($cycles)) as $cle=>$libelle)
-                <option value="{{ $cle }}" @selected($valeur('cycle',$formation?->cycle) === $cle)>{{ $libelle }}</option>
-            @endforeach
-        </select>
-        <x-erreur champ="cycle" viser/>
-    </div>
-</div>
+{{-- Un seul niveau sur ce lieu : il n'y a rien à demander, le résumé le redit. --}}
+@if (count($niveaux) === 1)
+    <input type="hidden" name="cycle" value="{{ array_key_first($niveaux) }}">
+    @error('cycle')<p class="erreur" role="alert" tabindex="-1" autofocus>{{ $message }} La page est maintenant à jour.</p>@enderror
+@else
+    <label for="cycle">Niveau de la formation (obligatoire)</label>
+    <select id="cycle" name="cycle" required>
+        <option value="">Choisir un niveau</option>
+        @foreach ($niveaux as $cle=>$libelle)
+            <option value="{{ $cle }}" @selected($valeur('cycle',$formation?->cycle) === $cle)>{{ $libelle }}</option>
+        @endforeach
+    </select>
+    <x-erreur champ="cycle" viser/>
+@endif
 <div class="grid grid-cols-2 gap-3">
     <label>Durée, si connue<input name="duree" type="number" step="0.01" min="0.01" max="9999.99" value="{{ $valeur('duree',$formation?->duration) }}"></label>
     <label>Unité

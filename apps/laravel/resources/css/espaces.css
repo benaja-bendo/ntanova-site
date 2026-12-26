@@ -364,9 +364,15 @@
     .app .boutons-photos button { width: auto; min-height: 2.75rem; margin: 0; }
     .boutons-photos button:disabled { opacity: .45; }
     .app .cartes-photos { display: grid; gap: .75rem; margin: 0; padding: 0; list-style: none; }
-    .cartes-photos > li { display: grid; grid-template-columns: minmax(0, 1fr); gap: .5rem 1rem; margin: 0; padding: .75rem; border: 1px solid var(--trait-fort); border-radius: var(--rayon-s); background: var(--fond-releve); }
-    .cartes-photos img { width: 100%; max-height: 13rem; border-radius: var(--rayon-s); object-fit: contain; background: var(--fond-bande); }
-    .cartes-photos p { margin-block: 0 .5rem; }
+    .cartes-photos > li { display: grid; grid-template-columns: 5.5rem minmax(0, 1fr); gap: .5rem .75rem; align-items: center; margin: 0; padding: .65rem; border: 1px solid var(--trait-fort); border-radius: var(--rayon-s); background: var(--fond-releve); }
+    .cartes-photos > li > :not(img, div:first-of-type) { grid-column: 1 / -1; margin: 0; }
+    .cartes-photos img { width: 5.5rem; height: 5.5rem; border-radius: var(--rayon-s); object-fit: contain; background: var(--fond-bande); }
+    .cartes-photos strong { display: block; margin-bottom: .35rem; }
+    .app .cartes-photos button { width: auto; min-height: 2.75rem; margin: 0; padding-inline: .8rem; }
+    .cartes-photos summary { display: flex; align-items: center; min-height: 2.75rem; }
+    .apercu-logo { margin: .75rem 0; }
+    .apercu-logo img { max-width: 100%; max-height: 10rem; border-radius: var(--rayon-s); }
+    @media (min-width: 40rem) { .cartes-photos > li { grid-template-columns: 9rem minmax(0, 1fr); } .cartes-photos img { width: 9rem; height: 6.75rem; } }
     .app .photo-en-ligne { display: grid; grid-template-columns: 7.5rem minmax(0, 1fr); gap: .35rem 1rem; align-items: start; }
     .app .photo-en-ligne > p { margin: 0; }
     .photo-en-ligne > :not(:has(img)) { grid-column: 2; }
@@ -375,7 +381,6 @@
     .galerie-apercu { display: grid; grid-template-columns: repeat(auto-fill, minmax(9rem, 1fr)); align-items: start; gap: .75rem; margin-block: .75rem 1rem; }
     .galerie-apercu figure { margin: 0; }
     .galerie-apercu img { display: block; width: 100%; height: auto; max-height: 13rem; border-radius: var(--rayon-m); object-fit: scale-down; background: var(--fond-bande); }
-    @media (min-width: 40rem) { .cartes-photos > li { grid-template-columns: 14rem minmax(0, 1fr); } }
     .rapprochement { margin-block: 1.25rem; }
     .rapprochement > div { display: grid; gap: .5rem; }
     .rapprochement label:has(input) {
