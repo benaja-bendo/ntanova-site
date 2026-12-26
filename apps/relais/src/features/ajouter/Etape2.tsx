@@ -3,6 +3,7 @@ import { useEffect, useMemo } from 'react';
 import {
   demandeLesFormations,
   erreursEtape2,
+  fichierDeLaPhoto,
   photoEnseigne,
   type FicheLocale,
 } from '@/domain/fiche';
@@ -234,7 +235,10 @@ export function Etape2({ fiche, modifier }: { fiche: FicheLocale; modifier: Modi
 /** La photo de l'enseigne en vignette, à côté du nom : on recopie le nom en la regardant ; un toucher l'agrandit. */
 function VignetteEnseigne({ fiche }: { fiche: FicheLocale }) {
   const photo = photoEnseigne(fiche);
-  const adresse = useMemo(() => (photo?.blob ? URL.createObjectURL(photo.blob) : null), [photo]);
+  const adresse = useMemo(() => {
+    const fichier = photo && fichierDeLaPhoto(photo);
+    return fichier ? URL.createObjectURL(fichier) : null;
+  }, [photo]);
   useEffect(() => () => void (adresse && URL.revokeObjectURL(adresse)), [adresse]);
   if (!adresse)
     return (

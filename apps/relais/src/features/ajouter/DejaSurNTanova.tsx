@@ -16,7 +16,12 @@ import {
   type EcoleConnue,
   type Proposition,
 } from '@/domain/deja-sur-ntanova';
-import { photoEnseigne, type FicheLocale } from '@/domain/fiche';
+import {
+  fichierDeLaPhoto,
+  photoEnseigne,
+  type FicheLocale,
+  type PhotoLocale,
+} from '@/domain/fiche';
 import { lireMemoire } from '@/db/base-locale';
 import { useRequete } from '@/hooks/useRequete';
 import { Icone, classeBouton, classeChamp } from '@/components/shared/formulaire';
@@ -151,7 +156,7 @@ export function DejaSurNTanova({ fiche, modifier }: { fiche: FicheLocale; modifi
       {choisie && (
         <Reconnue
           ecole={choisie}
-          photoDuRelais={photoEnseigne(fiche)?.blob ?? null}
+          photoDuRelais={photoEnseigne(fiche) ?? null}
           proche={propositions?.presDIci.find((p) => p.id === choisie.id)}
           repondre={repondre}
           fermer={() => setChoisie(null)}
@@ -280,7 +285,7 @@ function Reconnue({
   fermer,
 }: {
   ecole: Choisie;
-  photoDuRelais: Blob | null;
+  photoDuRelais: PhotoLocale | null;
   proche: Proposition | undefined;
   repondre: (champs: Partial<FicheLocale>) => void;
   fermer: () => void;
@@ -416,8 +421,11 @@ function VignetteConnue({
 
 const vignette = 'block aspect-[4/3] w-full rounded-md object-cover';
 
-function PhotoDuRelais({ photo }: { photo: Blob | null }) {
-  const adresse = useMemo(() => (photo ? URL.createObjectURL(photo) : null), [photo]);
+function PhotoDuRelais({ photo }: { photo: PhotoLocale | null }) {
+  const adresse = useMemo(() => {
+    const fichier = photo && fichierDeLaPhoto(photo);
+    return fichier ? URL.createObjectURL(fichier) : null;
+  }, [photo]);
   useEffect(
     () => () => {
       if (adresse) URL.revokeObjectURL(adresse);

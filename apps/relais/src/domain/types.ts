@@ -145,7 +145,9 @@ export interface PhotoRecue {
 export interface PhotoAEnvoyer {
   id: string;
   role: Valeur<'photo_role'>;
-  blob: Blob;
+  contenu: ArrayBuffer | null;
+  /** Une photo d'avant la version 5 de la base du téléphone, pas encore convertie. */
+  blob?: Blob;
   mime: 'image/webp' | 'image/jpeg';
   octets: number;
   largeur: number;

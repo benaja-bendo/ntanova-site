@@ -3,7 +3,13 @@
  * et la prise d'une photo (allégée à moins de 200 Ko, puis gardée dans le téléphone avec son rôle).
  */
 import { useEffect, useMemo, useState } from 'react';
-import { avecPhoto, photoEnseigne, type FicheLocale, type PhotoLocale } from '@/domain/fiche';
+import {
+  avecPhoto,
+  fichierDeLaPhoto,
+  photoEnseigne,
+  type FicheLocale,
+  type PhotoLocale,
+} from '@/domain/fiche';
 import { journaliser } from '@/db/journal';
 import type { Modifier } from '@/features/ajouter/fiche-en-cours';
 import { alleger, PhotoTropLourde } from '@/services/photo';
@@ -17,7 +23,10 @@ export function usePhotosDeLaFiche(fiche: FicheLocale, modifier: Modifier) {
   const apercus = useMemo(
     () =>
       Object.fromEntries(
-        fiche.photos.flatMap((p) => (p.blob ? [[p.id, URL.createObjectURL(p.blob)] as const] : [])),
+        fiche.photos.flatMap((p) => {
+          const fichier = fichierDeLaPhoto(p);
+          return fichier ? [[p.id, URL.createObjectURL(fichier)] as const] : [];
+        }),
       ),
     [fiche.photos],
   );
@@ -35,7 +44,7 @@ export function usePhotosDeLaFiche(fiche: FicheLocale, modifier: Modifier) {
       const photo: PhotoLocale = {
         id: crypto.randomUUID(),
         role,
-        blob: a.blob,
+        contenu: a.contenu,
         mime: a.mime,
         octets: a.octets,
         largeur: a.largeur,

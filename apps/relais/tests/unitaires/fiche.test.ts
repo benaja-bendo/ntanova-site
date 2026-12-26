@@ -39,7 +39,7 @@ const unePhoto = (
 ): PhotoLocale => ({
   id,
   role,
-  blob: new Blob(['x'], { type: 'image/webp' }),
+  contenu: new Uint8Array([120]).buffer,
   mime: 'image/webp',
   octets: 90_000,
   largeur: 1280,
@@ -102,10 +102,10 @@ describe('les étapes de la fiche', () => {
   // Ticket #72 : une enseigne dont le fichier a disparu de la base du téléphone n'est pas une photo. Sans cela, « Modifier »
   // ramenait le relais à l'étape 1 et le laissait passer avec une case vide, pour être refusé de nouveau à l'envoi.
   it('1/3 ne prend pas pour une photo une enseigne dont le fichier a disparu', () => {
-    const disparue = [unePhoto('p1', 'signboard', { blob: null })];
+    const disparue = [unePhoto('p1', 'signboard', { contenu: null })];
     expect(erreursEtape1(fiche({ photos: disparue }))).toHaveProperty('photo');
     // Une enseigne déjà partie (son fichier s'efface du téléphone une fois reçue) reste une photo.
-    const partie = [unePhoto('p1', 'signboard', { blob: null, envoyee: true })];
+    const partie = [unePhoto('p1', 'signboard', { contenu: null, envoyee: true })];
     expect(erreursEtape1(fiche({ photos: partie }))).toEqual({});
     // Une autre photo ne remplace pas l'enseigne.
     expect(erreursEtape1(fiche({ photos: [unePhoto('p2', 'building')] }))).toHaveProperty('photo');
@@ -437,7 +437,7 @@ describe('les photos de la fiche', () => {
       photos: [
         unePhoto('b', 'programs_board'),
         unePhoto('a', 'signboard'),
-        unePhoto('c', 'brochure', { envoyee: true, blob: null }),
+        unePhoto('c', 'brochure', { envoyee: true, contenu: null }),
       ],
     });
     expect(versPhotos(f).map((p) => p.id)).toEqual(['a', 'b']);
@@ -447,7 +447,7 @@ describe('les photos de la fiche', () => {
     const partie = { releve: true, photo: true, contact: true };
     const f = fiche({
       envoyes: partie,
-      photos: [unePhoto('a', 'signboard', { envoyee: true, blob: null })],
+      photos: [unePhoto('a', 'signboard', { envoyee: true, contenu: null })],
     });
     expect(toutEnvoye(f)).toBe(true);
     expect(toutEnvoye({ ...f, photos: [...f.photos, unePhoto('b', 'brochure')] })).toBe(false);

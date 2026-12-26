@@ -19,7 +19,7 @@ const QUALITES = [0.8, 0.7, 0.6, 0.5, 0.4, 0.3] as const;
 export type TypePhoto = 'image/webp' | 'image/jpeg';
 
 export interface PhotoAlleegee {
-  blob: Blob;
+  contenu: ArrayBuffer;
   mime: TypePhoto;
   octets: number;
   largeur: number;
@@ -83,7 +83,7 @@ export async function alleger(fichier: Blob, type?: TypePhoto): Promise<PhotoAll
         // Un format que le navigateur n'a pas su produire : on ne garde pas un PNG déguisé.
         if (blob && blob.type === format && blob.size < POIDS_MAX_OCTETS) {
           return {
-            blob,
+            contenu: await blob.arrayBuffer(),
             mime: format,
             octets: blob.size,
             largeur: toile.width,

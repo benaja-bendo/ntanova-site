@@ -43,8 +43,8 @@ describe('fiches et photos : IndexedDB, jamais localStorage', () => {
     const base = code('db/base-locale.ts');
     expect(base).toContain("from 'dexie'");
     expect(base).toContain('fiches');
-    // Les photos sont des fichiers (Blob) dans la fiche, pas du texte.
-    expect(readFileSync(join(SRC, 'db/base-locale.ts'), 'utf8')).toMatch(/Blob/);
+    // Les photos sont des octets dans la fiche, ni du texte ni un `Blob` : Safari ne sait plus relire celui d'une fiche réécrite.
+    expect(code('domain/fiche.ts')).toMatch(/contenu: ArrayBuffer \| null/);
   });
 
   it('les versions de la base du téléphone se suivent sans trou', () => {

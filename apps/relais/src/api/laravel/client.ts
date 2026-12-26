@@ -65,6 +65,8 @@ export async function appeler<T>(
       mode: 'same-origin',
       cache: 'no-store',
       redirect: 'error',
+      // Ouverte depuis le téléphone, la page peut porter « no-referrer » : Safari enverrait « Origin: null », refusé.
+      referrerPolicy: 'same-origin',
       headers,
       ...(body === undefined ? {} : { body }),
       signal: controle.signal,

@@ -9,7 +9,7 @@ import {
   phraseDEchecDeLaFiche,
 } from '@/domain/envoi';
 import { refusEstPerime } from '@/domain/renvoyees';
-import type { FicheLocale } from '@/domain/fiche';
+import { photoUtilisable, type FicheLocale } from '@/domain/fiche';
 import type { ReleveRecu } from '@/domain/types';
 import { correctionsConnues } from '@/domain/taches';
 import { libelleFonctionCourt, libelleMotif, libelleStatutReleve } from '@/domain/libelles';
@@ -447,7 +447,7 @@ export function MesFiches() {
  */
 function libelleDEnvoi(f: FicheLocale, partie: boolean): string {
   if (!partie) return 'Sur le téléphone';
-  const photos = f.photos.filter((p) => p.envoyee || p.blob != null);
+  const photos = f.photos.filter(photoUtilisable);
   const parties = photos.filter((p) => p.envoyee).length;
   return photos.length > 1 && parties < photos.length
     ? `Envoi · ${parties} photo${parties > 1 ? 's' : ''} sur ${photos.length}`

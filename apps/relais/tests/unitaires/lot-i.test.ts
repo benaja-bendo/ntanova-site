@@ -19,7 +19,7 @@ describe('Lot I : « On y voit »', () => {
   const photo = (role: PhotoLocale['role'], onYVoit?: PhotoLocale['onYVoit']): PhotoLocale => ({
     id: role,
     role,
-    blob: null,
+    contenu: null,
     mime: 'image/webp',
     octets: 1,
     largeur: 1,

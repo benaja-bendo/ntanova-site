@@ -67,6 +67,7 @@ describe('la session personnelle du navigateur', () => {
       credentials: 'same-origin',
       mode: 'same-origin',
       redirect: 'error',
+      referrerPolicy: 'same-origin',
       cache: 'no-store',
     });
     expect(appels[0]?.init.headers).not.toHaveProperty('Authorization');

@@ -74,7 +74,7 @@ function photosDuTelephone(page: Page) {
                 mime: string;
                 octets: number;
                 largeur: number;
-                blob: Blob | null;
+                contenu: ArrayBuffer | null;
               }[];
             }[];
             resoudre(
@@ -83,8 +83,8 @@ function photosDuTelephone(page: Page) {
                   role: p.role,
                   mime: p.mime,
                   octets: p.octets,
-                  taille: p.blob?.size ?? 0,
-                  type: p.blob?.type ?? '',
+                  taille: p.contenu?.byteLength ?? 0,
+                  type: p.contenu ? p.mime : '',
                   largeur: p.largeur,
                 })),
               ),

@@ -15,6 +15,7 @@
  *     qui ne se relit plus est dite.
  */
 import {
+  surLeTelephone,
   toutEnvoye,
   versAutresPersonnes,
   versContact,
@@ -96,7 +97,7 @@ async function envoyerUneFiche(api: Api, fiche: FicheLocale): Promise<boolean> {
   // Ce qui empêche les photos de partir : une enseigne exigée qui n'est plus nulle part (ni partie, ni dans le
   // téléphone), ou qui ne se relit plus. La fiche ne se termine pas « Envoyée » en silence : elle sort de la file avec
   // une raison que le relais lit, et le journal la garde (ticket #72).
-  // Les octets des photos qui attendent sont lus AVANT tout envoi : ce sont eux qui partent, jamais le fichier de la base
+  // Les octets des photos qui attendent sont réunis AVANT tout envoi : ce sont eux qui partent, jamais un fichier de la base
   // du téléphone (sur iPhone, l'envoyer en multipart échoue sans qu'une requête parte). Une autre photo qui ne se relit
   // plus est laissée de côté.
   let blocage: ErreurRejet | null = null;
@@ -108,7 +109,8 @@ async function envoyerUneFiche(api: Api, fiche: FicheLocale): Promise<boolean> {
       blocage = new ErreurRejet(code, message);
     } else {
       for (const photo of versPhotos(fiche)) {
-        const contenu = await lireLesOctets(photo.blob);
+        const garde = photo.contenu?.byteLength ? photo.contenu : null;
+        const contenu = garde ?? (photo.blob ? await lireLesOctets(photo.blob) : null);
         if (contenu) pretes.push({ ...photo, contenu, octets: contenu.byteLength });
         else illisibles.push(photo);
       }
@@ -154,18 +156,15 @@ async function envoyerUneFiche(api: Api, fiche: FicheLocale): Promise<boolean> {
         // Reçue : le fichier s'efface du téléphone, la ligne reste (une photo ne repart jamais deux fois).
         await base.fiches.update(fiche.id, (f) => {
           f.photos = f.photos.map((p) =>
-            p.id === photo.id ? { ...p, envoyee: true, blob: null } : p,
+            p.id === photo.id ? { ...p, envoyee: true, contenu: null, blob: null } : p,
           );
         });
       }
       if (illisibles.length > 0) {
-        // Pas l'enseigne exigée : la fiche part sans ces photos, et le journal le dit.
+        // Pas l'enseigne exigée : la fiche part sans ces photos, et le journal le dit. Elles restent sur le téléphone.
         for (const photo of illisibles) {
           await journaliser('envoi', 'photo_illisible', `${photo.role} · ${photo.octets} octets`);
         }
-        await base.fiches.update(fiche.id, (f) => {
-          f.photos = f.photos.filter((p) => !illisibles.some((i) => i.id === p.id));
-        });
       }
       envoyes.photo = true;
       await base.fiches.update(fiche.id, { envoyes: { ...envoyes } });
@@ -279,7 +278,7 @@ async function envoyer(api: Api): Promise<ResultatEnvoi> {
           await base.fiches.update(attendue.id, apres);
           echecs.push({ nom: courante.nomEnseigne || 'une fiche', etape });
           if (doitJournaliserLEchec(apres.essais ?? 0)) {
-            const photo = courante.photos?.find((p) => !p.envoyee && p.blob !== null);
+            const photo = courante.photos?.find((p) => !p.envoyee && surLeTelephone(p));
             await journaliser(
               'envoi',
               `reseau_${etape}`,

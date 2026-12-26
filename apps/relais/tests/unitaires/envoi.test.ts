@@ -219,7 +219,7 @@ describe('la photo d’enseigne exigée n’est plus nulle part', () => {
   const photo = (champs: Partial<PhotoLocale> = {}): PhotoLocale => ({
     id: '20000000-0000-4000-8000-000000000001',
     role: 'signboard',
-    blob: new Blob(['x'], { type: 'image/jpeg' }),
+    contenu: new Uint8Array([120]).buffer,
     mime: 'image/jpeg',
     octets: 1,
     largeur: 10,
@@ -231,14 +231,14 @@ describe('la photo d’enseigne exigée n’est plus nulle part', () => {
 
   it('une enseigne dans le téléphone, ou déjà partie : rien ne manque', () => {
     expect(enseigneExigeeManquante(fiche({ photos: [photo()] }))).toBe(false);
-    expect(enseigneExigeeManquante(fiche({ photos: [photo({ blob: null, envoyee: true })] }))).toBe(
-      false,
-    );
+    expect(
+      enseigneExigeeManquante(fiche({ photos: [photo({ contenu: null, envoyee: true })] })),
+    ).toBe(false);
   });
 
   it('aucune photo, ou une photo dont le fichier a disparu sans être partie : elle manque', () => {
     expect(enseigneExigeeManquante(fiche({ photos: [] }))).toBe(true);
-    expect(enseigneExigeeManquante(fiche({ photos: [photo({ blob: null })] }))).toBe(true);
+    expect(enseigneExigeeManquante(fiche({ photos: [photo({ contenu: null })] }))).toBe(true);
   });
 
   it('une autre photo ne remplace pas l’enseigne', () => {

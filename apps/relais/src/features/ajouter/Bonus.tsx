@@ -10,6 +10,7 @@ import { libelleEquipement } from '@/domain/equipements-ecole';
 import {
   avecPhoto,
   peutAjouterPhoto,
+  fichierDeLaPhoto,
   photosFacultatives,
   PHOTOS_FACULTATIVES_MAX,
   ROLES_DE_TRAVAIL,
@@ -161,7 +162,10 @@ function PhotosEnPlus({
   const apercus = useMemo(
     () =>
       Object.fromEntries(
-        autres.flatMap((p) => (p.blob ? [[p.id, URL.createObjectURL(p.blob)] as const] : [])),
+        autres.flatMap((p) => {
+          const fichier = fichierDeLaPhoto(p);
+          return fichier ? [[p.id, URL.createObjectURL(fichier)] as const] : [];
+        }),
       ),
     [autres],
   );
@@ -182,7 +186,7 @@ function PhotosEnPlus({
       const photo: PhotoLocale = {
         id: crypto.randomUUID(),
         role,
-        blob: a.blob,
+        contenu: a.contenu,
         mime: a.mime,
         octets: a.octets,
         largeur: a.largeur,

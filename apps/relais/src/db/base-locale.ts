@@ -5,7 +5,9 @@
 import type { EcoleAVoir } from '@/domain/pres-de-vous';
 import Dexie, { liveQuery, type EntityTable } from 'dexie';
 import { useEffect, useState } from 'react';
-import type { FicheLocale } from '@/domain/fiche';
+import { limiterLeTemps } from '@/domain/delai';
+import { lireLesOctets } from '@/domain/octets-photo';
+import type { FicheLocale, PhotoLocale } from '@/domain/fiche';
 import type { ResultatsTests } from '@/domain/premiers-pas';
 import type { Valeur } from '@/domain/listes';
 import type {
@@ -56,7 +58,7 @@ export interface Memoire {
   /** Lot H : les derniers résultats de « Tester mon téléphone », lus dans « Compte ». */
   testsDuTelephone: ResultatsTests;
   /** Une photo de test, le temps de vérifier qu'elle se relit : effacée aussitôt, jamais envoyée. */
-  testPhoto: Blob;
+  testPhoto: ArrayBuffer;
 }
 
 interface LigneMemoire {
@@ -121,6 +123,41 @@ base
   .upgrade(async (tx) => {
     await tx.table('memoire').delete('brouillon');
   });
+
+// Version 5 : une photo se garde en octets, jamais en `Blob` (voir `fichierDeLaPhoto`). Le nouveau numéro ferme les
+// onglets restés sur l'ancienne application, qui ne sauraient pas lire ces fiches. La conversion se fait à chaque
+// ouverture, avant toute autre lecture : une photo que Safari refuse aujourd'hui se relit souvent à la suivante.
+base.version(5).stores({ fiches: 'id, etat, creeeLe, type' });
+base.on('ready', (ouverte) => convertirLesPhotos(ouverte as typeof base), true);
+
+/** Remplace les anciens `Blob` par leurs octets. Ce qui ne se lit pas reste tel quel ; ne lève jamais. */
+async function convertirLesPhotos(ouverte: typeof base): Promise<void> {
+  try {
+    const anciennes = await ouverte.fiches
+      .filter((f) => (f.photos ?? []).some((p) => p.blob))
+      .toArray();
+    for (const fiche of anciennes) {
+      const lues = new Map<string, ArrayBuffer>();
+      for (const p of fiche.photos) {
+        const octets = p.blob && (await limiterLeTemps(lireLesOctets(p.blob), 3000, null));
+        if (octets) lues.set(p.id, octets);
+      }
+      if (lues.size === 0) continue;
+      const photos: PhotoLocale[] = fiche.photos.map(({ blob, ...p }) => ({
+        ...p,
+        contenu: lues.get(p.id) ?? p.contenu ?? null,
+        ...(blob && !lues.has(p.id) ? { blob } : {}),
+      }));
+      // Refusée par le téléphone lui-même, faute de savoir la relire : elle se relit, elle repart.
+      const repart = fiche.rejet?.code === 'photo_illisible' && photos.every((p) => !p.blob);
+      await ouverte.fiches
+        .update(fiche.id, { photos, ...(repart ? { etat: 'a_envoyer', rejet: null } : {}) })
+        .catch(() => undefined);
+    }
+  } catch {
+    // La base s'ouvre quand même : les fiches restent comme elles étaient.
+  }
+}
 
 // Le préfixe reste propre à cet onglet. Une réponse arrivée tard ne peut donc pas
 // remplacer la lecture faite par un collègue dans un autre onglet.

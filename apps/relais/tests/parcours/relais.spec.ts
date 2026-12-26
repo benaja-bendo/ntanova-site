@@ -24,13 +24,13 @@ function telephone(page: Page) {
           const lecture = ouverture.result.transaction('fiches').objectStore('fiches').getAll();
           lecture.onsuccess = () => {
             const fiches = lecture.result as {
-              photos: { blob: unknown }[];
+              photos: { contenu: unknown }[];
               contact: unknown;
             }[];
             resoudre({
               fiches: fiches.length,
               // Les photos qui attendent encore d'être envoyées : le fichier part du téléphone dès qu'il est reçu.
-              photos: fiches.flatMap((f) => f.photos.filter((p) => p.blob)).length,
+              photos: fiches.flatMap((f) => f.photos.filter((p) => p.contenu)).length,
               contacts: fiches.filter((f) => f.contact).length,
             });
           };

@@ -172,10 +172,12 @@ test.describe('une photo qui ne se relit plus', () => {
             magasin.openCursor().onsuccess = (e) => {
               const curseur = (e.target as IDBRequest<IDBCursorWithValue | null>).result;
               if (!curseur) return;
-              const fiche = curseur.value as { photos: { blob: Blob | null; mime: string }[] };
+              const fiche = curseur.value as {
+                photos: { contenu: ArrayBuffer | null; mime: string }[];
+              };
               fiche.photos = fiche.photos.map((p) => ({
                 ...p,
-                blob: new Blob([], { type: p.mime }),
+                contenu: new ArrayBuffer(0),
               }));
               curseur.update(fiche);
               curseur.continue();

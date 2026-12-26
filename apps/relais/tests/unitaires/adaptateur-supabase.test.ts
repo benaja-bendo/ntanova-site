@@ -202,7 +202,6 @@ describe('l’envoi d’une photo par l’adaptateur Supabase', () => {
   const photo: PhotoPrete = {
     id: 'p1',
     role: 'programs_board',
-    blob: new Blob(['x'], { type: 'image/webp' }),
     mime: 'image/webp',
     octets: 1,
     largeur: 1280,

@@ -11,7 +11,6 @@
 import { useState } from 'react';
 import { lireErreurPosition } from '@/domain/aide-position';
 import { limiterLeTemps } from '@/domain/delai';
-import { lireLesOctets } from '@/domain/octets-photo';
 import {
   messageDeSupportPremiersPas,
   testsTermines,
@@ -112,11 +111,11 @@ export function PremiersPas() {
     try {
       const photo = await alleger(fichier);
       // Rangée dans la base du téléphone, puis relue : c'est ce que fera l'envoi d'une vraie fiche.
-      await garder('testPhoto', photo.blob);
+      await garder('testPhoto', photo.contenu);
       const rangee = await lireMemoire('testPhoto');
-      const octets = rangee ? await lireLesOctets(rangee) : null;
+      const lue = (rangee?.byteLength ?? 0) > 0;
       await oublier('testPhoto');
-      const ok = octets !== null;
+      const ok = lue;
       noter({ photo: { ok, octets: photo.octets } });
       void journaliser(
         'premiers-pas',

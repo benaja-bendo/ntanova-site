@@ -51,8 +51,10 @@ export interface PhotoLocale {
   /** Créé sur le téléphone : l'envoi se rejoue sans doublon. */
   id: string;
   role: Valeur<'photo_role'>;
-  /** Effacée du téléphone dès que la base l'a reçue. */
-  blob: Blob | null;
+  /** Ses octets, effacés du téléphone dès que la base les a reçus. Jamais un `Blob` : voir `fichierDeLaPhoto`. */
+  contenu: ArrayBuffer | null;
+  /** Une photo d'avant la version 5, que le téléphone n'a pas encore su relire. Elle reste là : il réessaie à l'ouverture. */
+  blob?: Blob | null;
   mime: 'image/webp' | 'image/jpeg';
   octets: number;
   largeur: number;
@@ -389,8 +391,21 @@ export function titreDeLEcran(type: FicheLocale['type']): string {
  * Une photo qu'on peut encore envoyer (son fichier est dans le téléphone) ou qui est déjà partie (son fichier s'efface
  * du téléphone une fois reçue). Une ligne dont le fichier a disparu sans être partie n'est plus une photo (ticket #72).
  */
-export function photoUtilisable(p: Pick<PhotoLocale, 'blob' | 'envoyee'>): boolean {
-  return p.envoyee || p.blob != null;
+export function photoUtilisable(p: Pick<PhotoLocale, 'contenu' | 'blob' | 'envoyee'>): boolean {
+  return p.envoyee || surLeTelephone(p);
+}
+
+/** Le fichier de cette photo est encore sur le téléphone. */
+export function surLeTelephone(p: Pick<PhotoLocale, 'contenu' | 'blob'>): boolean {
+  return p.contenu != null || p.blob != null;
+}
+
+/**
+ * Le fichier à montrer, refait à partir des octets. Safari ne sait plus lire un `Blob` relu dans IndexedDB dès que sa
+ * ligne est réécrite (NotFoundError), et annule l'écriture d'après : on ne garde donc que des octets.
+ */
+export function fichierDeLaPhoto(p: Pick<PhotoLocale, 'contenu' | 'blob' | 'mime'>): Blob | null {
+  return p.contenu ? new Blob([p.contenu], { type: p.mime }) : (p.blob ?? null);
 }
 
 /** La photo de l'enseigne, la seule obligatoire. */
@@ -638,13 +653,14 @@ export function versPhotos(fiche: FicheLocale): PhotoAEnvoyer[] {
   return [...fiche.photos]
     .sort((a, b) => Number(b.role === 'signboard') - Number(a.role === 'signboard'))
     .flatMap((p) =>
-      p.envoyee || p.blob === null
+      p.envoyee || !surLeTelephone(p)
         ? []
         : [
             {
               id: p.id,
               role: p.role,
-              blob: p.blob,
+              contenu: p.contenu,
+              ...(p.blob ? { blob: p.blob } : {}),
               mime: p.mime,
               octets: p.octets,
               largeur: p.largeur,
