@@ -6,7 +6,7 @@
 @if ($ecole && DesaccordOuvert::estLaRaison($phrase))
     @if (auth()->user()?->peutEnInterne('acces'))
         @php($adresse = route('admin.gouvernance.voir', $ecole))
-        <a href="{{ $place ? $place->sur($adresse) : Place::garder($adresse) }}">Régler le désaccord</a>
+        <a class="lien-compte" href="{{ $place ? $place->sur($adresse) : Place::garder($adresse) }}">Régler le désaccord</a>
     @else
         La personne qui gère les accès doit s’en occuper.
     @endif

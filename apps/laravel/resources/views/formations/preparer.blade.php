@@ -1,3 +1,4 @@
+@use('App\Actions\Gouvernance\DesaccordOuvert')
 @use('App\Models\ProgramProposal')
 @use('App\Support\Enseignement')
 @php
@@ -16,6 +17,7 @@
         <p>Réponse recueillie le {{ Enseignement::date($demande->evidence['recu']) }}</p>
         <p>{{ $demande->evidence['reponse'] }}</p>
     @endif
+    <x-avant-envoi :desaccord="$mandat && DesaccordOuvert::sur($site)"/>
     @if ($apercu)
         <x-ui.bloc>
             <h2 class="mt-0">{{ $mandat ? 'Vérifiez votre demande' : 'Vérifie ta proposition' }}</h2>

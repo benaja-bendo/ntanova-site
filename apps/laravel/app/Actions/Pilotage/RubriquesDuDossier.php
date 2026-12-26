@@ -36,6 +36,9 @@ final class RubriquesDuDossier
     /** Prix et numéro ne paraissent qu'avec l'accord de l'école. */
     private const SOUS_ACCORD = ['frais', 'telephone'];
 
+    /** Une rubrique qui va peut-être changer, selon qui doit agir. */
+    private const ATTENTES = ['ecole' => 'Changement chez l’école', 'ntanova' => 'Changement en attente', 'accord' => 'Accord noté, en attente'];
+
     public function __construct(private ListesDuCatalogue $listes, private NumeroPublic $numero, private VerifierRepresentationSite $representation) {}
 
     /**
@@ -143,17 +146,25 @@ final class RubriquesDuDossier
      * @return array<string, string> */
     public function attentes(Campus $site): array
     {
-        return array_map(fn (bool $chezEcole): string => $chezEcole ? 'Changement chez l’école' : 'Changement en attente', $this->chezEcole($site));
+        return array_map(fn (string $qui): string => self::ATTENTES[$qui], $this->suites($site));
     }
 
     /** Vrai quand l'école doit répondre, faux quand NTanova doit agir.
      * @return array<string, bool> */
     public function chezEcole(Campus $site): array
     {
+        return array_map(fn (string $qui): bool => $qui === 'ecole', $this->suites($site));
+    }
+
+    /** @return array<string, key-of<self::ATTENTES>> */
+    private function suites(Campus $site): array
+    {
         $dit = [];
-        $noter = function (string $cle, bool $chezEcole) use (&$dit): void {
+        $noter = function (string $cle, bool $chezEcole, string $sinon = 'ntanova') use (&$dit): void {
             // Ce qui attend NTanova passe devant : c'est ce que la personne peut faire avancer.
-            $dit[$cle] = $chezEcole && ($dit[$cle] ?? true);
+            if (($dit[$cle] ?? 'ecole') === 'ecole') {
+                $dit[$cle] = $chezEcole ? 'ecole' : $sinon;
+            }
         };
         foreach (CampusSectionProposal::query()->where('campus_id', $site->id)->whereIn('status', CampusSectionProposal::EN_COURS)
             ->select(['id', 'section', 'status', 'membership_id'])->selectRaw(CampusPublicationProposal::contient('campus_section_proposals.id', 'a_confirmer').' as lue_par_ecole')->get() as $item) {
@@ -166,7 +177,8 @@ final class RubriquesDuDossier
             $noter('enseignement', $item->status === 'precision');
         }
         foreach (PublicationAgreement::query()->where('campus_id', $site->id)->whereIn('status', PublicationAgreement::EN_ATTENTE)->get() as $item) {
-            $noter($item->section->value, $item->attendEcole());
+            // Sans compte, personne ne confirmera l'accord noté : c'est à NTanova de le publier.
+            $noter($item->section->value, $item->attendEcole() && $this->representation->aUnCompte($site), $item->attendEcole() ? 'accord' : 'ntanova');
         }
 
         return $dit;

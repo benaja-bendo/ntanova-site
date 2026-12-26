@@ -1,4 +1,5 @@
 @use('App\Actions\Ecoles\VerifierRepresentationSite')
+@use('App\Actions\Gouvernance\DesaccordOuvert')
 @use('App\Actions\Pages\PublierBrouillon')
 @use('App\Actions\Rubriques\ContenuRubrique')
 @use('App\Actions\Rubriques\ElementRubrique')
@@ -16,6 +17,7 @@
     $routeMaPage = $garder(AdressesEcole::maPage($site, $mandat));
     $lienEnregistrer = fn (string $cle): string => $garder(AdressesEcole::rubriqueEnregistrer($site, $cle, $mandat));
     $lienRetirer = fn (string $cle): string => $garder(AdressesEcole::rubriqueRetirer($site, $cle, $mandat));
+    $desaccord = DesaccordOuvert::sur($site);
     $enLigne = $site->publication === Publication::Publiee && $site->public_number;
     // Sans compte d'école, le fondateur prépare puis publie lui-même : ses boutons le disent.
     $seul = $peutPublierFondateur && $sansRepresentation && in_array($rubrique, PublierBrouillon::RUBRIQUES_ADMISSIBLES, true);
@@ -268,12 +270,13 @@
         </section>
     @else
     <h2 id="formulaire-rubrique">{{ $ecranLogo ? 'Envoyer un logo' : ($dossierModifie ? 'Modifier '.$dossierModifie['school_year'] : ($mandat ? 'Ajouter ou mettre à jour' : 'Proposer un ajout ou une mise à jour')) }}</h2>
-    @if ($ecoleConfirme)
+    @if ($ecoleConfirme && ! $desaccord)
         <p>Cette école a un compte : tu prépares, elle confirme, puis tu publies.</p>
         @if ($personneNeRepond)
             <x-ui.message>Personne ne peut répondre pour cette école aujourd’hui. Ta correction attendra, puis se fermera sans rien changer.</x-ui.message>
         @endif
     @endif
+    <x-avant-envoi :desaccord="$mandat && $desaccord"/>
     @if ($annonceAttente && ! $errors->has('rubrique'))<x-ui.message>{{ $annonceAttente }}</x-ui.message>@endif
     <x-erreur champ="rubrique" viser/>
     @if ($reprise)<x-reprise :le="$reprise['le']" :motif="$reprise['motif']" :photo="$rubrique === 'photos'"/>@endif

@@ -51,7 +51,7 @@ final class LignesDeMaPage
      * @param  array<string, array{url:?string, qui:?string}>  $gestes  Sans entrée, la rubrique ne se montre pas.
      * @return array<string, list<array{cle:string, titre:string, valeur:?string, utilite:string, date:?string, etats:list<Pastille>, motif:?string, url:?string, qui:?string}>>
      */
-    public function pour(Campus $site, bool $ecole, bool $estPubliee, Collection $enCours, Collection $publiees, array $aConfirmer, array $refusees, array $gestes): array
+    public function pour(Campus $site, bool $desaccord, bool $ecole, bool $estPubliee, Collection $enCours, Collection $publiees, array $aConfirmer, array $refusees, array $gestes): array
     {
         $publique = $this->presenter->handle($site, []);
         $valeurs = $this->rubriques->valeurs($site, $publique);
@@ -68,7 +68,6 @@ final class LignesDeMaPage
         // Ce que l'école a donné sans le montrer n'est pas « à ajouter ».
         $cache = $valeurs['Offre et pédagogie']['places_effectifs'] === null
             && ((filled($site->openings) && ! $site->show_openings_public) || (filled($site->class_sizes) && ! $site->show_class_sizes_public)) ? 'places_effectifs' : null;
-        $desaccord = $ecole && DesaccordOuvert::sur($site);
         $refus = array_map(fn (array $motifs): array => array_column($motifs, 'motif'), collect($refusees)->groupBy('rubrique')->toArray());
 
         return array_filter(array_map(fn (array $rubriques): array => array_values(array_filter(array_map(function (string $cle, ?string $valeur) use ($site, $publique, $ecole, $estPubliee, $enCours, $publiees, $aConfirmer, $refus, $gestes, $cache, $desaccord): ?array {

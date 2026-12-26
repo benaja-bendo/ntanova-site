@@ -1,9 +1,11 @@
+@use('App\Actions\Gouvernance\DesaccordOuvert')
 @use('App\Enums\Publication')
 @use('App\Support\AdressesEcole')
 @use('App\Support\Demandes\Place')
 @use('App\Support\Enseignement')
 @php
     // Sans compte d'école, le fondateur publie lui-même ; avec un compte, l'école confirme ce qu'il prépare. Sinon NTanova pose une question.
+    $desaccord = DesaccordOuvert::sur($site);
     $direct = $mandat || $seul || $ecoleConfirme;
     $garder = fn (string $adresse): string => $mandat ? $adresse : Place::garder($adresse);
     $lienPreparer = fn (string $op, mixed $formation = null, ?string $groupe = null): string => $garder(AdressesEcole::formationsPreparer($site, $op, $formation, $groupe, $mandat));
@@ -21,7 +23,9 @@
         @if ($site->publication === Publication::Publiee && $site->public_number)<a href="{{ $site->adressePublique() }}/">Voir la page publique</a> · @endif
         <a href="#suivi">{{ $mandat ? 'Vos demandes' : 'Suivi des propositions' }}</a>
     </p>
-    @if ($seul)
+    @if ($desaccord && ! $mandat)
+        <x-ui.message><x-raison :phrase="DesaccordOuvert::MOTIF" :ecole="$site->institution_id"/></x-ui.message>
+    @elseif ($seul)
         <p>Cette école n’a pas de compte : tu publies toi-même, en notant d’où vient le renseignement.</p>
     @elseif ($ecoleConfirme)
         <p>Cette école a un compte : tu prépares, elle confirme, puis tu publies.</p>

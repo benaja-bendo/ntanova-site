@@ -39,6 +39,8 @@ final class DesaccordOuvert
 
     public const POUR_ECOLE = 'Votre demande est bien reçue. '.self::VERIFIE;
 
+    public const AVANT_ENVOI = self::VERIFIE.' Votre demande attendra cette vérification.';
+
     public const PAS_ENCORE = self::VERIFIE.' Vous pourrez le faire ensuite.';
 
     /** Les états où une correction ou un accord attend d'être accepté ou publié. */

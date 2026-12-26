@@ -36,6 +36,7 @@
         </x-ecole-en-ligne>
     @endif
     @if (!$attente)
+        <x-avant-envoi :desaccord="$desaccord"/>
         @if ($reprise)<x-reprise id="donner" :le="$reprise->closed_at" :motif="$reprise->raisonPourEcole()"/>@endif
         @if ($rubrique === RubriquePublique::Frais)
             @include('ecole.frais', ['pourQui' => $pourQui])

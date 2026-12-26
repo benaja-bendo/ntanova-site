@@ -124,11 +124,12 @@ final class MaPageController extends Controller
             ->concat($accordsEnCours->filter($lisible))->reject(fn (CampusSectionProposal|ProgramProposal|PageProposal|PublicationAgreement $item): bool => $mandat !== null && $item->status === 'a_confirmer')->values();
         $publiees = $rubriquesPubliees->toBase()->concat($formationsPubliees)->concat($horairesPublies)->concat($accordsActifs);
 
-        $groupes = app(LignesDeMaPage::class)->pour($site, $mandat !== null, $estPubliee, $enCours, $publiees,
+        $desaccord = DesaccordOuvert::sur($site);
+        $groupes = app(LignesDeMaPage::class)->pour($site, $desaccord, $mandat !== null, $estPubliee, $enCours, $publiees,
             [...$aConfirmer->map(LignesDeMaPage::rubrique(...))->all(), ...($mandat ? $accordsAConfirmer : $accordsNotes)->map(LignesDeMaPage::rubrique(...))->all()],
             $refus, $this->gestes($acteur, $site, $mandat, $estPubliee, $peutRepondre, $peutCommun));
 
-        $suivisUnifies = $this->unifierSuivis($site, $mandat, $mandat ? $rubriquesOuvertes->reject($attendEcole) : $rubriquesOuvertes,
+        $suivisUnifies = $this->unifierSuivis($site, $desaccord, $mandat, $mandat ? $rubriquesOuvertes->reject($attendEcole) : $rubriquesOuvertes,
             $mandat ? $formationsSuivies->reject($attendEcole) : $formationsSuivies, $horairesSuivis,
             $accordsEnCours->concat($accordsAVerifier)->filter($lisible));
         // L'école lit d'abord ce qui lui est revenu ; chaque refus sort de la liste quand elle y a répondu.
@@ -164,7 +165,7 @@ final class MaPageController extends Controller
             'aConfirmer' => $mandat ? $aConfirmer : collect(),
             'accordsAConfirmer' => $mandat ? $accordsAConfirmer : collect(),
             'suivisUnifies' => $suivisUnifies,
-            'etatPage' => $mandat ? $this->etatDeLaPage($enCours, $publiees, DesaccordOuvert::sur($site)) : null,
+            'etatPage' => $mandat ? $this->etatDeLaPage($enCours, $publiees, $desaccord) : null,
             'lieux' => $mandat ? $this->lieux($acteur, $mandat) : collect(),
             'retraitOuvert' => $request->old('rubrique') ?? $request->query('retrait'),
         ]);
@@ -221,7 +222,7 @@ final class MaPageController extends Controller
         $accordsSuivis = PublicationAgreement::query()->where('campus_id', $site->id)
             ->whereIn('status', [...PublicationAgreement::EN_ATTENTE, 'diffuse', 'echec'])->whereNull('closed_at')->latest()->get();
 
-        $suivisUnifies = $this->unifierSuivis($site, $mandat, $rubriquesOuvertes, $formationsSuivies, $horairesSuivis, $accordsSuivis);
+        $suivisUnifies = $this->unifierSuivis($site, DesaccordOuvert::sur($site), $mandat, $rubriquesOuvertes, $formationsSuivies, $horairesSuivis, $accordsSuivis);
 
         $estPubliee = $site->publication === Publication::Publiee && $site->public_number !== null;
 
@@ -472,6 +473,7 @@ final class MaPageController extends Controller
      */
     private function unifierSuivis(
         Campus $site,
+        bool $desaccord,
         ?SchoolMembership $mandat,
         Collection $rubriques,
         Collection $formations,
@@ -479,8 +481,7 @@ final class MaPageController extends Controller
         Collection $accords,
     ): array {
         $lignes = [];
-        $desaccord = $mandat !== null && DesaccordOuvert::sur($site);
-        $etat = fn (CampusSectionProposal|ProgramProposal|PageProposal|PublicationAgreement $item): string => $mandat ? DesaccordOuvert::etatPourEcole($item, $desaccord) : $item->etat();
+        $etat = fn (CampusSectionProposal|ProgramProposal|PageProposal|PublicationAgreement $item): string => $mandat ? DesaccordOuvert::etatPourEcole($item, $desaccord) : DesaccordOuvert::etatPourNtanova($item, $desaccord);
         $suivi = fn (CampusSectionProposal|ProgramProposal|PageProposal|PublicationAgreement $item, bool $deLEcole): array => [
             'geste' => $mandat !== null && $item->status === 'precision' ? 'Répondre à NTanova' : 'Ouvrir le suivi',
             'date' => match (true) {

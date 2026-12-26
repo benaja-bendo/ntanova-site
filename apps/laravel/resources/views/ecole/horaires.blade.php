@@ -10,6 +10,7 @@
         <p>{{ PageProposal::libelle($site->shifts) }}</p>
     @endunless
     @if ($peutEnvoyer)
+        <x-avant-envoi :desaccord="$desaccord"/>
         @if ($apercu)
             <h2>Relisez, puis envoyez</h2>
             <p class="prix-dit">{{ PageProposal::phrase($apercu) }}</p>

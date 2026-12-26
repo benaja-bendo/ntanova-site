@@ -59,10 +59,10 @@
                 <h2 data-ton="{{ $etatPage['ton'] }}"><x-public.icone :nom="$etatPage['ton'] === 'publie' ? 'coche' : 'horloge'"/>{{ $etatPage['titre'] }}</h2>
                 <p>{{ $etatPage['phrase'] }}</p>
                 <p class="indication">Chaque modification envoyée ici est relue par NTanova avant de paraître sur la page publique.</p>
-            @elseif ($ecoleConfirme)
-                <p>L’école confirme chaque correction avant qu’elle paraisse.</p>
             @elseif ($blocageRepresentation)
                 <x-ui.message><x-raison :phrase="$blocageRepresentation" :ecole="$site->institution_id"/></x-ui.message>
+            @elseif ($ecoleConfirme)
+                <p>L’école confirme chaque correction avant qu’elle paraisse.</p>
             @else
                 <p>Choisis ce que tu veux corriger. Rien ne paraît sans une décision de NTanova.</p>
             @endif

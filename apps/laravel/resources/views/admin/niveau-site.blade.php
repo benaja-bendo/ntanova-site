@@ -1,3 +1,4 @@
+@use('App\Actions\Gouvernance\DesaccordOuvert')
 @use('App\Actions\Pages\NoterOui')
 @use('App\Actions\Rubriques\ContenuRubrique')
 @use('App\Enums\NiveauPage')
@@ -26,7 +27,9 @@
 
     @if ($niveau->niveau !== NiveauPage::Tenue)
         <h3>{{ $aUnCompte && $niveau->niveau !== NiveauPage::Verifiee ? 'Pour faire monter le niveau' : 'Pour passer au niveau '.($niveau->niveau === NiveauPage::Verifiee ? 4 : 3) }}</h3>
-        @if ($aUnCompte)
+        @if (DesaccordOuvert::estLaRaison($suite['obstacle']))
+            <p><x-raison :phrase="$suite['obstacle']" :ecole="$site->institution_id"/></p>
+        @elseif ($aUnCompte)
             <p>L’école a un compte : demande à la direction de confirmer sa page dans son espace, avec « Confirmer la page ». Son oui mène directement au niveau 4.</p>
         @elseif ($niveau->niveau === NiveauPage::Verifiee)
             <p>Invite la direction à ouvrir son compte. Elle confirmera ensuite sa page elle-même.</p>
