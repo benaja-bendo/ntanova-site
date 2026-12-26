@@ -9,6 +9,7 @@ use App\Support\Enseignement;
 use App\Support\TelephoneCongo;
 use Carbon\CarbonImmutable;
 use Carbon\Exceptions\InvalidFormatException;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
@@ -30,8 +31,44 @@ final class LireReleve
 
     private const DIRECTION = ['vue' => 'Rencontrée', 'absente' => 'Absente', 'refus' => 'N’a pas souhaité répondre'];
 
+    private const ANCIEN = ['id', 'relay_id', 'sign_name', 'campus_id', 'latitude', 'longitude', 'accuracy_m', 'taken_at'];
+
     /** Au-delà, l'école connue la plus proche ne dit plus rien de la ville. */
     public const METRES_VILLE = 5000;
+
+    /** @var array<string, ?SchoolReport> Les relevés repris par une correction, déjà lus. */
+    private array $repris = [];
+
+    /** @var array<string, ?object> Les mêmes, dans l'ancien système. */
+    private array $anciens = [];
+
+    /** @var ?Collection<int, Campus> */
+    private ?Collection $situees = null;
+
+    /**
+     * Une liste de relevés : ce que leurs corrections reprennent se lit en une fois, étage par étage.
+     *
+     * @param  Collection<int, SchoolReport>  $items
+     */
+    public function precharger(Collection $items): void
+    {
+        for ($etage = 0; $etage < 5 && $items->isNotEmpty(); $etage++) {
+            $cles = $items->filter(fn (SchoolReport $item): bool => ($item->evidence['type'] ?? null) === 'correction')
+                ->mapWithKeys(fn (SchoolReport $item): array => [$item->author_id.'.'.$this->identifiant($item->evidence['corrigeReleveId'] ?? null) => $this->identifiant($item->evidence['corrigeReleveId'] ?? null)])
+                ->filter()->diffKeys($this->repris);
+            if ($cles->isEmpty()) {
+                return;
+            }
+            $trouves = SchoolReport::query()->where('origin', 'relais')->whereIn('request_id', $cles->values())->get()->keyBy(fn (SchoolReport $lu): string => $lu->author_id.'.'.$lu->request_id);
+            $perdus = $cles->diffKeys($trouves);
+            $anciens = $perdus->isEmpty() ? collect() : DB::table('field_submissions')->whereIn('id', $perdus->values())->get(self::ANCIEN)->keyBy(fn (object $lu): string => $lu->relay_id.'.'.$lu->id);
+            foreach ($cles->keys() as $cle) {
+                $this->repris[$cle] = $trouves->get($cle);
+                $this->anciens[$cle] = $anciens->get($cle);
+            }
+            $items = $trouves->values();
+        }
+    }
 
     /**
      * Une correction ne redonne ni la position, ni le sigle, ni les équipements, et n'est pas une visite :
@@ -97,10 +134,28 @@ final class LireReleve
      */
     public function plusProche(array $position, ?string $sauf = null): ?array
     {
-        $site = Campus::query()->active()->with('institution')->whereNotNull('latitude')->when($sauf, fn ($q) => $q->whereKeyNot($sauf))
-            ->orderByRaw('power(latitude - ?, 2) + power(longitude - ?, 2)', array_values($position))->first();
+        // Lues une fois : une liste de relevés les compare toutes.
+        $this->situees ??= Campus::query()->active()->with('institution')->whereNotNull('latitude')->whereNotNull('longitude')->orderBy('id')->get()->toBase();
+        $proche = null;
+        foreach ($this->situees as $site) {
+            $metres = self::metres($position, ['latitude' => (float) $site->latitude, 'longitude' => (float) $site->longitude]);
+            if ($site->id !== $sauf && ($proche === null || $metres < $proche['metres'])) {
+                $proche = ['site' => $site, 'metres' => $metres];
+            }
+        }
 
-        return $site ? ['site' => $site, 'metres' => self::metres($position, ['latitude' => (float) $site->latitude, 'longitude' => (float) $site->longitude])] : null;
+        return $proche;
+    }
+
+    /**
+     * La même, pour un relevé : l'école à laquelle il est déjà rattaché ne lui est pas voisine.
+     *
+     * @param  Releve  $releve
+     * @return array{site:Campus,metres:float}|null
+     */
+    public function ecoleProche(SchoolReport $item, array $releve): ?array
+    {
+        return $releve['position'] ? $this->plusProche($releve['position'], $item->campus_id ?? $releve['corrige']?->campus_id) : null;
     }
 
     /** @param Position $depart
@@ -129,6 +184,11 @@ final class LireReleve
     {
         $reference = $this->identifiant($item->evidence['corrigeReleveId'] ?? null);
 
+        $cle = $item->author_id.'.'.$reference;
+        if (array_key_exists($cle, $this->repris)) {
+            return $this->repris[$cle];
+        }
+
         return $reference === null ? null : SchoolReport::query()->where('origin', 'relais')->where('author_id', $item->author_id)
             ->whereKeyNot($item->id)->where('request_id', $reference)->first();
     }
@@ -139,8 +199,12 @@ final class LireReleve
     private function ancienSysteme(SchoolReport $item): ?array
     {
         $reference = $this->identifiant($item->evidence['corrigeReleveId'] ?? null);
-        $ancien = $reference === null ? null : DB::table('field_submissions')->where('relay_id', $item->author_id)->where('id', $reference)
-            ->first(['sign_name', 'campus_id', 'latitude', 'longitude', 'accuracy_m', 'taken_at']);
+        $cle = $item->author_id.'.'.$reference;
+        $ancien = match (true) {
+            $reference === null => null,
+            array_key_exists($cle, $this->anciens) => $this->anciens[$cle],
+            default => DB::table('field_submissions')->where('relay_id', $item->author_id)->where('id', $reference)->first(self::ANCIEN),
+        };
 
         return $ancien === null ? null : [
             'nom' => $ancien->sign_name, 'site_id' => $ancien->campus_id, 'visite' => $this->moment($ancien->taken_at),

@@ -29,7 +29,8 @@ class DecisionSignalementRequest extends FormRequest
         return [
             'revision' => ['required', 'integer', 'min:1'],
             'geste' => ['required', 'in:preciser,refuser,examen,creer,ajouter,rattacher'],
-            'message' => ['required', 'string', 'max:500'],
+            // Une réponse sans décision se contrôle avec la règle commune des motifs, qui nomme le champ.
+            'message' => in_array($this->input('geste'), ['preciser', 'refuser', 'examen'], true) ? ['nullable', 'string'] : ['required', 'string', 'max:500'],
             'nom' => ['required_if:geste,creer', 'nullable', 'string', 'max:200'],
             'type' => ['required_if:geste,creer', 'nullable', Rule::in(array_keys(SchoolReport::TYPES))],
             'ville' => ['required_if:geste,ajouter,creer', 'nullable', 'string', 'max:120'],

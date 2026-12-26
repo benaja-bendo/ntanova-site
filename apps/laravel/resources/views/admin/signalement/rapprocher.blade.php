@@ -2,7 +2,7 @@
 @use('App\Enums\Publication')
 <p>
     <strong>{{ $site->institution->name }}</strong>@if ($site->label) · {{ $site->label }}@endif<br>
-    {{ $site->city ?? 'Ville à vérifier' }} {{ $site->district }} · [{{ $site->publication->libelle() }}]
+    {{ $site->city ?? 'Ville à vérifier' }} {{ $site->district }} · {{ $site->publication->libelle() }}
     @if ($site->publication === Publication::Publiee && $site->public_number)
         · <a href="{{ $site->adressePublique() }}/">Voir la page publique</a>
     @endif
@@ -51,8 +51,8 @@
     @endif
     <label><input type="checkbox" name="compare" value="1" required @checked(old('geste') === 'rattacher' && old('compare') && ! $errors->has('version_fiche'))> C’est bien la même école, au même endroit.</label>
     <x-erreur champ="compare" viser/>
-    <label for="fiche-message">Message envoyé à la personne</label>
-    <textarea id="fiche-message" name="message" rows="3" maxlength="500" required>{{ old('geste') === 'rattacher' ? old('message') : 'Merci. NTanova connaît déjà cette école : ces renseignements servent à relire sa fiche.' }}</textarea>
+    <label for="rattacher-message">Message envoyé {{ $releve ? 'au relais' : 'à la personne' }}</label>
+    <textarea id="rattacher-message" name="message" rows="3" maxlength="500" required>{{ old('geste') === 'rattacher' ? old('message') : 'Merci. NTanova connaît déjà cette école : ces renseignements servent à relire sa fiche.' }}</textarea>
     @if (old('geste') === 'rattacher')<x-erreur champ="message" viser/>@endif
 
     <button type="submit">Rattacher à cette fiche</button>

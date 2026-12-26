@@ -14,7 +14,10 @@ import 'maplibre-gl/dist/maplibre-gl.css';
 // Au-delà de ce zoom, chaque école a son point.
 const DERNIER_GROUPE = 15;
 
-async function fond(tuiles) {
+/** Servi par le site : le navigateur refuse un travailleur venu d'ailleurs. */
+export const poserTravailleur = () => setWorkerUrl(travailleur);
+
+export async function fond(tuiles) {
     if (!tuiles) return {
         version: 8, sources: {}, glyphs: location.origin + '/polices/carte/{fontstack}/{range}.pbf',
         layers: [{id:'papier', type:'background', paint:{'background-color':'#f1efe3'}}],
@@ -53,7 +56,7 @@ export async function dessiner(el, numero, resume, initiaux = []) {
     const rues = Boolean(tuiles);
     const plafondZoom = (lon, lat) => (rues ? zoomMaxEn(lon, lat) : ZOOM_MAX_DE_LA_CARTE);
     const marges = { top: 55, right: 76, bottom: 70, left: 76 };
-    setWorkerUrl(travailleur);
+    poserTravailleur();
     const style = await fond(tuiles);
     cible.hidden = false;
     // En bas, la place du nom de Pointe-Noire au-dessus de l'échelle.

@@ -1,3 +1,5 @@
+import { ouvrirEnGrand } from './commun/visionneuse.js';
+
 const champ = document.querySelector('#lien-partage');
 const nom = document.querySelector('h1').textContent.trim();
 const numeroFiche = document.querySelector('[data-fiche]')?.dataset.fiche;
@@ -83,19 +85,7 @@ if (filtre) {
     effacer.addEventListener('click', () => { saisie.value = ''; filtrer(); saisie.focus(); });
 }
 
-const dialogue = document.querySelector('.visionneuse');
-if (dialogue?.showModal) {
-    for (const lien of document.querySelectorAll('[data-photo]')) {
-        lien.addEventListener('click', (event) => {
-            if (event.ctrlKey || event.metaKey || event.shiftKey) return;
-            event.preventDefault();
-            const image = dialogue.querySelector('img');
-            image.src = lien.href;
-            image.alt = lien.querySelector('img')?.alt || lien.textContent.trim();
-            dialogue.showModal();
-        });
-    }
-}
+ouvrirEnGrand(document);
 const rubriques = document.querySelectorAll('.sections a');
 function selectionner() {
     for (const lien of rubriques) lien.toggleAttribute('aria-current', lien.hash === location.hash);

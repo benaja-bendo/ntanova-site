@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Admin;
 
+use App\Actions\Ecoles\AlertesReleve;
 use App\Actions\Ecoles\ExaminerSignalement;
 use App\Actions\Ecoles\LireReleve;
 use App\Actions\Ecoles\RapprocherReleve;
@@ -17,6 +18,8 @@ use App\Models\Campus;
 use App\Models\CampusSectionProposal;
 use App\Models\Institution;
 use App\Models\SchoolReport;
+use App\Models\User;
+use App\Support\Demandes\Place;
 use Illuminate\Contracts\View\View;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
@@ -25,11 +28,18 @@ use Illuminate\Support\Str;
 
 class SignalementController extends Controller
 {
-    public function index(): View
+    private const PAR_PAGE = 15;
+
+    public function index(AlertesReleve $alertes): View
     {
+        // Ce qui attend une réponse du relais passe après ce qui attend NTanova.
+        $signalements = SchoolReport::query()->whereIn('status', ['soumis', 'examen', 'precision'])->with('photos')
+            ->orderByRaw("status = 'precision'")->oldest()->orderBy('id')->paginate(self::PAR_PAGE);
+
         return view('admin.signalements', [
             'envoi' => Str::uuid(),
-            'signalements' => SchoolReport::query()->whereIn('status', ['soumis', 'examen', 'precision'])->oldest()->orderBy('id')->paginate(15),
+            'signalements' => $signalements,
+            'lus' => $alertes->pour($signalements->getCollection()->toBase()),
         ]);
     }
 
@@ -78,7 +88,9 @@ class SignalementController extends Controller
             'ecole' => $ecole,
             'rapprochement' => $releve && $site ? $rapprocher->handle($releve, $site) : null,
             'ecoleConfirme' => $site !== null && $representation->ecoleConfirme($site),
-            'proche' => $releve && $releve['position'] ? $lire->plusProche($releve['position'], $item->campus_id) : null,
+            'proche' => $proche = $releve ? $lire->ecoleProche($item, $releve) : null,
+            'alertes' => $releve ? AlertesReleve::phrases($item, $releve, $proche) : [],
+            'file' => Place::portee($request) ? null : $this->place($item, $request->user()),
             'proches' => $proches,
             'chercheNom' => isset($choix['nom']),
             'recherche' => $recherche,
@@ -104,13 +116,48 @@ class SignalementController extends Controller
         };
         $fait = match ($request->validated('geste')) {
             'creer' => 'École créée en brouillon : rien ne paraît encore.',
-            'ajouter' => 'Site ajouté en brouillon : rien ne paraît encore.',
+            'ajouter' => 'Lieu ajouté en brouillon : rien ne paraît encore.',
             'rattacher' => 'Relevé rattaché à cette école.',
+            'preciser' => 'Question envoyée.',
+            'refuser' => 'Refus enregistré.',
             default => 'Réponse enregistrée.',
         };
+        $fait .= $item->status === 'rattache' && $item->origin !== 'relais' ? ' Personne n’a reçu d’accès à cette école.' : '';
+        // Ouvert depuis « À traiter », c'est cette liste qui mène à la suivante, avec ses propres mots.
+        $suivant = null;
+        if (! Place::portee($request)) {
+            $suivant = $this->apres($item, $request->user())->first() ?? $this->aExaminer($request->user())->whereKeyNot($item->id)->first();
+            $fait .= ' C’était pour : '.$item->school_name.'.'.($suivant ? '' : ' Il n’y a plus rien à examiner.');
+        }
 
-        return redirect()->route('admin.signalements.index')
-            ->with('status', $fait.($item->status === 'rattache' && $item->origin !== 'relais' ? ' Personne n’a reçu d’accès à cette école.' : ''))->with('suite', $suite);
+        return ($suivant ? redirect()->route('admin.signalements.examiner', $suivant) : redirect()->route('admin.signalements.index'))
+            ->with('status', $fait)->with('suite', $suite);
+    }
+
+    /** Ce que cette personne peut examiner maintenant, dans l'ordre de la liste : ni ses propres envois, ni ce qui attend une réponse.
+     * @return Builder<SchoolReport>
+     */
+    private function aExaminer(User $agent): Builder
+    {
+        return SchoolReport::query()->whereIn('status', ['soumis', 'examen'])
+            ->where(fn (Builder $q) => $q->where('origin', 'administration')->orWhere('author_id', '!=', $agent->id)->orWhereNull('author_id'))
+            ->oldest()->orderBy('id');
+    }
+
+    /** @return Builder<SchoolReport> */
+    private function apres(SchoolReport $item, User $agent): Builder
+    {
+        return $this->aExaminer($agent)->whereRaw('(created_at, id) > (?, ?)', [$item->getRawOriginal('created_at'), $item->id]);
+    }
+
+    /** @return array{rang:?int, total:int, suivant:?SchoolReport} */
+    private function place(SchoolReport $item, User $agent): array
+    {
+        $total = $this->aExaminer($agent)->count();
+        $apres = $this->apres($item, $agent);
+        $dedans = in_array($item->status, ['soumis', 'examen'], true);
+
+        return ['rang' => $dedans ? $total - $apres->count() : null, 'total' => $total, 'suivant' => $apres->first()];
     }
 
     /** @return Builder<Institution> */

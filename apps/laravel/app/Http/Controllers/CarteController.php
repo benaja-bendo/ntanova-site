@@ -29,6 +29,15 @@ final class CarteController extends Controller
         return Storage::disk('local')->exists(self::TUILES) ? '/carte/congo.pmtiles' : null;
     }
 
+    /** Ce que la page doit pouvoir lire : elle-même, et le fichier de la carte s'il est servi ailleurs. */
+    public static function connexions(): string
+    {
+        $parties = parse_url((string) self::urlTuiles());
+
+        return "'self'".(isset($parties['scheme'], $parties['host']) && $parties['scheme'] === 'https'
+            ? ' https://'.$parties['host'].(isset($parties['port']) ? ':'.$parties['port'] : '') : '');
+    }
+
     public function ecoles(Request $request, ChercherSites $recherche, CorrigerRecherche $correction, NiveauDePage $calcul): JsonResponse
     {
         $criteres = $correction->retenir(Criteres::depuis($request));

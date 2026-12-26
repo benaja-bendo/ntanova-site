@@ -33,7 +33,7 @@ final class ReconnaitreEcole
         'vues' => ['nullable', 'array', 'max:20'], 'vues.*' => ['uuid']];
 
     /** En dessous, deux entrées peuvent être celles du même lieu. */
-    private const METRES = 200;
+    public const METRES = 200;
 
     /** Ces mots sont dans presque tous les noms : ils ne distinguent aucune école. */
     public const MOTS_COMMUNS = ['ecole', 'groupe', 'complexe', 'scolaire', 'institut', 'centre', 'les', 'la', 'le', 'l', 'des', 'du', 'de', 'd', 'et'];

@@ -2,6 +2,7 @@
 
 namespace App\Http\Middleware;
 
+use App\Http\Controllers\CarteController;
 use App\Models\User;
 use App\Support\DestinationsFormulaires;
 use App\Support\SitePublic;
@@ -61,7 +62,9 @@ class ProtegerSession
             $formulaires = DestinationsFormulaires::pour($request->getHost());
             $response->headers->set(
                 'Content-Security-Policy',
-                "default-src 'self'; base-uri 'none'; frame-ancestors 'none'; object-src 'none'; form-action {$formulaires}; img-src {$images} data: blob:; style-src 'self' 'unsafe-inline'; worker-src 'self' blob:",
+                "default-src 'self'; base-uri 'none'; frame-ancestors 'none'; object-src 'none'; form-action {$formulaires}; img-src {$images} data: blob:; style-src 'self' 'unsafe-inline'; worker-src 'self' blob:"
+                    // La carte d'un relevé lit le même fond que la carte publique.
+                    .($request->routeIs('admin.signalements.examiner') ? '; connect-src '.CarteController::connexions().';' : ''),
             );
         }
 

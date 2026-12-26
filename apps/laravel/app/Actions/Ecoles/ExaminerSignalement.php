@@ -13,6 +13,7 @@ use App\Models\Institution;
 use App\Models\ProgramProposal;
 use App\Models\SchoolReport;
 use App\Models\User;
+use App\Support\Demandes\Motif;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Carbon;
@@ -51,6 +52,12 @@ class ExaminerSignalement
                     $interne && in_array($geste, ['creer', 'ajouter', 'rattacher'], true) => 'rattache',
                     default => abort(409),
                 };
+                // Une réponse à la personne : la même règle que pour une demande d'école.
+                if ($interne && in_array($geste, ['preciser', 'refuser'], true)) {
+                    $champs['message'] = Motif::pour($geste, $champs);
+                } elseif ($interne && $geste === 'examen') {
+                    $champs['message'] = Motif::lire($champs['message'] ?? null, 'Ton explication');
+                }
                 $item->status = $suivant;
                 if ($suivant === 'rattache') {
                     $item->campus_id = $this->identifier($acteur, $item, $champs)->id;

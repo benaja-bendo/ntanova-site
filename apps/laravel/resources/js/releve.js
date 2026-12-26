@@ -1,0 +1,17 @@
+// L'écran d'un relevé : la photo en grand, et la carte du point relevé.
+import { ouvrirEnGrand } from './commun/visionneuse.js';
+
+ouvrirEnGrand(document);
+
+const cible = document.querySelector('[data-carte-releve]');
+if (cible) {
+    const autour = cible.parentElement;
+    const lire = (nom) => JSON.parse(cible.dataset[nom] || 'null');
+    import('./carte/point.js')
+        .then(({ situer }) => situer(cible, lire('point'), lire('voisine')))
+        .then(() => { autour.querySelector('[data-legende]').hidden = false; })
+        .catch(() => {
+            cible.hidden = true;
+            autour.querySelector('[data-panne]').hidden = false;
+        });
+}
