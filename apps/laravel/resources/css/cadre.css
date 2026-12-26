@@ -431,8 +431,8 @@
     @keyframes eveil {
         from { color: var(--marque-appuyee); background: var(--fond-appui); border-color: var(--marque); }
     }
-    /* Amené au bouton qui publie, on lit aussi la phrase qui le précède. */
-    form[id^="publier-"] { scroll-margin-top: 4rem; }
+    /* Amené au bouton qui publie, on lit aussi la demande, au-dessus de lui. */
+    form[id^="publier-"] { scroll-margin-top: min(55vh, 28rem); }
     @media (max-width: 63.99rem) and (min-height: 26rem) {
         html:has(.demande-ouverte form[id^="publier-"]) { scroll-padding-bottom: 9.5rem; }
     }

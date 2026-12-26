@@ -8,6 +8,7 @@ use App\Actions\Rubriques\PublierRubrique;
 use App\Http\Controllers\Controller;
 use App\Models\Campus;
 use App\Models\CampusSectionProposal;
+use App\Support\MessageDeSuivi;
 use Illuminate\Contracts\View\View;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
@@ -27,7 +28,7 @@ final class RubriquesController extends Controller
             'recherche' => 'nullable|string|max:100',
             'rubrique' => 'nullable|in:'.implode(',', array_keys(CampusSectionProposal::TOUTES_RUBRIQUES)),
             'urgent' => 'nullable|boolean',
-            'statut' => 'nullable|in:en_cours,ecole,a_verifier,tous',
+            'statut' => 'nullable|in:en_cours,ecole,refusees,a_verifier,tous',
         ]);
         $recherche = $champs['recherche'] ?? '';
         $rubrique = $champs['rubrique'] ?? '';
@@ -48,15 +49,17 @@ final class RubriquesController extends Controller
         $statutsEnCours = $relecture ? CampusSectionProposal::EN_COURS : ['acceptee', 'confirmee'];
         $statutsAdmis = match ($statutFiltre) {
             'a_verifier' => CampusSectionProposal::A_VERIFIER,
-            'ecole' => ['a_confirmer', 'refusee', 'sans_reponse'],
+            'ecole' => ['a_confirmer', 'sans_reponse'],
+            'refusees' => ['refusee'],
             'tous' => [...$statutsEnCours, ...CampusSectionProposal::A_VERIFIER],
             // Ce qui attend l'école n'attend pas NTanova : le chiffre reste celui du pilotage.
             default => array_diff($statutsEnCours, ['a_confirmer']),
         };
 
-        $propositions = CampusSectionProposal::query()
+        $traitee = CampusSectionProposal::query()->with('campus.institution')->find($request->session()->get(MessageDeSuivi::TRAITEE));
+        $propositions = CampusSectionProposal::query()->whereKeyNot($traitee?->id)
             ->whereIn('status', $statutsAdmis)
-            ->when($statutFiltre === 'ecole', fn ($q) => $q->whereNotNull('confirmation_due_at'))
+            ->when(in_array($statutFiltre, ['ecole', 'refusees'], true), fn ($q) => $q->whereNotNull('confirmation_due_at'))
             ->with('campus.institution')
             ->whereHas('campus', fn (Builder $q) => $this->trouver($q, $recherche))
             ->when($rubrique !== '', fn ($q) => $q->where('section', $rubrique))
@@ -65,7 +68,7 @@ final class RubriquesController extends Controller
             ->orderByRaw("case when status in ('acceptee', 'confirmee') then 0 when status in ('envoyee', 'refusee', 'sans_reponse') then 1 when status = 'echec' then 2 when status = 'diffusee' then 3 when status = 'a_confirmer' then 5 else 4 end")
             ->orderBy('id')->paginate(12)->appends($paramsFiltres);
 
-        return view('rubriques.admin', compact('sites', 'recherche', 'rubrique', 'urgentSeulement', 'statutFiltre', 'propositions', 'relecture', 'publication', 'representation') + [
+        return view('rubriques.admin', compact('sites', 'recherche', 'rubrique', 'urgentSeulement', 'statutFiltre', 'traitee', 'propositions', 'relecture', 'publication', 'representation') + [
             'decision' => $acteur->peutEnInterne('decider'),
             'peutPublierFondateur' => $acteur->peutEnInterne('publier_sans_compte'),
             'mandat' => null,
@@ -90,7 +93,7 @@ final class RubriquesController extends Controller
         $champs = $request->validate(['revision' => 'required|integer|min:1']);
         $publier->handle($request->user(), $site, $proposition, (int) $champs['revision']);
 
-        return to_route('admin.rubriques.index')->with('status', 'Mise en ligne enregistrée. La page publique se vérifie toute seule dans les cinq minutes.');
+        return $this->publiee(to_route('admin.rubriques.index'), $proposition);
     }
 
     public function publierFondateur(Request $request, string $site, string $proposition, PublierRubrique $publier): RedirectResponse
@@ -109,6 +112,13 @@ final class RubriquesController extends Controller
             return back()->withInput()->withErrors($erreur->validator);
         }
 
-        return back()->with('status', 'C’est fait. La page publique se vérifie toute seule dans les cinq minutes.');
+        return $this->publiee(back(), $proposition);
+    }
+
+    private function publiee(RedirectResponse $retour, string $proposition): RedirectResponse
+    {
+        $retrait = CampusSectionProposal::query()->whereKey($proposition)->value('operation') === 'retirer';
+
+        return $retour->with('status', MessageDeSuivi::apresPublication($retrait))->with(MessageDeSuivi::TRAITEE, $proposition);
     }
 }

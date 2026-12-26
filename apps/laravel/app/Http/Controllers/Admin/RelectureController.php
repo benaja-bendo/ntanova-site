@@ -16,8 +16,11 @@ class RelectureController extends Controller
 {
     public function index(Request $request): View
     {
+        $traitee = PageProposal::query()->with('campus.institution')->find($request->session()->get(MessageDeSuivi::TRAITEE));
+
         return view('admin.relecture', [
-            'propositions' => PageProposal::query()->with('campus.institution')->whereHas('campus', fn ($query) => $query->active())
+            'traitee' => $traitee,
+            'propositions' => PageProposal::query()->whereKeyNot($traitee?->id)->with('campus.institution')->whereHas('campus', fn ($query) => $query->active())
                 ->whereIn('status', PageProposal::EN_COURS)->where('author_id', '!=', $request->user()->id)
                 ->oldest()->orderBy('id')->paginate(15),
             'droits' => QuiAgit::droits($request->user()->gestesInternes()),
@@ -41,6 +44,6 @@ class RelectureController extends Controller
             ? MessageDeSuivi::apresAccord($item, $item->campus, $request->user())
             : [MessageDeSuivi::apresGeste($champs['geste'], false), ''];
 
-        return redirect(route('admin.relecture').$ancre)->with('status', $message);
+        return redirect(route('admin.relecture').$ancre)->with('status', $message)->with(MessageDeSuivi::TRAITEE, $champs['geste'] === 'refuser' ? $proposition : null);
     }
 }

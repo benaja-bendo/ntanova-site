@@ -7,6 +7,7 @@ use App\Actions\Pages\PublierHoraires;
 use App\Http\Controllers\Controller;
 use App\Models\Campus;
 use App\Models\PageProposal;
+use App\Support\MessageDeSuivi;
 use Illuminate\Contracts\View\View;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -28,7 +29,10 @@ class PublicationController extends Controller
         $revision = $request->validate(['revision' => 'required|integer|min:1'])['revision'];
         $publier->handle($request->user(), $proposition, (int) $revision);
 
-        return redirect()->route('admin.publication.index')->with('status', 'Publication enregistrée. La page publique se vérifie toute seule dans les cinq minutes.');
+        // Publiés depuis l'écran qui relit les horaires, on y revient ; sinon, sur la liste des publications.
+        $relecture = $request->user()->peutEnInterne('relire') && strtok(url()->previous(), '?#') === route('admin.relecture');
+
+        return to_route($relecture ? 'admin.relecture' : 'admin.publication.index')->with('status', MessageDeSuivi::apresPublication())->with(MessageDeSuivi::TRAITEE, $proposition);
     }
 
     public function retirer(Request $request, string $site, ChangerPublication $action): RedirectResponse

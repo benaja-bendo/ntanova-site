@@ -10,6 +10,7 @@ use App\Http\Controllers\Controller;
 use App\Http\Middleware\RetourATraiter;
 use App\Models\Campus;
 use App\Models\ProgramProposal;
+use App\Support\MessageDeSuivi;
 use Illuminate\Contracts\View\View;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -29,13 +30,14 @@ final class FormationsController extends Controller
                 ->whereRaw('public_number::text = ?', [TexteRecherche::numero($recherche)])
                 ->orWhereHas('institution', fn ($ecole) => $ecole->where('name', 'ilike', '%'.$recherche.'%'))))
             ->orderBy('public_number')->paginate(10, ['*'], 'ecoles')->appends(['recherche' => $recherche]) : null;
-        $propositions = ProgramProposal::query()->aSuivre()->with(['campus.institution', 'formation'])
+        $traitee = ProgramProposal::query()->with(['campus.institution', 'formation'])->find($request->session()->get(MessageDeSuivi::TRAITEE));
+        $propositions = ProgramProposal::query()->aSuivre()->whereKeyNot($traitee?->id)->with(['campus.institution', 'formation'])
             ->whereHas('campus', fn ($q) => $q->publiques()->ouvert())
             ->when(! $relecture, fn ($q) => $q->whereIn('status', ['acceptee', 'confirmee', ...ProgramProposal::A_VERIFIER]))
             ->orderByRaw("case when status in ('acceptee', 'confirmee') then 0 when status = 'envoyee' then 1 when status = 'a_confirmer' then 3 else 2 end")
             ->orderBy('follow_up_on')->orderBy('id')->paginate(12)->appends(['recherche' => $recherche]);
 
-        return view('formations.admin', compact('sites', 'recherche', 'propositions', 'relecture', 'publication', 'representation') + [
+        return view('formations.admin', compact('sites', 'recherche', 'traitee', 'propositions', 'relecture', 'publication', 'representation') + [
             'decision' => $acteur->peutEnInterne('decider'), 'mandat' => null,
         ]);
     }
@@ -45,7 +47,9 @@ final class FormationsController extends Controller
         $champs = $request->validate(['revision' => 'required|integer|min:1']);
         $publier->handle($request->user(), $site, $proposition, (int) $champs['revision']);
 
-        return to_route('admin.formations.index')->with('status', 'Mise en ligne enregistrée. La page publique se vérifie toute seule dans les cinq minutes.');
+        $retrait = in_array(ProgramProposal::query()->whereKey($proposition)->value('operation'), ['retirer', 'retirer_groupe'], true);
+
+        return to_route('admin.formations.index')->with('status', MessageDeSuivi::apresPublication($retrait))->with(MessageDeSuivi::TRAITEE, $proposition);
     }
 
     public function publierFondateur(Request $request, string $site, PublierFormation $publier): RedirectResponse
@@ -57,9 +61,8 @@ final class FormationsController extends Controller
             return $retour->withErrors($erreur->validator);
         }
         RetourATraiter::naitre($request, 'formations.'.$item->id);
-        $fait = in_array($item->operation, ['retirer', 'retirer_groupe'], true) ? 'C’est retiré.' : 'C’est publié.';
 
-        return $retour->with('status', $fait.' La page publique se vérifie toute seule dans les cinq minutes.');
+        return $retour->with('status', MessageDeSuivi::apresPublication(in_array($item->operation, ['retirer', 'retirer_groupe'], true)));
     }
 
     /** L'école a un compte : ce que NTanova vient de relire l'attend dans son espace. */

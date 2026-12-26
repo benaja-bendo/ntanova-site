@@ -18,6 +18,15 @@ final class MessageDeSuivi
 
     public const RESTE_A_UN_AUTRE = 'Accepté, pas encore en ligne. Une personne habilitée doit encore le publier.';
 
+    /** La demande décidée à l'instant, que la liste montre une fois au-dessus de la suivante. */
+    public const TRAITEE = 'traitee';
+
+    /** Une seule phrase pour toute mise en ligne ; « publié » ou « retiré », et la vérification qui suit. */
+    public static function apresPublication(bool $retrait = false): string
+    {
+        return ($retrait ? 'C’est retiré.' : 'C’est publié.').' La page publique se vérifie toute seule dans les cinq minutes.';
+    }
+
     /** @param string|null $revient Ce que la fin d'un retrait urgent rend aux familles : voir RetourEnLigne. */
     public static function apresGeste(string $geste, bool $parEcole, ?string $revient = null): string
     {

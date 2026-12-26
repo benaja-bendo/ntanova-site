@@ -17,7 +17,7 @@ final readonly class SuiviHoraires
     public static function pour(PageProposal $item, Campus $site, User $acteur, array $droits): self
     {
         $element = app(ElementHoraires::class);
-        $conflit = $element->conflit($item, $site);
+        $conflit = in_array($item->status, PageProposal::EN_COURS, true) ? $element->conflit($item, $site) : null;
         $autre = $item->author_id !== $acteur->id;
         $suffixe = $droits['suffixe'] ?? '';
         $action = route('admin.relecture.agir', $item).$suffixe;
@@ -40,7 +40,7 @@ final readonly class SuiviHoraires
             action: $action,
             peutPreciser: ! $conflit && $droits['relecture'] && $autre && in_array($item->status, ['envoyee', 'acceptee'], true),
             // Acceptée, elle se publie ou se précise, comme les autres demandes ; dépassée, elle se refuse encore.
-            peutRefuser: $droits['relecture'] && $droits['decision'] && $autre && ($item->status !== 'acceptee' || $conflit !== null),
+            peutRefuser: $droits['relecture'] && $droits['decision'] && $autre && in_array($item->status, PageProposal::EN_COURS, true) && ($item->status !== 'acceptee' || $conflit !== null),
             conflit: $conflit,
         );
     }

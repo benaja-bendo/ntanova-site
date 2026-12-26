@@ -55,7 +55,8 @@ final readonly class SuiviAccord
             arreter: match (true) {
                 $item->note() || ! $autre => null,
                 $soumis => $droits['decision'] ? 'refuser' : null,
-                default => $droits['publication'] ? 'retirer' : null,
+                in_array($item->status, ['verifie', ...PublicationAgreement::EN_LIGNE], true) => $droits['publication'] ? 'retirer' : null,
+                default => null,
             },
             oui: self::oui($item),
         );

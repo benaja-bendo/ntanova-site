@@ -1,7 +1,10 @@
 @use('App\Support\Demandes\SuiviHoraires')
 <x-mise-en-page titre="Relire les horaires">
     <p><x-ui.vers-a-traiter/></p>
-    @if ($propositions->isNotEmpty())<h2>Demandes à suivre ({{ $propositions->total() }})</h2>@endif
+    @if ($traitee)
+        <x-ui.demande-traitee :site="$traitee->campus">@include('admin.a-traiter.horaires', ['item' => $traitee, 'suivi' => SuiviHoraires::pour($traitee, $traitee->campus, auth()->user(), $droits)])</x-ui.demande-traitee>
+    @endif
+    <h2>{{ $traitee ? 'Ensuite : demandes' : 'Demandes' }} à suivre ({{ $propositions->total() }})</h2>
     @forelse ($propositions as $item)
         @include('admin.a-traiter.horaires', ['suivi' => SuiviHoraires::pour($item, $item->campus, auth()->user(), $droits)])
     @empty

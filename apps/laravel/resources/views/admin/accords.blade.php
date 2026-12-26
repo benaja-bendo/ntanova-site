@@ -1,6 +1,9 @@
 @use('App\Support\Demandes\SuiviAccord')
 <x-mise-en-page titre="Accords de publication">
     <p><x-ui.vers-a-traiter/></p>
+    @if ($traitee)
+        <x-ui.demande-traitee :site="$traitee->campus">@include('admin.a-traiter.accord', ['item' => $traitee, 'suivi' => SuiviAccord::pour($traitee, $traitee->campus, auth()->user(), $droits)])</x-ui.demande-traitee>
+    @endif
     @if ($aRenouveler->isNotEmpty())
         <x-ui.bloc titre="À renouveler ({{ $aRenouveler->count() }})">
             <ul>
@@ -13,40 +16,18 @@
             </ul>
         </x-ui.bloc>
     @endif
-    @if ($peutNoter)
-        <x-ui.bloc aria-labelledby="titre-noter">
-            <h2 id="titre-noter">Noter un accord reçu</h2>
-            <p>Une école sans compte t’a dit oui, au téléphone ou sur place, pour ses prix ou son numéro.</p>
-            <form method="get" action="{{ route('admin.accords') }}" role="search">
-                <label for="ecole">Nom ou numéro de l’école</label>
-                <input id="ecole" type="search" name="ecole" maxlength="120" value="{{ $ecole }}" required>
-                <button>Chercher</button>
-            </form>
-            @if ($trouvees)
-                @forelse ($trouvees as ['site' => $site, 'obstacle' => $obstacle])
-                    <article>
-                        <h3>{{ $site->institution->name }} · {{ $site->nomEtVille() }}</h3>
-                        <p class="indication">nº {{ $site->public_number }}</p>
-                        @if ($obstacle)
-                            <p>{{ $obstacle }}</p>
-                        @else
-                            <p>
-                                <a href="{{ route('admin.accords.site', [$site, 'frais']) }}">Ses prix</a>
-                                · <a href="{{ route('admin.accords.site', [$site, 'telephone']) }}">Son numéro</a>
-                            </p>
-                        @endif
-                    </article>
-                @empty
-                    <x-ui.vide>Aucune page publiée ne correspond. Vérifie le nom, ou publie d’abord la page de cette école.</x-ui.vide>
-                @endforelse
-            @endif
-        </x-ui.bloc>
-        <h2>Accords en cours et en ligne</h2>
+    {{-- Une école vient d'être cherchée : ses réponses passent devant. Sinon, ce qui attend une décision se lit d'abord. --}}
+    @if ($peutNoter && $ecole !== '')
+        @include('admin.accords-noter')
     @endif
+    <h2>{{ $traitee ? 'Ensuite : demandes' : 'Demandes' }} à suivre et accords en ligne ({{ $accords->total() }})</h2>
     @forelse ($accords as $item)
         @include('admin.a-traiter.accord', ['suivi' => SuiviAccord::pour($item, $item->campus, auth()->user(), $droits)])
     @empty
-        <x-ui.vide>Aucune rubrique à contrôler.</x-ui.vide>
+        <x-ui.vide>Aucune autorisation à traiter.</x-ui.vide>
     @endforelse
     {{ $accords->links() }}
+    @if ($peutNoter && $ecole === '')
+        @include('admin.accords-noter')
+    @endif
 </x-mise-en-page>

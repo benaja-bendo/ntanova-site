@@ -1,31 +1,46 @@
 @use('App\Models\CampusSectionProposal')
 <x-mise-en-page titre="Rubriques des pages (Ma page)">
     <p><x-ui.vers-a-traiter/></p>
-    <search>
-        <form method="get" action="{{ route('admin.rubriques.index') }}" aria-label="Filtrer les propositions">
-            <label for="filtre-recherche">Rechercher une école (nom ou numéro)</label>
-            <input id="filtre-recherche" type="search" name="recherche" value="{{ $recherche }}">
-            <label for="filtre-rubrique">Rubrique</label>
-            <select id="filtre-rubrique" name="rubrique">
-                <option value="">Toutes les rubriques</option>
-                @foreach (CampusSectionProposal::TOUTES_RUBRIQUES as $cle => $libelle)
-                    <option value="{{ $cle }}" @selected($rubrique === $cle)>{{ $libelle }}</option>
-                @endforeach
-            </select>
-            <label for="filtre-statut">État</label>
-            <select id="filtre-statut" name="statut">
-                <option value="en_cours" @selected(($statutFiltre ?? 'en_cours') === 'en_cours')>À relire ou à publier</option>
-                <option value="ecole" @selected(($statutFiltre ?? 'en_cours') === 'ecole')>À confirmer par l’école, refusées, sans réponse</option>
-                <option value="a_verifier" @selected(($statutFiltre ?? 'en_cours') === 'a_verifier')>À vérifier</option>
-                <option value="tous" @selected(($statutFiltre ?? 'en_cours') === 'tous')>À relire, à publier et à vérifier</option>
-            </select>
-            <label>
-                <input type="checkbox" name="urgent" value="1" @checked($urgentSeulement ?? false)>
-                Retraits urgents uniquement
-            </label>
-            <button type="submit">Filtrer</button>
-        </form>
-    </search>
+    @php
+        $etats = ['en_cours' => 'À relire ou à publier', 'ecole' => 'À confirmer par l’école, ou sans réponse', 'refusees' => 'Refusées par l’école',
+            'a_verifier' => 'À vérifier', 'tous' => 'À relire, à publier et à vérifier'];
+        $filtres = array_filter([$recherche !== '' ? '« '.$recherche.' »' : null, CampusSectionProposal::TOUTES_RUBRIQUES[$rubrique] ?? null,
+            $statutFiltre !== 'en_cours' ? $etats[$statutFiltre] : null, $urgentSeulement ? 'Retraits urgents' : null]);
+        $suivi = fn (CampusSectionProposal $item): array => ['item' => $item, 'site' => $item->campus, 'depuisFile' => true,
+            'sansRepresentation' => $representation->estSansRepresentation($item->campus), 'ecoleConfirme' => $representation->ecoleConfirme($item->campus),
+            'blocage' => $representation->blocage($item->campus)['motif'] ?? null];
+    @endphp
+    @if ($traitee)
+        <x-ui.demande-traitee :site="$traitee->campus">@include('rubriques.suivi', $suivi($traitee))</x-ui.demande-traitee>
+    @endif
+    <details class="filtres-replies">
+        <summary>{{ $filtres ? 'Filtre : '.implode(' · ', $filtres) : 'Filtrer les demandes' }}</summary>
+        <search>
+            <form method="get" action="{{ route('admin.rubriques.index') }}" aria-label="Filtrer les propositions">
+                <label for="filtre-recherche">Rechercher une école (nom ou numéro)</label>
+                <input id="filtre-recherche" type="search" name="recherche" value="{{ $recherche }}">
+                <label for="filtre-rubrique">Rubrique</label>
+                <select id="filtre-rubrique" name="rubrique">
+                    <option value="">Toutes les rubriques</option>
+                    @foreach (CampusSectionProposal::TOUTES_RUBRIQUES as $cle => $libelle)
+                        <option value="{{ $cle }}" @selected($rubrique === $cle)>{{ $libelle }}</option>
+                    @endforeach
+                </select>
+                <label for="filtre-statut">État</label>
+                <select id="filtre-statut" name="statut">
+                    @foreach ($etats as $cle => $libelle)
+                        <option value="{{ $cle }}" @selected($statutFiltre === $cle)>{{ $libelle }}</option>
+                    @endforeach
+                </select>
+                <label>
+                    <input type="checkbox" name="urgent" value="1" @checked($urgentSeulement ?? false)>
+                    Retraits urgents uniquement
+                </label>
+                <button type="submit">Filtrer</button>
+            </form>
+        </search>
+    </details>
+    @if ($filtres && ! $urgentSeulement)<p><a href="{{ route('admin.rubriques.index') }}">Enlever les filtres</a></p>@endif
 
     @if ($urgentSeulement ?? false)
         <x-ui.message role="status">
@@ -34,16 +49,9 @@
         </x-ui.message>
     @endif
 
-    <h2>Propositions à suivre ({{ $propositions->total() }} · urgences en tête)</h2>
+    <h2>{{ $traitee ? 'Ensuite : demandes' : 'Demandes' }} à suivre ({{ $propositions->total() }})</h2>
     @forelse ($propositions as $item)
-        @include('rubriques.suivi', [
-            'item' => $item,
-            'site' => $item->campus,
-            'depuisFile' => true,
-            'sansRepresentation' => $representation->estSansRepresentation($item->campus),
-            'ecoleConfirme' => $representation->ecoleConfirme($item->campus),
-            'blocage' => $representation->blocage($item->campus)['motif'] ?? null,
-        ])
+        @include('rubriques.suivi', $suivi($item))
     @empty
         <x-ui.vide>Aucune proposition en cours.</x-ui.vide>
     @endforelse

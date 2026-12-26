@@ -124,7 +124,8 @@ test('l’école refuse avec sa raison, qui arrive telle quelle, et la page ne c
     ($this->ntanova)()->get(route('admin.rubriques.site', [$this->site, 'localisation']))->assertOk()->assertSeeTextInOrder(['Refusée par l’école', 'Raison du refus', $raison]);
     $this->get(route('admin.rubriques.ma-page', $this->site))->assertOk()->assertSeeTextInOrder(['Demande refusée', $raison]);
     $this->get(route('admin.rubriques.index'))->assertOk()->assertDontSeeText($raison);
-    $this->get(route('admin.rubriques.index', ['statut' => 'ecole']))->assertOk()->assertSeeText($raison);
+    $this->get(route('admin.rubriques.index', ['statut' => 'ecole']))->assertOk()->assertDontSeeText($raison);
+    $this->get(route('admin.rubriques.index', ['statut' => 'refusees']))->assertOk()->assertSeeText($raison);
     ($this->publier)($item)->assertSessionHasErrors('demande');
     expect($this->site->refresh()->landmark)->toBe('Portail vert');
 });

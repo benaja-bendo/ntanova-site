@@ -63,7 +63,7 @@ it('ne publie qu’une fois une correction publiée deux fois', function () {
     ($this->interne)('publication');
     $publier = fn () => $this->post(route('admin.rubriques.publier', [$this->site, $item]), ['revision' => 2])
         ->assertSessionHasNoErrors()
-        ->assertSessionHas('status', 'Mise en ligne enregistrée. La page publique se vérifie toute seule dans les cinq minutes.');
+        ->assertSessionHas('status', 'C’est publié. La page publique se vérifie toute seule dans les cinq minutes.');
 
     $publier();
     $version = $this->site->refresh()->page_version;

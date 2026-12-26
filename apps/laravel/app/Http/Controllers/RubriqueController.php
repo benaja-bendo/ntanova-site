@@ -282,7 +282,7 @@ final class RubriqueController extends Controller
             ? MessageDeSuivi::apresAccord($item, $item->campus, $request->user())
             : [MessageDeSuivi::apresGeste($geste, $mandat !== null, app(RetourEnLigne::class)->quoi($item, $item->campus)), ''];
         if ($mandat === null && $request->post('retour') === 'index') {
-            return redirect(route('admin.rubriques.index').$ancre)->with('status', $message);
+            return redirect(route('admin.rubriques.index').$ancre)->with('status', $message)->with(MessageDeSuivi::TRAITEE, $geste === 'refuser' ? $propositionId : null);
         }
         $reponse = $mandat ? CampusSectionProposal::REPONSES[$geste] ?? null : null;
         if ($reponse !== null) {

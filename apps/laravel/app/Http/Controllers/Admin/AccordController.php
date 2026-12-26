@@ -36,11 +36,14 @@ class AccordController extends Controller
         $ecole = trim((string) ($request->validate(['ecole' => 'nullable|string|max:120'])['ecole'] ?? ''));
         $peutNoter = $agent->peutEnInterne('publier_sans_compte');
 
+        $traitee = PublicationAgreement::query()->with(['campus.institution', 'mandat.fonction'])->find($request->session()->get(MessageDeSuivi::TRAITEE));
+
         return view('admin.accords', [
             // Ses propres accords donnés par une école attendent une autre personne ; ceux qu'il a notés restent les siens.
-            'accords' => PublicationAgreement::query()->where(fn ($q) => $q->where('author_id', '!=', $agent->id)->orWhere('source', PublicationAgreement::NOTE))
+            'traitee' => $traitee,
+            'accords' => PublicationAgreement::query()->whereKeyNot($traitee?->id)->where(fn ($q) => $q->where('author_id', '!=', $agent->id)->orWhere('source', PublicationAgreement::NOTE))
                 ->whereIn('status', $etats)->whereHas('campus.institution')->with(['campus.institution', 'mandat.fonction'])
-                ->orderByRaw("case when status='constate' then 1 else 0 end")->orderByDesc('id')->paginate(15)->withQueryString(),
+                ->orderByRaw("case when status in ('soumis', 'verifie') then 0 when status = 'constate' then 2 else 1 end")->orderByDesc('id')->paginate(15)->withQueryString(),
             'aRenouveler' => $this->aRenouveler(),
             'droits' => QuiAgit::droits($agent->gestesInternes()),
             'peutNoter' => $peutNoter,
@@ -155,13 +158,13 @@ class AccordController extends Controller
         $action->traiter($request->user(), $id, $champs['geste'], $request->integer('revision'), $motif, $request->boolean('partout'));
 
         return ($item->note() ? to_route('admin.accords.site', [$item->campus_id, $item->section]) : redirect(route('admin.accords').$ancre))->with('status', match ($champs['geste']) {
-            'publier' => 'C’est publié. La page publique se vérifie toute seule dans les cinq minutes.',
+            'publier' => MessageDeSuivi::apresPublication(),
             'verifier' => $request->user()->peutEnInterne('publier') ? MessageDeSuivi::RESTE_A_PUBLIER : MessageDeSuivi::RESTE_A_UN_AUTRE,
             'retirer' => 'Accord retiré. Cette information ne figure plus sur la page.',
             'refuser' => MessageDeSuivi::apresGeste('refuser', false),
             'annuler' => 'Accord annulé. Rien n’a paru sur la page.',
             default => abort(422),
-        });
+        })->with(MessageDeSuivi::TRAITEE, in_array($champs['geste'], ['publier', 'refuser'], true) ? $id : null);
     }
 
     /** @return Collection<int,Campus> */
