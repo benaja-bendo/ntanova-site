@@ -9,6 +9,7 @@ use App\Models\SchoolMembership;
 use App\Models\TeachingAssignment;
 use App\Models\User;
 use App\Support\DatesScolaires;
+use Dom\HTMLDocument;
 use Spatie\Activitylog\Models\Activity;
 
 function remplacementFictif(Enrollment $inscription, User $professeur, array $options = []): array
@@ -20,9 +21,9 @@ function remplacementFictif(Enrollment $inscription, User $professeur, array $op
         'fin' => $jour->copy()->addDays(15)->toDateString(), 'confirmation' => 1], ...$options];
 }
 
-function pointageFictif(): array
+function pointageFictif(Enrollment $eleve, string $present = '1'): array
 {
-    return ['jour' => now('Africa/Brazzaville')->toDateString(), 'present' => '1'];
+    return ['jour' => now('Africa/Brazzaville')->toDateString(), 'presents' => [$eleve->id => $present]];
 }
 
 test('la direction confie un remplacement de deux semaines à un seul groupe, invitation et dates distinctes', function () {
@@ -51,7 +52,7 @@ test('la direction confie un remplacement de deux semaines à un seul groupe, in
     $this->post($url, [...$champs, 'droits' => ['publier']])->assertSessionHasErrors('groupe');
     $this->get($url)->assertSee('Invitation en attente');
     $vue = route('enseignement.cours', $cours);
-    $appel = route('enseignement.appel', [$cours, $annee]);
+    $appel = route('enseignement.appel', $cours);
     $this->get($vue)->assertNotFound();
     $reponse = route('enseignement.repondre', $cours);
     $this->post($reponse, ['geste' => 'accepter', 'revision' => 1])->assertNotFound();
@@ -67,15 +68,15 @@ test('la direction confie un remplacement de deux semaines à un seul groupe, in
     $this->get($vue)->assertSee('Professeur');
     $this->get($vue)->assertOk()->assertSee($annee->dossier->alias)->assertDontSee($annee->dossier->reference)
         ->assertDontSee($autre->dossier->alias)->assertSee('Présent')->assertDontSee('Publier')->assertDontSee('Saisir');
-    $this->post(route('enseignement.appel', [$cours, $autre]), pointageFictif())->assertNotFound();
-    $premier = pointageFictif();
+    $this->post(route('enseignement.appel', $cours), pointageFictif($autre))->assertNotFound();
+    $premier = pointageFictif($annee);
     $this->post($appel, $premier)->assertRedirect()->assertSessionHasNoErrors();
     $this->post($appel, $premier)->assertRedirect()->assertSessionHasNoErrors();
-    $this->post($appel, [...$premier, 'present' => 0])->assertConflict();
+    $this->post($appel, pointageFictif($annee, '0'))->assertConflict();
     $this->get($vue)->assertSee('Présence enregistrée');
     $this->travelTo(DatesScolaires::aMinuit($champs['fin'])->subSecond());
     $this->post($appel, $premier)->assertSessionHasErrors('jour');
-    $dernier = pointageFictif();
+    $dernier = pointageFictif($annee);
     $this->get($vue)->assertOk()->assertSee('Absent');
     $this->travel(1)->seconds();
     $this->post($appel, $dernier)->assertNotFound();
@@ -91,19 +92,19 @@ test('la même personne voit ses choix de rôle mais son inscription reste hors 
     $autre = inscriptionFictive($site, null, $dir, $moi->groupe)['inscription'];
     $cours = TeachingAssignment::factory()->for($moi->groupe, 'groupe')->for($dir, 'mandat')->for($personne)->create();
     $vue = route('enseignement.cours', $cours);
-    $appel = route('enseignement.appel', [$cours, $moi]);
+    $appel = route('enseignement.appel', $cours);
     $this->actingAs($personne)->get(route('ecole.choisir', $site->institution))->assertSee('Étudiant')->assertSee('Professeur');
     $this->get(route('scolarite.etudiant', $lien))->assertSee($moi->dossier->alias)->assertDontSee($autre->dossier->alias);
     $this->get($vue)->assertSee($autre->dossier->alias)->assertDontSee($moi->dossier->alias);
-    $this->post($appel, pointageFictif())->assertNotFound();
+    $this->post($appel, pointageFictif($moi))->assertNotFound();
     $this->post(route('scolarite.repondre', $lien), ['geste' => 'retirer', 'revision' => 1])->assertSessionHasNoErrors();
     $this->get(route('scolarite.etudiant', $lien))->assertNotFound();
     $this->get($vue)->assertSee($autre->dossier->alias)->assertDontSee($moi->dossier->alias);
-    $this->post($appel, pointageFictif())->assertNotFound();
-    $this->post(route('enseignement.appel', [$cours, $autre]), pointageFictif())->assertSessionHasNoErrors();
+    $this->post($appel, pointageFictif($moi))->assertNotFound();
+    $this->post(route('enseignement.appel', $cours), pointageFictif($autre))->assertSessionHasNoErrors();
     $this->actingAs($dir->user)->post(route('enseignement.retirer', [$dir, $site, $cours]), ['confirmation' => 'on', 'revision' => 1])->assertSessionHasNoErrors();
     $this->actingAs($personne)->get($vue)->assertNotFound();
-    $this->post(route('enseignement.appel', [$cours, $autre]), pointageFictif())->assertNotFound();
+    $this->post(route('enseignement.appel', $cours), pointageFictif($autre))->assertNotFound();
     expect(AttendanceRecord::sole()->enrollment_id)->toBe($autre->id);
 });
 
@@ -180,13 +181,44 @@ test('un professeur part de ses cours, voit l’appel à faire, et un cours reti
 
     // Son propre dossier ne compte pas : il ne se pointe pas lui-même.
     $this->actingAs($prof)->get($depart)->assertOk()->assertSeeText('1 élève à pointer')->assertSeeText('Faire l’appel')->assertSee($vue, false);
-    $this->post(route('enseignement.appel', [$cours, $eleve]), pointageFictif())->assertSessionHasNoErrors();
+    $this->post(route('enseignement.appel', $cours), pointageFictif($eleve))->assertSessionHasNoErrors();
     $this->get($depart)->assertSeeText('L’appel d’aujourd’hui est fait.')->assertDontSeeText('Faire l’appel');
 
     $cours->forceFill(['revoked_at' => now()])->save();
     $this->get($vue)->assertNotFound()->assertSeeText('Ce cours ne vous est plus confié.')->assertSee($depart, false)
         ->assertDontSeeText($eleve->dossier->alias)->assertDontSeeText($cours->subject);
-    $this->post(route('enseignement.appel', [$cours, $eleve]), pointageFictif())->assertNotFound()->assertSeeText('n’a pas été pris en compte');
+    $this->post(route('enseignement.appel', $cours), pointageFictif($eleve))->assertNotFound()->assertSeeText('n’a pas été pris en compte');
     $this->get($depart)->assertDontSee($vue, false);
     $this->actingAs(User::factory()->create())->get($vue)->assertNotFound()->assertDontSeeText('Ce cours ne vous est plus confié.');
+});
+
+test('l’appel se choisit puis s’enregistre en une fois : rien n’est coché d’avance, et rien ne se change après', function () {
+    activerEssaiScolaire('professeur');
+    ['site' => $site, 'direction' => $dir, 'inscription' => $annee] = inscriptionFictive();
+    $autre = inscriptionFictive($site, null, $dir, $annee->groupe)['inscription'];
+    $ailleurs = inscriptionFictive(Campus::factory()->for($site->institution)->create(['label' => 'Nord']))['inscription'];
+    $cours = TeachingAssignment::factory()->for($annee->groupe, 'groupe')->for($dir, 'mandat')->create(['permissions' => ['appel']]);
+    $vue = route('enseignement.cours', $cours);
+    $appel = route('enseignement.appel', $cours);
+    $lire = fn () => HTMLDocument::createFromString($this->get($vue)->assertOk()->getContent(), LIBXML_NOERROR);
+
+    $page = $this->actingAs($cours->user)->get($vue)->assertDontSeeText('Repère du groupe')->assertDontSeeText(substr($annee->id, -8));
+    $page->assertSeeText('Une fois enregistré, un appel ne se change plus.');
+    $doc = $lire();
+    expect($doc->querySelectorAll('input[type=radio][name^="presents["]')->length)->toBe(4)
+        ->and($doc->querySelectorAll('input[type=radio][checked]')->length)->toBe(0);
+
+    $jour = now('Africa/Brazzaville')->toDateString();
+    $this->from($vue)->post($appel, ['jour' => $jour])->assertSessionHasErrors('presents');
+    // Un élève d'un autre groupe glissé dans l'envoi : rien n'est gardé, pour personne.
+    $this->post($appel, ['jour' => $jour, 'presents' => [$annee->id => '1', $ailleurs->id => '1']])->assertNotFound();
+    $this->post($appel, ['jour' => $jour, 'presents' => ['pas-un-identifiant' => '1']])->assertNotFound();
+    expect(AttendanceRecord::count())->toBe(0);
+
+    $this->post($appel, ['jour' => $jour, 'presents' => [$annee->id => '1', $autre->id => '0']])->assertRedirect($vue)
+        ->assertSessionHas('status', 'Appel enregistré : 1 présent, 1 absent.');
+    expect(AttendanceRecord::pluck('present', 'enrollment_id')->all())->toEqual([$annee->id => true, $autre->id => false])
+        ->and(Activity::where('event', 'appel')->count())->toBe(2)->and($lire()->querySelectorAll('input[type=radio]')->length)->toBe(0);
+    $this->get($vue)->assertSeeText('Présence enregistrée')->assertSeeText('Absence enregistrée');
+    $this->post($appel, pointageFictif($autre, '1'))->assertConflict();
 });

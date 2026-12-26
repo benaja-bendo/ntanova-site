@@ -8,6 +8,7 @@ use App\Models\Campus;
 use App\Models\SchoolMembership;
 use App\Models\TeachingAssignment;
 use App\Models\User;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 use Illuminate\Support\Str;
@@ -19,15 +20,19 @@ use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
  */
 class ReponseMandatArrete
 {
-    public function __invoke(NotFoundHttpException $erreur, Request $request): ?Response
+    public function __invoke(NotFoundHttpException $erreur, Request $request): Response|JsonResponse|null
     {
         $compte = $request->user();
-        if (! $compte || $request->expectsJson()) {
+        if (! $compte) {
             return null;
         }
         $texte = $this->coursArrete($request, $compte) ?? $this->accesArrete($request, $compte);
         if ($texte === null) {
             return null;
+        }
+        if ($request->expectsJson()) {
+            // Un écran resté ouvert envoie sans changer de page : il lit la même phrase.
+            return response()->json(['acces' => 'arrete', 'message' => $texte[1]], 404);
         }
 
         return response()->view('ecole.mandat-arrete', [

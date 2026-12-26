@@ -46,7 +46,7 @@ test('une question se lit comme une conversation, et la réponse s’écrit just
     $doc = ($this->page)($url);
     $messages = $doc->querySelectorAll('ol.fil-messages > li');
     expect($messages->length)->toBe(1)->and($doc->querySelector('ol.fil-messages + form textarea[name="reponse"]'))->not->toBeNull()
-        ->and(($this->mots)($doc->querySelector('main h1')))->toBe('Question sur Anglais · Débutants')
+        ->and(($this->mots)($doc->querySelector('main h1')))->toBe('Question : Anglais · Débutants')
         ->and(($this->mots)($doc->querySelector('main')))->toContain('Lundi 18 h 30 – 20 h')->not->toContain('Secret')->not->toContain('secret@exemple.test');
 
     $this->post(route('ecole.page.questions.repondre', [524310, $question]), ['reponse' => 'Oui, dès le 12 janvier.'])->assertRedirect($url)->assertSessionHas('status');
@@ -65,7 +65,7 @@ test('depuis la question, la direction ouvre le groupe à corriger ; qui ne tien
         'program_public_code' => 'anglais', 'group_code' => 'debutants']);
     $url = route('ecole.page.questions.lire', [524310, $question]);
     $lien = ($this->page)($url)->querySelector('.corriger-page a')->getAttribute('href');
-    expect($lien)->toBe(route('ecole.page.formations.preparer', [524310, 'operation' => 'modifier_groupe', 'formation' => $this->programme->id, 'groupe' => 'debutants']));
+    expect($lien)->toBe(route('ecole.page.formations.preparer', [524310, 'operation' => 'modifier_groupe', 'formation' => $this->programme->id, 'groupe' => 'debutants', 'question_ouverte' => $question->id]));
     $this->get($lien)->assertOk();
 
     // Le groupe a disparu de la page : le lien mène au sujet, jamais à une page introuvable.
@@ -74,3 +74,22 @@ test('depuis la question, la direction ouvre le groupe à corriger ; qui ne tien
         $this->get($a->getAttribute('href'))->assertOk();
     }
 });
+
+test('le lien vers la page suit ce que demande vraiment la famille, et l’écran de correction ramène à la question', function (string $sujet, string $texte, string $adresse) {
+    $question = ($this->poser)(['topic' => $sujet, 'question' => $texte]);
+    $url = route('ecole.page.questions.lire', [524310, $question]);
+    $lien = ($this->page)($url)->querySelector('.corriger-page a')->getAttribute('href');
+    expect($lien)->toBe(url($adresse).'?question_ouverte='.$question->id);
+    $retour = fn (string $ou) => array_filter(iterator_to_array(($this->page)($ou)->querySelectorAll('main a')), fn ($a) => ($this->mots)($a) === 'Revenir à la question');
+
+    $hub = route('ecole.page.hub', 524310);
+    expect($retour($hub))->toBe([])->and(current($retour($lien))->getAttribute('href'))->toBe($url)
+        // Le lien tient d'un écran de correction à l'autre, puis s'efface quand la question est rouverte.
+        ->and(current($retour($hub))->getAttribute('href'))->toBe($url);
+    ($this->page)($url);
+    expect($retour($hub))->toBe([]);
+})->with([
+    'un livre' => ['inscription', 'Faut-il acheter un livre pour le cours d’espagnol ?', '/mon-ecole/524310/ma-page'],
+    'une inscription' => ['inscription', 'Quand commencent les INSCRIPTIONS ?', '/mon-ecole/524310/ma-page/admissions'],
+    'autre chose' => ['autre', 'Y a-t-il une cantine ?', '/mon-ecole/524310/ma-page'],
+]);

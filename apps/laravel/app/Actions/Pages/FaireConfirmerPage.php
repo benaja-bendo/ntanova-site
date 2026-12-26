@@ -26,7 +26,7 @@ final class FaireConfirmerPage
 {
     public const CHANGEE = 'La page a changé depuis que l’école l’a reçue, ou la personne qui a répondu n’a plus le même accès : prépare-la de nouveau, l’école la relira.';
 
-    private const CHANGEE_ECOLE = 'NTanova a changé cette page depuis que vous l’avez ouverte. Vous lirez ici la nouvelle version avant qu’elle paraisse.';
+    private const CHANGEE_ECOLE = 'NTanova a changé cette page depuis que vous l’avez ouverte. Vous lirez ici la page corrigée avant qu’elle paraisse.';
 
     public function __construct(
         private VerifierRepresentationSite $representation,

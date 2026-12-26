@@ -20,6 +20,6 @@
     @endif
     <h2>Et aussi</h2>
     <div class="places">
-        <x-ui.place :href="route('acces.index')" nom="Mes accès et mes départs" detail="Vos fonctions, en cours ou suspendues"/>
+        <x-ui.place :href="route('acces.index')" nom="Mes accès et mes départs" detail="En cours, à venir ou en pause"/>
     </div>
 </x-mise-en-page>

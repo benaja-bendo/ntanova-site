@@ -187,8 +187,8 @@ test('après un geste, la page revient à l’élève concerné et son message s
     };
     $this->actingAs($cours->user)->from($page)->post($action, resultatFictif('saisir', 0, ['note' => 14]))->assertRedirect($ancre);
     $dansLaFiche('Brouillon enregistré.');
-    $this->from($page)->post(route('enseignement.appel', [$cours, $annee]), ['jour' => now('Africa/Brazzaville')->toDateString(), 'present' => 1])->assertRedirect($ancre);
-    $dansLaFiche('Appel enregistré.');
+    $this->from($page)->post(route('enseignement.appel', $cours), ['jour' => now('Africa/Brazzaville')->toDateString(), 'presents' => [$annee->id => 1]])->assertRedirect($page);
+    $this->get($page)->assertSeeText('Appel enregistré : 1 présent, 0 absent.')->assertSeeText('Présence enregistrée');
     $this->from($page)->post($action, resultatFictif('saisir', 1, ['note' => 21, 'eleve' => $annee->id]))->assertRedirect($ancre)->assertSessionHasErrors('note');
     $html = $this->followingRedirects()->from($page)->post($action, resultatFictif('saisir', 1, ['note' => 21, 'eleve' => $annee->id]))->assertOk()->getContent();
     expect((string) str($html)->after('id="eleve-'.$annee->id.'"')->before('</article>'))

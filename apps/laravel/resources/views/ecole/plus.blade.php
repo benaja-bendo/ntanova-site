@@ -41,7 +41,7 @@
     @endif
     <h2>Et aussi</h2>
     <div class="places">
-        <x-ui.place :href="route('mon-compte.espaces')" nom="Mes espaces" detail="Changer d’école ou de fonction" icone="ecole"/>
+        <x-ui.place :href="route('mon-compte.espaces')" nom="Mes espaces" detail="Changer d’école ou d’accès" icone="ecole"/>
         <x-ui.place :href="route('mon-compte')" nom="Mon compte" detail="Votre profil et votre connexion" icone="compte"/>
         @if ($page)<x-ui.place :href="$page->adressePublique().'/'" nom="Voir la page publique" :detail="'nº '.$page->public_number" icone="oeil"/>@endif
     </div>

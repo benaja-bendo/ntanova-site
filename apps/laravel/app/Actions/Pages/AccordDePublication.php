@@ -43,7 +43,7 @@ class AccordDePublication
             abort_unless(hash_equals($this->preuve($site, $mandat, $section), $champs['preuve'] ?? ''), 409);
             $versions = PublicationAgreement::query()->where('campus_id', $siteId)->where('section', $section);
             if ((clone $versions)->whereIn('status', PublicationAgreement::EN_ATTENTE)->exists()) {
-                throw ValidationException::withMessages(['accord' => 'Retirez la proposition en cours avant de transmettre une nouvelle version.']);
+                throw ValidationException::withMessages(['accord' => 'Retirez la proposition en cours avant d’en envoyer une autre.']);
             }
             $accord = new PublicationAgreement;
             $accord->forceFill(['campus_id' => $siteId, 'membership_id' => $mandatId, 'author_id' => $auteur->id,

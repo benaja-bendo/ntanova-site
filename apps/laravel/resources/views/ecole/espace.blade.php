@@ -62,7 +62,7 @@
                 @forelse ($sites as $site)
                     @include('ecole.accueil.lieu')
                 @empty
-                    <x-ui.vide>Aucune page à gérer avec cette fonction.</x-ui.vide>
+                    <x-ui.vide>La page de l’école ne vous est pas confiée.</x-ui.vide>
                 @endforelse
             </section>
 

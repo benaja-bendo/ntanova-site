@@ -1,7 +1,7 @@
 @use('App\Support\Enseignement')
-<x-mise-en-page :titre="$seul ? 'Rendre une fonction' : 'Quitter l’établissement'">
+<x-mise-en-page :titre="$seul ? 'Rendre un accès' : 'Quitter l’établissement'">
     <h2>{{ $ecole->name }}</h2>
-    <p>Ces accès prendront fin dès votre confirmation, y compris les fonctions suspendues ou à venir.</p>
+    <p>Ces accès prendront fin dès votre confirmation, y compris ceux en pause ou à venir.</p>
     <ul>
         @foreach ($mandats as $m)
             <li>{{ $m->libelle() }} · {{ $m->campus?->nomEtVille($mandats->pluck('campus')) ?? 'Tout l’établissement' }} · {{ $m->etatLisible() }}</li>
@@ -42,7 +42,7 @@
         <input type="hidden" name="mandat" value="{{ $seul }}">
         <input type="hidden" name="preuve" value="{{ $preuve }}">
         <x-ui.confirmation name="confirmation">Je comprends qu’un retour demandera une nouvelle autorisation.</x-ui.confirmation>
-        <button name="geste" value="retirer">{{ $seul ? 'Rendre cette fonction' : 'Quitter cet établissement' }}</button>
+        <button name="geste" value="retirer">{{ $seul ? 'Rendre cet accès' : 'Quitter cet établissement' }}</button>
     </form>
     <p><a href="{{ route('acces.index') }}">Annuler</a></p>
 </x-mise-en-page>

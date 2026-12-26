@@ -29,7 +29,7 @@
         <input type="hidden" name="nom" value="{{ $nom }}">
         @foreach (array_diff($droits, $enPause) as $cle)<input type="hidden" name="droits[]" value="{{ $cle }}">@endforeach
         <input type="hidden" name="preuve" value="{{ $preuve }}">
-        <button name="geste" value="confirmer">Confirmer cette version</button>
+        <button name="geste" value="confirmer">Confirmer cet accès</button>
     </form>
     <p><a href="{{ AdressesEcole::fonctions($direction, ['fonction' => $fonction->id, 'modele' => $fonction->template]) }}">Annuler</a></p>
 </x-mise-en-page>

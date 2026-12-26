@@ -13,11 +13,16 @@ export const couvrir = (photos, photo) => {
     photos.forEach((p) => { p.couverture = elue && p === photo; });
 };
 
-/** La couverture d'abord, puis la galerie dans l'ordre choisi. Une réponse claire par photo, et les autres continuent. */
-export const envoyerTout = async (photos, poster, progres = () => {}) => {
+/** La couverture d'abord, puis la galerie dans l'ordre choisi. Une réponse claire par photo, et les autres continuent, sauf si plus rien ne peut partir. */
+export const envoyerTout = async (photos, poster, progres = () => {}, ferme = () => false) => {
     const restent = [];
     const file = photos.toSorted((a, b) => b.couverture - a.couverture);
     for (const [rang, photo] of file.entries()) {
+        if (ferme()) {
+            photo.refus = restent.at(-1).refus;
+            restent.push(photo);
+            continue;
+        }
         progres(rang + 1, file.length);
         photo.refus = await poster(photo).catch(() => 'Le site ne répond pas. Cette photo n’est peut-être pas partie : réessayez dans un moment.');
         if (photo.refus) restent.push(photo);
@@ -25,12 +30,20 @@ export const envoyerTout = async (photos, poster, progres = () => {}) => {
     return photos.filter((p) => restent.includes(p));
 };
 
-/** La page rechargée pendant l'envoi : ce qui est parti, et ce qu'il faut remettre. Les fichiers, eux, ne se gardent pas. */
-export const direInterruption = (total, parties) => {
-    const reste = total - parties;
-    if (reste <= 0) return total > 1 ? `Vos ${total} photos sont bien parties.` : 'Votre photo est bien partie.';
-    if (parties <= 0) return `L’envoi s’est arrêté en route : ${total > 1 ? 'aucune photo n’est partie. Choisissez-les de nouveau.' : 'votre photo n’est pas partie. Choisissez-la de nouveau.'}`;
-    return `L’envoi s’est arrêté en route : ${parties > 1 ? `${parties} photos sur ${total} sont parties` : `1 photo sur ${total} est partie`}. Choisissez de nouveau ${reste > 1 ? `les ${reste} autres` : 'l’autre'}.`;
+/** « Photo 2 (« La cour de récréation »)» : sa place, puis le début de sa légende ou le nom de son fichier. */
+export const nommer = (place, legende, fichier) => `${place} (${legende ? `« ${legende.length > 35 ? `${legende.slice(0, 35).replace(/\s+\S*$/, '')}…` : legende} »` : fichier})`;
+
+/** La page rechargée pendant l'envoi : ce qui est parti, et lesquelles remettre. Les fichiers, eux, ne se gardent pas. */
+export const direInterruption = (photos, parties) => {
+    const total = photos.length;
+    // Celle qui partait au moment de la coupure est arrivée sans que la réponse revienne : le compte du serveur le dit.
+    let sansReponse = parties - photos.filter((p) => p.partie).length;
+    const restent = photos.filter((p) => !p.partie && (p.refusee || sansReponse-- <= 0));
+    if (!restent.length) return total > 1 ? `Vos ${total} photos sont bien parties.` : 'Votre photo est bien partie.';
+    const noms = restent.map((p) => p.nom);
+    const suite = `À remettre : ${[noms.slice(0, -1).join(', '), noms.at(-1)].filter(Boolean).join(' et ')}.`;
+    if (parties <= 0) return `L’envoi s’est arrêté en route : ${total > 1 ? 'aucune photo n’est partie' : 'votre photo n’est pas partie'}. ${suite}`;
+    return `L’envoi s’est arrêté en route : ${parties > 1 ? `${parties} photos sur ${total} sont parties` : `1 photo sur ${total} est partie`}. ${suite}`;
 };
 
 /** Les cartes ne bougent que si l'ordre change : replacer un champ lui enlève le curseur, et ferme le clavier du téléphone. */
@@ -43,6 +56,11 @@ export const lireRefus = async (reponse) => {
     if (reponse.status === 422) return Object.values((await reponse.json()).errors ?? {})[0]?.[0] ?? 'Cette photo est refusée. Choisissez-en une autre.';
     if (reponse.status === 413) return 'Cette photo est trop lourde. Choisissez-en une plus légère.';
     if (reponse.status === 429) return 'Trop d’envois à la suite. Attendez une minute, puis réessayez.';
+    if (reponse.status === 401 || reponse.status === 419) return 'Votre session a expiré : cette photo n’est pas partie. Rechargez la page, reconnectez-vous, puis choisissez-la de nouveau.';
+    if (reponse.status === 404) {
+        const { acces, message } = await reponse.json().catch(() => ({}));
+        if (acces) return message;
+    }
     return 'Cette photo n’est pas partie. Rechargez la page, puis réessayez.';
 };
 
@@ -55,6 +73,9 @@ const brancher = (formulaire) => {
     let envoyees = 0;
     let occupe = false;
     let quitte = false;
+    // Accès arrêté ou session expirée : les photos suivantes seraient refusées aussi.
+    let ferme = false;
+    let envoi;
 
     const image = (photo) => Object.assign(document.createElement('img'), { src: photo.url, alt: '' });
     // Écrire ne redessine rien : seule la légende de l'aperçu suit.
@@ -157,23 +178,34 @@ const brancher = (formulaire) => {
         champs.set('controle_personnes', '1');
         champs.set('envoyees', String(envoyees + 1));
         champs.set('fichier', photo.fichier);
-        const refus = await lireRefus(await fetch(formulaire.action, { method: 'POST', body: champs, headers: { Accept: 'application/json' }, redirect: 'error' }));
+        const reponse = await fetch(formulaire.action, { method: 'POST', body: champs, headers: { Accept: 'application/json' }, redirect: 'error' });
+        const refus = await lireRefus(reponse);
+        ferme = [401, 404, 419].includes(reponse.status);
         if (!refus) envoyees++;
+        envoi.photos.get(photo)[refus ? 'refusee' : 'partie'] = true;
+        noter();
         return refus;
     };
     formulaire.addEventListener('submit', async (evenement) => {
         evenement.preventDefault();
         if (occupe || !photos.length) return;
         occupe = true;
-        noter({ total: photos.length, avant: Number(formulaire.dataset.parties) + envoyees });
+        ferme = false;
+        const place = (p) => p.carte.querySelector('[data-nom]').textContent;
+        envoi = {
+            avant: Number(formulaire.dataset.parties) + envoyees,
+            photos: new Map(photos.toSorted((a, b) => b.couverture - a.couverture).map((p) => [p, { nom: nommer(place(p), p.carte.querySelector('[name=caption]').value.trim(), p.fichier.name) }])),
+        };
+        noter();
         const texte = envoyer.textContent;
         envoyer.setAttribute('aria-disabled', 'true');
         cartes.inert = true;
         photos = await envoyerTout(photos, poster, (rang, total) => {
             envoyer.textContent = etat.textContent = total > 1 ? `Envoi de la photo ${rang} sur ${total}…` : 'Envoi en cours…';
-        });
+        }, () => ferme);
         if (quitte) return;
-        noter(null);
+        envoi = undefined;
+        noter();
         occupe = false;
         cartes.inert = false;
         envoyer.removeAttribute('aria-disabled');
@@ -190,9 +222,9 @@ const brancher = (formulaire) => {
     // Page quittée ou rechargée pendant l'envoi : la note reste, et le compte vient du serveur.
     window.addEventListener('pagehide', () => { quitte = true; });
     const memoire = `photos:${formulaire.action}`;
-    const noter = (envoi) => {
+    const noter = () => {
         try {
-            if (envoi) sessionStorage.setItem(memoire, JSON.stringify(envoi));
+            if (envoi) sessionStorage.setItem(memoire, JSON.stringify({ avant: envoi.avant, photos: [...envoi.photos.values()] }));
             else sessionStorage.removeItem(memoire);
         } catch { /* Navigation privée : l'envoi marche sans la note. */ }
     };
@@ -203,9 +235,9 @@ const brancher = (formulaire) => {
         simple.hidden = true;
         formulaire.hidden = false;
         const interrompu = relire();
-        if (interrompu) {
-            noter(null);
-            etat.textContent = direInterruption(interrompu.total, Number(formulaire.dataset.parties) - interrompu.avant);
+        if (interrompu?.photos) {
+            noter();
+            etat.textContent = direInterruption(interrompu.photos, Number(formulaire.dataset.parties) - interrompu.avant);
             etat.classList.add('attention');
             // Après la remise en place du défilement par le navigateur.
             window.addEventListener('load', () => setTimeout(() => etat.scrollIntoView({ block: 'center' })));

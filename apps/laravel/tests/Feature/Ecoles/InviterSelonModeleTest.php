@@ -190,3 +190,35 @@ test('ne plus confier les questions laisse la page et explique pourquoi elles ne
     $this->actingAs($acces->user)->get($questions)->assertNotFound()->assertSeeText('Les questions des parents ne vous sont pas confiées');
     $this->get(route('ecole.page.hub', 610310))->assertOk();
 });
+
+test('un envoi depuis un écran resté ouvert dit que l’accès a pris fin, en page comme en JavaScript', function () {
+    ($this->inviter)('page')->assertSessionHasNoErrors();
+    $acces = ($this->accepter)(SchoolInvitation::sole());
+    $photos = route('ecole.page.rubrique.enregistrer', [610310, 'photos-et-logo']);
+    $this->actingAs($acces->user)->get(route('ecole.page.rubrique', [610310, 'photos-et-logo']))->assertOk();
+    app(RetirerMandat::class)->handle($acces, 'Fin de mission', $this->direction->user);
+    $phrase = 'Votre accès à cette école a pris fin. Vous ne pouvez plus rien y lire ni y envoyer.';
+
+    $this->postJson($photos, ['kind' => 'gallery'])->assertNotFound()->assertJson(['acces' => 'arrete', 'message' => $phrase]);
+    foreach ([$photos, route('ecole.page.rubrique.enregistrer', [610310, 'admissions']), route('ecole.page.formations.agir', [610310, $this->site->id]), route('ecole.page.retrait-urgent', 610310)] as $url) {
+        $this->post($url, ['kind' => 'logo'])->assertNotFound()->assertSeeText($phrase)->assertSeeText('n’a pas été pris en compte');
+    }
+    // Une autre personne ne reçoit rien de plus qu'une adresse introuvable.
+    $this->actingAs(User::factory()->create())->postJson($photos)->assertNotFound()->assertJsonMissingPath('acces');
+});
+
+test('« Accès sur mesure » ne montre que ce que la direction a composé, sans numéro de version', function () {
+    ($this->inviter)('questions')->assertSessionHasNoErrors();
+    $url = route('ecole.page.fonctions.index', 610310);
+    $this->actingAs($this->direction->user)->get($url)->assertOk()->assertDontSeeText('Accès déjà composés')->assertDontSeeText('version');
+    $compose = SchoolFunction::factory()->create(['institution_id' => $this->site->institution_id, 'campus_id' => $this->site->id, 'name' => 'Accueil du matin', 'permissions' => ['page.consulter']]);
+    $this->get($url)->assertSeeText('Accès déjà composés')->assertSeeText('Accueil du matin')->assertDontSeeText('version');
+    $this->get(route('ecole.page.fonctions.index', [610310, 'fonction' => $compose->id]))->assertOk()->assertSeeText('Modifier « Accueil du matin »')->assertDontSeeText('version');
+});
+
+test('les mots de l’accueil valent pour la personne invitée', function () {
+    ($this->inviter)('questions')->assertSessionHasNoErrors();
+    $secretaire = ($this->accepter)(SchoolInvitation::sole());
+    $this->actingAs($secretaire->user)->get(route('ecole.page.espace', 610310))->assertOk()
+        ->assertSeeText('La page de l’école ne vous est pas confiée.')->assertDontSeeText('cette fonction');
+});

@@ -111,7 +111,6 @@ class Campus extends Model
         return $this->hasMany(CampusMedia::class);
     }
 
-    /** @param Builder<Campus> $query */
     /** Quelqu'un parle pour toute l'école : sa direction, ou celle du lieu quand il n'y en a qu'un. */
     public function aUneDirection(): bool
     {
@@ -121,6 +120,7 @@ class Campus extends Model
             ->when($plusieurs, fn (Builder $q) => $q->whereNull('campus_id'))->exists();
     }
 
+    /** @param  Builder<Campus>  $query */
     #[Scope]
     protected function ouvert(Builder $query): void
     {

@@ -40,7 +40,7 @@
         <x-ui.vide>Aucun accès actif. Vous pouvez accepter une invitation adressée à votre compte.</x-ui.vide>
     @endforelse
     @if ($fonctionSuspendue)
-        <p>Une ou plusieurs de vos fonctions sont suspendues. Consultez le détail dans « Mes accès et mes départs ».</p>
+        <p>Un ou plusieurs de vos accès sont en pause. Consultez le détail dans « Mes accès et mes départs ».</p>
     @endif
     <p><a class="lien-compte" href="{{ route('acces.index') }}">Mes accès et mes départs</a></p>
     @if ($administration || $relais)

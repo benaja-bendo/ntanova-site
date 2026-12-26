@@ -19,6 +19,6 @@ Route::domain(config('espaces.hotes.ecole'))->middleware([ExigerEssaiScolaire::c
             Route::post('/mon-compte/enseignement/{cours}', 'repondre')->whereUuid('cours')->name('repondre');
         });
         Route::get('/mon-ecole/cours/{cours}', 'cours')->whereUuid('cours')->name('cours');
-        Route::post('/mon-ecole/cours/{cours}/appel/{inscription}', 'appel')->whereUuid(['cours', 'inscription'])->name('appel');
+        Route::post('/mon-ecole/cours/{cours}/appel', 'appel')->whereUuid('cours')->name('appel');
     });
 });

@@ -47,7 +47,7 @@ test('la direction adapte une seule fonction avec aperçu, historique, retour et
     $this->actingAs($personne)->get(route('ecole.espace', $agent))->assertSee('Accueil');
     $this->post(route('horaires.fiche', [$agent, $a]))->assertForbidden();
     $this->get($url)->assertNotFound();
-    $this->actingAs($direction->user)->get(route('fonctions.index', [$direction, 'fonction' => $fonction->id, 'version' => 1]))->assertOk()->assertSee('reprenez la version 1');
+    $this->actingAs($direction->user)->get(route('fonctions.index', [$direction, 'fonction' => $fonction->id, 'version' => 1]))->assertOk()->assertSeeText('Vous reprenez le réglage du');
     $retour = variante($direction, $fonction->refresh());
     $preuve = $this->post($url, $retour)->viewData('preuve');
     $this->post($url, [...$retour, 'geste' => 'confirmer', 'preuve' => $preuve])->assertSessionHasNoErrors();

@@ -11,7 +11,7 @@
     <p><x-ui.etat ton="incomplet">Page pas encore en ligne</x-ui.etat></p>
 
     @if ($changee)
-        <x-ui.message>NTanova a changé cette page depuis l’envoi. Vous lirez ici la nouvelle version avant qu’elle paraisse.</x-ui.message>
+        <x-ui.message>NTanova a changé cette page depuis l’envoi. Vous lirez ici la page corrigée avant qu’elle paraisse.</x-ui.message>
     @elseif ($page->status === 'confirmee')
         <p><strong>Vous avez confirmé cette page le {{ Enseignement::date($page->updated_at) }}.</strong> NTanova va la mettre en ligne. Si elle change avant, vous la relirez.</p>
     @elseif ($page->status === 'refusee')
@@ -24,7 +24,7 @@
     @elseif (in_array($page->status, ['a_confirmer', 'sans_reponse'], true))
         <p>Le délai de 30 jours est passé : rien n’est paru. NTanova peut vous envoyer la page de nouveau.</p>
     @else
-        <p>NTanova prépare une nouvelle version de votre page. Vous la lirez ici avant qu’elle paraisse.</p>
+        <p>NTanova corrige votre page. Vous la lirez ici avant qu’elle paraisse.</p>
     @endif
 
     @if ($lue)
@@ -74,7 +74,7 @@
             <form method="post" action="{{ $action }}">
                 @csrf
                 <input type="hidden" name="revision" value="{{ $page->revision }}">
-                <p>La page ne paraîtra pas. NTanova vous en enverra une nouvelle version.</p>
+                <p>La page ne paraîtra pas. NTanova vous enverra une page corrigée.</p>
                 <button name="geste" value="annuler" class="secondaire">Retirer mon accord</button>
             </form>
         </details>

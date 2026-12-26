@@ -3,7 +3,7 @@
 @php
     $ecole = isset($mandat);
     $sujet = SchoolEnquiry::SUJETS[$message->topic];
-    $titre = $ecole ? 'Question sur '.($message->context_label ?? 'votre école') : $sujet;
+    $titre = $ecole ? ($message->context_label ? 'Question : '.$message->context_label : 'Question sur votre école') : $sujet;
     // Chacun lit ses propres messages à droite, comme dans une conversation.
     $fil = collect([['visiteur', $message->question, $message->consented_at]])
         ->when($message->answered_at, fn ($f) => $f->push(['ecole', $message->answer, $message->answered_at]))

@@ -301,7 +301,7 @@ test('la page dit que NTanova a donné le renseignement, même confirmé par l�
 test('une correction dépassée ne se confirme pas, et ne demande rien à l’école', function () {
     $item = ($this->envoyee)();
     $this->site->forceFill(['landmark' => 'Portail rouge'])->save();
-    $this->actingAs($this->directrice)->get($this->maPage)->assertOk()->assertSeeText('NTanova doit vous envoyer une nouvelle version')->assertDontSee('value="confirmer"', false);
+    $this->actingAs($this->directrice)->get($this->maPage)->assertOk()->assertSeeText('NTanova doit vous envoyer une page corrigée')->assertDontSee('value="confirmer"', false);
     ($this->repondre)($item, 'confirmer')->assertSessionHasErrors('conflit');
     expect($item->refresh()->status)->toBe('a_confirmer');
 });

@@ -8,12 +8,17 @@ use App\Actions\Scolarite\FaireAppel;
 use App\Actions\Scolarite\ResultatsDuCours;
 use App\Models\AttendanceRecord;
 use App\Models\TeachingAssignment;
+use App\Support\Enseignement;
 use Illuminate\Contracts\View\View;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Arr;
+use Illuminate\Support\Str;
 
 class EnseignementController extends Controller
 {
+    private const PAR_PAGE = 15;
+
     public function index(Request $request, CadreDuCours $cadre): View
     {
         $affectations = TeachingAssignment::query()->where('user_id', $request->user()->id)
@@ -42,7 +47,7 @@ class EnseignementController extends Controller
     public function cours(Request $request, string $cours, CadreDuCours $cadre, ResultatsDuCours $resultats): View
     {
         $choix = TeachingAssignment::query()->where('user_id', $request->user()->id)->enCours()->with('groupe.campus.institution')->findOrFail($cours);
-        $liste = $cadre->liste($choix, $request->user())->with('dossier')->orderBy('id')->paginate(15);
+        $liste = $cadre->liste($choix, $request->user())->with('dossier')->orderBy('id')->paginate(self::PAR_PAGE);
         $jour = now('Africa/Brazzaville')->toDateString();
         $appels = $choix->permet('appel') ? AttendanceRecord::query()->whereIn('enrollment_id', $liste->pluck('id'))->where('subject', $choix->subject)
             ->where('lesson_on', $jour)->get()->keyBy('enrollment_id') : collect();
@@ -53,11 +58,15 @@ class EnseignementController extends Controller
         return view('enseignement.cours', ['cours' => $choix, 'resultats' => $resultats->pourLeProfesseur($choix, $liste->pluck('id')), ...compact('liste', 'jour', 'appels', 'lecteurs', 'secondProfesseur')]);
     }
 
-    public function appel(Request $request, string $cours, string $inscription, FaireAppel $action): RedirectResponse
+    public function appel(Request $request, string $cours, FaireAppel $action): RedirectResponse
     {
-        $champs = $request->validate(['jour' => 'required|date_format:Y-m-d', 'present' => 'required|boolean']);
-        $action->handle($request->user(), $cours, $inscription, $champs['jour'], $request->boolean('present'));
+        $champs = $request->validate(['jour' => 'required|date_format:Y-m-d', 'presents' => 'required|array|max:'.self::PAR_PAGE, 'presents.*' => 'required|boolean'],
+            ['presents.required' => 'Choisissez « Présent » ou « Absent » pour au moins un élève.']);
+        abort_unless(Arr::every($champs['presents'], fn (mixed $present, int|string $id): bool => Str::isUuid($id)), 404);
+        $presents = array_map(fn (mixed $present): bool => (bool) $present, $champs['presents']);
+        $action->groupe($request->user(), $cours, $champs['jour'], $presents);
+        $la = count(array_filter($presents));
 
-        return back()->withFragment('eleve-'.$inscription)->with('eleve', $inscription)->with('sur_place', 'Appel enregistré.');
+        return back()->with('status', 'Appel enregistré : '.Enseignement::nombre($la, 'présent', 'présents').', '.Enseignement::nombre(count($presents) - $la, 'absent', 'absents').'.');
     }
 }

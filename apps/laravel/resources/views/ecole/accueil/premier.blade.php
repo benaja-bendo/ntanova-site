@@ -27,7 +27,7 @@
             <p>{{ $attendent === 1 ? 'Les familles ne le lisent pas encore' : 'Les familles ne les lisent pas encore' }} sur votre page.</p>
             <p>
                 @foreach ($enAttente as $lieu)
-                    <x-ui.bouton href="{{ $enLigne->contains($lieu->id) && in_array($lieu->id, $modifiables, true) ? AdressesEcole::maPage($lieu, $mandat).'#suivi' : route('horaires.fiche', [$mandat, $lieu]) }}" second>Voir où en est ma demande{{ $plusieurs ? ' · '.$lieu->displayName($sites) : '' }}</x-ui.bouton>
+                    <x-ui.bouton href="{{ $enLigne->contains($lieu->id) && in_array($lieu->id, $modifiables, true) ? AdressesEcole::maPage($lieu, $mandat).'#suivi' : route('horaires.fiche', [$mandat, $lieu]) }}" second>{{ $attentes[$lieu->id] > 1 ? 'Voir où en sont ces changements' : 'Voir où en est ce changement' }}{{ $plusieurs ? ' · '.$lieu->displayName($sites) : '' }}</x-ui.bouton>
                 @endforeach
             </p>
         @elseif ($modifiable = $sites->first(fn ($site) => $enLigne->contains($site->id) && in_array($site->id, $modifiables, true)))

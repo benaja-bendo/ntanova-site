@@ -1,5 +1,6 @@
 @use('App\Models\SchoolEnquiry')
 @use('App\Support\AdressesEcole')
+@use('App\Support\RetourQuestion')
 {{-- La réponse sous la question, puis la page à corriger ; clore et signaler restent à part. --}}
 @if ($message->abuse_reported_at)
     <p class="indication">Vous avez signalé cet échange à NTanova le {{ $jour($message->abuse_reported_at) }}. Il est terminé.</p>
@@ -30,7 +31,7 @@
         <h2 id="titre-corriger">La réponse manque sur votre page&nbsp;?</h2>
         <p>Ajoutez-la aussi pour les prochaines familles.@if ($message->peutRepondreEcole()) Envoyez d’abord votre réponse.@endif</p>
         @foreach ($liensMaPage as $lien)
-            <p><x-ui.bouton href="{{ $lien['url'] }}" second>Corriger « {{ $lien['libelle'] }} »</x-ui.bouton></p>
+            <p><x-ui.bouton href="{{ RetourQuestion::garder($lien['url'], $message) }}" second>{{ $lien['libelle'] === 'Ma page' ? 'Ouvrir' : 'Corriger' }} « {{ $lien['libelle'] }} »</x-ui.bouton></p>
         @endforeach
     </section>
 @endif

@@ -316,7 +316,9 @@
     .membre > :last-child { margin-bottom: 0; }
     .membre > h3 { overflow-wrap: anywhere; }
     .appel { display: flex; flex-wrap: wrap; gap: .6rem; }
-    .appel button { flex: 1 1 8rem; max-width: 14rem; }
+    .appel label { flex: 1 1 8rem; max-width: 14rem; min-height: 2.75rem; display: flex; align-items: center; gap: .6rem; margin: 0; padding: .5rem .9rem; border: 1px solid var(--trait-fort); border-radius: var(--rayon-m); background: var(--fond-releve); cursor: pointer; }
+    .appel label:has(input:checked) { background: var(--marque); border-color: var(--marque); color: var(--texte-sur-marque); }
+    .appel label:has(input:checked) input { accent-color: var(--texte-sur-marque); }
     .apercu-bandeau {
         background: var(--jaune-pale);
         color: var(--encre);

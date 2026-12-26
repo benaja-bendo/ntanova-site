@@ -92,7 +92,7 @@ class ExpliquerAcces
         }
 
         $lignes = [
-            Enseignement::nombre($mandats, 'fonction d’école', 'fonctions d’école').' à examiner et '.Enseignement::nombre($titres, 'responsabilité de promoteur', 'responsabilités de promoteur').' à vérifier.',
+            Enseignement::nombre($mandats, 'accès d’école', 'accès d’école').' à examiner et '.Enseignement::nombre($titres, 'responsabilité de promoteur', 'responsabilités de promoteur').' à vérifier.',
         ];
         if ($vacancesAnticipees > 0) {
             $lignes[] = 'Vacance de direction anticipée sur '.Enseignement::nombre($vacancesAnticipees, 'périmètre', 'périmètres').' : cette personne est la seule direction active. Aucune radiation d’élève ni suppression d’école ne se produit.';

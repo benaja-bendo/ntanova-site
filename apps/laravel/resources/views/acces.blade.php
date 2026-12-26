@@ -1,5 +1,5 @@
 <x-mise-en-page titre="Mes accès et mes départs">
-    <p>Rendre une fonction ne ferme pas votre compte. Une nouvelle autorisation sera nécessaire pour la reprendre.</p>
+    <p>Rendre un accès ne ferme pas votre compte. Il faudra une nouvelle invitation pour le reprendre.</p>
     @forelse ($ecoles as $ecole)
         <h2>{{ $ecole->name }}</h2>
         @foreach ($ecole->memberships as $m)
@@ -8,7 +8,7 @@
                 <p>{{ $m->etatLisible() }}</p>
                 <x-dates-mandat :debut="$m->starts_at" :fin="$m->ends_at"/>
                 @if (!$m->revoked_at)
-                    <p><a href="{{ route('acces.consequences',[$ecole,'mandat'=>$m->id]) }}">Rendre uniquement cette fonction</a></p>
+                    <p><a href="{{ route('acces.consequences',[$ecole,'mandat'=>$m->id]) }}">Rendre seulement cet accès</a></p>
                 @endif
             </article>
         @endforeach

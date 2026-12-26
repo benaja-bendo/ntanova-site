@@ -11,7 +11,7 @@ test('le seul rôle actif ouvre son espace sans choix intermédiaire', function 
     $mandat = SchoolMembership::factory()->gestionnaire($site)->for($compte)->create();
     SchoolMembership::factory()->directeurDuSite($site)->for($compte)->suspendu()->create();
     $this->actingAs($compte)->get(route('ecole.choisir', $site->institution))->assertRedirect(route('ecole.espace', $mandat));
-    $this->get(route('ecole.espace', $mandat))->assertOk()->assertSee('Rive')->assertDontSee('Changer de fonction')->assertDontSee('Changer d’établissement');
+    $this->get(route('ecole.espace', $mandat))->assertOk()->assertSee('Rive')->assertDontSee('Changer d’accès')->assertDontSee('Changer d’établissement');
 });
 
 test('la palette reste lisible et un emblème inconnu est sans effet', function () {
@@ -33,7 +33,7 @@ test('le choix entre deux fonctions ne mélange ni les sites ni les droits', fun
     $page = SchoolMembership::factory()->gestionnaire($nord)->for($direction->user)->create();
     $this->actingAs($direction->user)->get(route('ecole.choisir', $sud->institution))->assertOk()
         ->assertSee('En bas (Brazzaville)')->assertSee('En haut (Pointe-Noire)')->assertDontSee('Changer d’établissement');
-    $this->get(route('ecole.espace', $page))->assertSee('Changer de fonction')->assertDontSee('En bas');
+    $this->get(route('ecole.espace', $page))->assertSee('Changer d’accès')->assertDontSee('En bas');
     $this->get(route('ecole.espace', $direction))->assertSee('En bas')->assertDontSee('En haut');
     // Les gestes de la direction sont rangés dans « Plus ».
     $this->get(route('ecole.plus', $page))->assertOk()->assertDontSee('Inviter une personne');

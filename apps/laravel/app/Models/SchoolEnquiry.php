@@ -14,6 +14,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Str;
 
 /**
  * @property string $id
@@ -62,8 +63,22 @@ class SchoolEnquiry extends Model
         'frais' => ['cle' => 'frais', 'libelle' => 'Frais de scolarité'],
         'inscription' => ['cle' => 'admissions', 'libelle' => 'Admissions et calendrier'],
         'acces' => ['cle' => 'localisation', 'libelle' => 'Localisation et repère'],
-        'autre' => ['cle' => 'ma-page', 'libelle' => 'Ma page publique'],
+        'autre' => ['cle' => 'ma-page', 'libelle' => 'Ma page'],
     ];
+
+    /** « Inscription » sert à tout : ces mots disent qu'on y parle vraiment d'entrer à l'école. */
+    private const PARLE_D_INSCRIPTION = '/inscri|admission|admis|rentree|dossier|place|test|concours|bulletin|acte de naissance|date|calendrier|a partir de quel|quel age/';
+
+    /** @return array{cle: string, libelle: string} La partie de la page où la réponse se lirait ; sans rubrique évidente, l'accueil de « Ma page ». */
+    public function rubriqueMaPage(): array
+    {
+        $autre = self::RUBRIQUES_MA_PAGE['autre'];
+        if ($this->topic === 'inscription' && ! preg_match(self::PARLE_D_INSCRIPTION, Str::lower(Str::ascii($this->question)))) {
+            return $autre;
+        }
+
+        return self::RUBRIQUES_MA_PAGE[$this->topic] ?? $autre;
+    }
 
     /** @return array<string,string> */
     protected function casts(): array

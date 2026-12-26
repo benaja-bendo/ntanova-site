@@ -26,7 +26,9 @@ class FonctionsController extends Controller
         $direction = $this->direction($request);
         $choix = $request->validate(['modele' => ['nullable', Rule::in(array_keys(SchoolFunction::MODELES))], 'fonction' => 'nullable|uuid', 'version' => 'nullable|integer|min:1']);
         $liste = SchoolFunction::query()->modifiables($direction);
-        $fonctions = (clone $liste)->with('campus')->orderBy('name')->orderBy('id')->get();
+        $fonctions = (clone $liste)->with('campus')->orderBy('name')->orderBy('id')->get()
+            // Ce qu'une invitation a préparé toute seule n'a pas été composé ici.
+            ->reject(fn (SchoolFunction $f): bool => $f->estLeModele());
         $fonction = isset($choix['fonction']) ? $liste->findOrFail($choix['fonction']) : null;
         $modele = $fonction->template ?? $choix['modele'] ?? 'lecture';
         $versions = $fonction ? DB::table('school_function_versions')->where('school_function_id', $fonction->id)->orderByDesc('revision')->get() : collect();

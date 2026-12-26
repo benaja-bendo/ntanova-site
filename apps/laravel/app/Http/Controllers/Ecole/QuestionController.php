@@ -12,6 +12,7 @@ use App\Models\Campus;
 use App\Models\SchoolEnquiry;
 use App\Models\SchoolMembership;
 use App\Support\AdressesEcole;
+use App\Support\RetourQuestion;
 use Illuminate\Contracts\View\View;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -31,6 +32,7 @@ class QuestionController extends Controller
         if ($request->route('numero') === null && AdressesEcole::siteReference($habilite) !== null) {
             return redirect()->to(AdressesEcole::questions($habilite));
         }
+        RetourQuestion::oublier($request);
 
         $messages = SchoolEnquiry::query()->pourDirection($habilite)
             ->with('messages:id,enquiry_id,sender_side,created_at')
@@ -55,6 +57,7 @@ class QuestionController extends Controller
         if ($request->route('numero') === null && AdressesEcole::siteReference($habilite) !== null) {
             return redirect()->to(AdressesEcole::question($habilite, $message));
         }
+        RetourQuestion::oublier($request);
 
         if ($message->estNonLuPourEcole()) {
             $message->timestamps = false;
@@ -175,7 +178,7 @@ class QuestionController extends Controller
     /** @return array{url:string,libelle:string}|null */
     private function lienDuSujet(Request $request, SchoolMembership $habilite, SchoolEnquiry $message, Campus $site): ?array
     {
-        $cible = SchoolEnquiry::RUBRIQUES_MA_PAGE[$message->topic] ?? SchoolEnquiry::RUBRIQUES_MA_PAGE['autre'];
+        $cible = $message->rubriqueMaPage();
         if ($cible['cle'] === 'frais') {
             $autoriseFrais = Campus::query()->visiblesPar($request->user(), $habilite, PermissionEcole::AutoriserFrais)
                 ->whereKey($site->id)->exists();

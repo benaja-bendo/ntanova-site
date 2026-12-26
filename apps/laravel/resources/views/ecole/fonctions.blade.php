@@ -1,4 +1,5 @@
 @use('App\Support\AdressesEcole')
+@php($moment = fn (object $v): string => \Illuminate\Support\Carbon::parse($v->created_at)->timezone('Africa/Brazzaville')->isoFormat('Do MMMM YYYY [à] HH[ h ]mm'))
 <x-mise-en-page :mandat="$direction" titre="Accès sur mesure">
     <x-contexte :mandat="$direction"/>
     <p>Composez un accès quand ceux de l’invitation ne conviennent pas. Une fois confirmé, il s’ajoute aux choix de l’invitation.</p>
@@ -8,7 +9,7 @@
         @foreach ($fonctions as $f)
             <x-ui.ligne href="{{ AdressesEcole::fonctions($direction, ['fonction' => $f->id]) }}">
                 <strong>{{ $f->name }}</strong>
-                <span>{{ $f->campus?->displayName($sites) ?? 'Tous les lieux' }} · version {{ $f->revision }}</span>
+                <span>{{ $f->campus?->displayName($sites) ?? 'Tous les lieux' }}</span>
             </x-ui.ligne>
         @endforeach
     @endif
@@ -20,8 +21,8 @@
     </nav>
     <form method="post" class="dossier" action="{{ AdressesEcole::fonctionsAdapter($direction) }}">
         @csrf
-        <h2>{{ $fonction ? 'Modifier la version '.$fonction->revision : 'Nouvel accès' }}</h2>
-        @if ($ancienne)<x-ui.message>Vous reprenez la version {{ $ancienne->revision }}. Les autres versions seront conservées.</x-ui.message>@endif
+        <h2>{{ $fonction ? 'Modifier « '.$fonction->name.' »' : 'Nouvel accès' }}</h2>
+        @if ($ancienne)<x-ui.message>Vous reprenez le réglage du {{ $moment($ancienne) }}. Rien ne change avant votre confirmation.</x-ui.message>@endif
         <input type="hidden" name="modele" value="{{ $modele }}">
         <input type="hidden" name="revision" value="{{ $fonction?->revision ?? 0 }}">
         @if ($fonction)<input type="hidden" name="fonction" value="{{ $fonction->id }}">@endif
@@ -51,9 +52,9 @@
         <button name="geste" value="apercu">Vérifier les changements</button>
     </form>
     @if ($versions->count()>1)
-        <h2>Reprendre une version précédente</h2>
+        <h2>Revenir à un réglage d’avant</h2>
         @foreach ($versions->skip(1) as $v)
-            <p><a href="{{ AdressesEcole::fonctions($direction, ['fonction' => $fonction->id, 'version' => $v->revision]) }}">{{ $v->name }} · version {{ $v->revision }}</a></p>
+            <p><a href="{{ AdressesEcole::fonctions($direction, ['fonction' => $fonction->id, 'version' => $v->revision]) }}">{{ $v->name }} · {{ $moment($v) }}</a></p>
         @endforeach
     @endif
 </x-mise-en-page>

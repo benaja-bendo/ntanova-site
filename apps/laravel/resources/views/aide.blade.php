@@ -25,9 +25,9 @@
         @if ($verifie)
             <fieldset>
                 <legend>Pour un accès ou un départ d’école uniquement</legend>
-                <label>Fonction concernée
+                <label>Accès concerné
                     <select name="mandat">
-                        <option value="">Aucune fonction sélectionnée</option>
+                        <option value="">Aucun accès choisi</option>
                         @foreach ($mandats as $mandat)
                             <option value="{{ $mandat->id }}">{{ $mandat->institution->name }} · {{ $mandat->campus?->nomEtVille($mandats->pluck('campus')) ?? 'Tous les sites' }} · {{ $mandat->libelle() }}</option>
                         @endforeach
