@@ -5,6 +5,16 @@ import { Badge } from '@/components/ui/badge';
 export function EncartTaches({ fiche }: { fiche: FicheLocale }) {
   const taches = fiche.taches;
   if (!taches) return null;
+  if (taches.libre)
+    return (
+      <section
+        className="flex flex-col gap-1 rounded-lg border border-border bg-card p-3.5"
+        aria-label="L’école"
+      >
+        <b className="font-serif text-lg leading-snug">{fiche.nomEnseigne}</b>
+        <p className="m-0">{taches.titre} Restez dehors&nbsp;: tout se voit depuis la rue.</p>
+      </section>
+    );
   const lignes = [
     {
       nom: 'Photo de l’enseigne',

@@ -11,6 +11,7 @@ Route::prefix('/api/v1')->name('terrain.')->middleware(['auth', 'verified'])->co
         Route::get('/moi', 'profil')->name('profil');
         Route::get('/moi/lieux-connus', 'lieux')->name('lieux');
         Route::get('/moi/ecoles-du-pays', 'ecoles')->name('ecoles');
+        Route::get('/moi/ecoles-a-completer', 'aCompleter')->name('a-completer');
         Route::get('/moi/releves', 'releves')->name('suivi');
         Route::get('/moi/releves/{releve}/photos', 'photos')->whereUuid('releve')->name('photos');
         Route::get('/moi/releves/{releve}/photos/{photo}', 'image')->whereUuid(['releve', 'photo'])->name('image');

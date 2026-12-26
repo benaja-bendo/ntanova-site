@@ -317,7 +317,9 @@ export function Etape1({ fiche, modifier }: { fiche: FicheLocale; modifier: Modi
             !photoExigee &&
             !enseigne && (
               <p className="m-0 text-[13px] text-muted-foreground">
-                NTanova a déjà la photo de l’enseigne. Reprenez-la seulement si elle est fausse.
+                {fiche.taches?.libre
+                  ? 'La page a déjà une photo. Reprenez-la seulement si elle est fausse.'
+                  : 'NTanova a déjà la photo de l’enseigne. Reprenez-la seulement si elle est fausse.'}
               </p>
             )
           )}
@@ -532,7 +534,7 @@ export function Etape1({ fiche, modifier }: { fiche: FicheLocale; modifier: Modi
                     {!recherche && (
                       <Button
                         variant="quiet"
-                        size="sm"
+                        size="default"
                         aria-label={
                           fiche.position || fiche.dejaRecu?.position
                             ? 'Reprendre la position'

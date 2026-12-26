@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Relais;
 
 use App\Actions\Ecoles\RecevoirSignalement;
 use App\Actions\Identite\ConnexionNavigateur;
+use App\Actions\Relais\EcolesPresDuRelais;
 use App\Actions\Relais\EnregistrerPieces;
 use App\Actions\Relais\SuiviReleves;
 use App\Http\Controllers\Controller;
@@ -67,6 +68,11 @@ final class CollecteController extends Controller
                 'sigle' => null, 'ville' => $sites->first()->city, 'sites' => $sites->count()])->values();
 
         return response()->json($liste);
+    }
+
+    public function aCompleter(Request $request, EcolesPresDuRelais $ecoles): JsonResponse
+    {
+        return response()->json($ecoles->lire($request->user()));
     }
 
     public function releves(Request $request, SuiviReleves $suivi): JsonResponse

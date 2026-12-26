@@ -2,6 +2,7 @@
  * La base du téléphone (IndexedDB, par Dexie). Chaque étape d'une fiche y est
  * écrite aussitôt : si Chrome ferme l'onglet pendant la photo, la fiche est là au retour.
  */
+import type { EcoleAVoir } from '@/domain/pres-de-vous';
 import Dexie, { liveQuery, type EntityTable } from 'dexie';
 import { useEffect, useState } from 'react';
 import type { FicheLocale } from '@/domain/fiche';
@@ -43,6 +44,10 @@ export interface Memoire {
   releves: ReleveRecu[];
   /** Les écoles confiées au relais, à situer et compléter sur place. */
   aCompleter: EcoleACompleter[];
+  /** Des pages en ligne à compléter depuis la rue, si le relais passe devant. Rien ne lui est confié. */
+  ecolesAVoir: EcoleAVoir[];
+  /** La ville choisie pour cette liste, quand le relais ne donne pas sa position. */
+  villeAVoir: string;
   /** Sa paie, telle que NTanova l'a lue la dernière fois : elle se lit aussi sans réseau. */
   paie: MaPaie;
   dernierEnvoi: string;

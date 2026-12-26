@@ -7,8 +7,10 @@ import {
   nouvelleContreVisite,
   nouvelleCorrection,
   nouvelleFiche,
+  nouvelleVisiteLibre,
   type ContactSaisi,
 } from '@/domain/fiche';
+import type { EcoleAVoir } from '@/domain/pres-de-vous';
 import type { EcoleACompleter, ReleveRecu } from '@/domain/types';
 import { appartientAuCompte, duBrouillon } from '@/domain/compte';
 import { base, compteConnecte, lireMemoire } from '@/db/base-locale';
@@ -131,6 +133,19 @@ export async function commencerContreVisite(
     compteId: profil?.id ?? null,
   };
   await base.fiches.put(fiche);
+  aller('ajouter/1');
+  return 'ok';
+}
+
+/** Depuis « Près de vous » : la fiche s'ouvre sur l'école déjà reconnue. Rien ne lui est réservé. */
+export async function commencerVisiteLibre(
+  ecole: EcoleAVoir,
+): Promise<'ok' | 'brouillon_existant'> {
+  if (await brouillonDuCompte()) return 'brouillon_existant';
+  await base.fiches.put({
+    ...nouvelleVisiteLibre(crypto.randomUUID(), new Date().toISOString(), ecole),
+    compteId: await compteConnecte(),
+  });
   aller('ajouter/1');
   return 'ok';
 }

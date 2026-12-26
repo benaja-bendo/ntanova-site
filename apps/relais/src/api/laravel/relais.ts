@@ -1,3 +1,4 @@
+import type { EcoleAVoir } from '@/domain/pres-de-vous';
 import type { PortRelais } from '@/api/contrats';
 import type { Reponse } from '@/domain/types';
 import { appeler } from '@/api/laravel/client';
@@ -43,6 +44,10 @@ export const relaisLaravel: PortRelais = {
   async lieuxConnus() {
     return (await appeler<Awaited<ReturnType<PortRelais['lieuxConnus']>>>('moi/lieux-connus'))
       .donnees;
+  },
+
+  async ecolesAVoir() {
+    return (await appeler<EcoleAVoir[]>('moi/ecoles-a-completer')).donnees;
   },
 
   async ecolesDuPays() {

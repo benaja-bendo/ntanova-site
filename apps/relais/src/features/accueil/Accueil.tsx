@@ -16,10 +16,11 @@ import { jourDuCongo } from '@/domain/date-declaration';
 import type { FicheLocale } from '@/domain/fiche';
 import type { ReleveRecu } from '@/domain/types';
 import { CarteACorriger, DEJA_UNE_FICHE, EtatEnvoi } from '@/features/missions/Accueil';
+import { PresDeVous } from '@/features/accueil/PresDeVous';
 import { useApplicationInstallee, useEnLigne } from '@/hooks/useEnLigne';
 import { useRequete } from '@/hooks/useRequete';
 import { aller } from '@/lib/navigation';
-import { commencerCorrection } from '@/services/actions-fiches';
+import { commencerCorrection, commencerVisiteLibre } from '@/services/actions-fiches';
 
 const PREMIERS_GESTES = [
   'Passez devant une école, partout au Congo.',
@@ -37,6 +38,7 @@ export interface PropsVueAccueil {
   peutAjouter: boolean;
   avis?: string | null;
   etats?: React.ReactNode;
+  presDeVous?: React.ReactNode;
   surAjouter: () => void;
   surCorriger: (recu: ReleveRecu) => void;
 }
@@ -51,6 +53,7 @@ export function VueAccueil({
   peutAjouter,
   avis,
   etats,
+  presDeVous,
   surAjouter,
   surCorriger,
 }: PropsVueAccueil) {
@@ -89,16 +92,17 @@ export function VueAccueil({
         )}
         {etats}
 
-        {(avis || aCorriger.length > 0) && (
+        {avis && (
+          <Bande ton="attention" role="status" icone={<IconeAlerte />}>
+            <p>{avis}</p>
+          </Bande>
+        )}
+
+        {aCorriger.length > 0 && (
           <section className="flex flex-col gap-2" aria-labelledby="titre-corriger">
             <h2 id="titre-corriger" className="m-0 font-serif text-xl font-bold">
               À corriger
             </h2>
-            {avis && (
-              <Bande ton="attention" role="status" icone={<IconeAlerte />}>
-                <p>{avis}</p>
-              </Bande>
-            )}
             {aCorriger.map((m) => (
               <CarteACorriger
                 key={m.id}
@@ -132,6 +136,8 @@ export function VueAccueil({
             </p>
           </section>
         )}
+
+        {presDeVous}
 
         {(releves === undefined || locales === undefined) && <Ebauche className="h-[88px]" />}
 
@@ -193,6 +199,10 @@ export function Accueil() {
     };
   });
   const [avis, setAvis] = useState<string | null>(null);
+  const dire = (issue: 'ok' | 'brouillon_existant') => {
+    setAvis(issue === 'brouillon_existant' ? DEJA_UNE_FICHE : null);
+    if (issue === 'brouillon_existant') window.scrollTo({ top: 0 });
+  };
 
   return (
     <VueAccueil
@@ -218,12 +228,11 @@ export function Accueil() {
           )}
         </>
       }
-      surAjouter={() => aller('ajouter/1')}
-      surCorriger={(recu) =>
-        void commencerCorrection(recu, lecture?.releves ?? []).then((issue) =>
-          setAvis(issue === 'brouillon_existant' ? DEJA_UNE_FICHE : null),
-        )
+      presDeVous={
+        <PresDeVous surChoisir={(ecole) => void commencerVisiteLibre(ecole).then(dire)} />
       }
+      surAjouter={() => aller('ajouter/1')}
+      surCorriger={(recu) => void commencerCorrection(recu, lecture?.releves ?? []).then(dire)}
     />
   );
 }

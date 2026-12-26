@@ -22,7 +22,7 @@ export async function actualiser(api: Api): Promise<ResultatEnvoi> {
     if ((await api.session.utilisateur())?.id !== profil.id) return 'reconnecter';
     await garder('profil', profil);
     if (profil.statut === 'actif') {
-      const [lot, ecoles, releves, aCompleter, zones, pays, paie] = await Promise.all([
+      const [lot, ecoles, releves, aCompleter, zones, pays, paie, aVoir] = await Promise.all([
         relais.monLot(),
         relais.lieuxConnus(),
         relais.mesReleves(),
@@ -47,6 +47,12 @@ export async function actualiser(api: Api): Promise<ResultatEnvoi> {
               void journaliser('synchro', 'paie_illisible', erreur);
               return null;
             }),
+        // Une proposition, rien de plus : une panne ici laisse la dernière liste.
+        relais.ecolesAVoir?.().catch((erreur: unknown) => {
+          if (erreur instanceof ErreurReseau || erreur instanceof ErreurSession) throw erreur;
+          void journaliser('synchro', 'ecoles_a_voir_illisibles', erreur);
+          return null;
+        }),
       ]);
       if ((await api.session.utilisateur())?.id !== profil.id) return 'reconnecter';
       await Promise.all([
@@ -56,6 +62,7 @@ export async function actualiser(api: Api): Promise<ResultatEnvoi> {
         garder('aCompleter', aCompleter),
         ...(zones ? [garder('zones', zones)] : []),
         ...(pays ? [garder('ecolesDuPays', pays)] : []),
+        ...(aVoir ? [garder('ecolesAVoir', aVoir)] : []),
         ...(paie ? [garder('paie', paie)] : []),
       ]);
     }

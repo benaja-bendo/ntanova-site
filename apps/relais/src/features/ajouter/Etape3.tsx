@@ -90,10 +90,12 @@ function EcranEtape3({
             aria-label="Rien à refaire"
           >
             <p>
-              <b>Rien à refaire ici.</b>{' '}
-              {fiche.type === 'correction'
-                ? 'Le contact de la direction est déjà parti avec cette fiche.'
-                : 'Le contact de la direction est déjà confirmé.'}
+              <b>{fiche.taches?.libre ? 'Rien à demander ici.' : 'Rien à refaire ici.'}</b>{' '}
+              {fiche.taches?.libre
+                ? 'Vous passiez devant : personne à rencontrer.'
+                : fiche.type === 'correction'
+                  ? 'Le contact de la direction est déjà parti avec cette fiche.'
+                  : 'Le contact de la direction est déjà confirmé.'}
             </p>
           </section>
         )}

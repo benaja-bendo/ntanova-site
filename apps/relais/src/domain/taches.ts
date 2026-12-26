@@ -9,6 +9,7 @@
  */
 import { libelleMotif } from '@/domain/libelles';
 import type { Valeur } from '@/domain/listes';
+import { phraseDuManque, type ManqueVisible } from '@/domain/pres-de-vous';
 import type { EcoleACompleter, ReleveRecu } from '@/domain/types';
 import type { FicheLocale } from '@/domain/fiche';
 
@@ -45,6 +46,8 @@ export interface Taches {
   consigne: string | null;
   /** Pourquoi le relais est là, en une phrase. */
   titre: string;
+  /** Une visite que personne n'a confiée : ce qui manque à la page, sans rien d'obligatoire. */
+  libre?: ManqueVisible[];
 }
 
 const titreDeMission: Record<Valeur<'mission_kind'>, string> = {
@@ -52,6 +55,19 @@ const titreDeMission: Record<Valeur<'mission_kind'>, string> = {
   locate: 'NTanova connaît cette école sans savoir où elle est. Passez la situer.',
   complete: 'NTanova connaît cette école. Passez compléter sa fiche.',
 };
+
+/** Il passe devant l'école : ce qui se voit de la rue, sans entrer ni demander personne. */
+export function tachesEnPassant(manque: ManqueVisible[]): Taches {
+  return {
+    photo: manque.includes('photo'),
+    position: manque.includes('position'),
+    informations: true,
+    direction: false,
+    consigne: null,
+    titre: phraseDuManque(manque),
+    libre: manque,
+  };
+}
 
 /** Les tâches d'une école confiée au relais, d'après ce que NTanova en sait déjà. */
 export function tachesDeLaMission(ecole: EcoleACompleter): Taches {

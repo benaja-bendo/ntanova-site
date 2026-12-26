@@ -4,6 +4,7 @@
  * essais) les implémente ; `src/api/index.ts` choisit le pilote. Chaque opération porte en commentaire la route REST
  * qu'elle deviendra.
  */
+import type { EcoleAVoir } from '@/domain/pres-de-vous';
 import type { NumeroDePaie, OperateurMobileMoney } from '@/domain/numero-de-paie';
 import type { Valeur } from '@/domain/listes';
 import type {
@@ -84,6 +85,8 @@ export interface PortRelais {
   adresseDeVignette(chemin: string): Promise<string | null>;
   /** Les écoles confiées au relais (ses missions ouvertes). `GET /moi/missions` */
   mesMissions(): Promise<EcoleACompleter[]>;
+  /** Des pages en ligne à qui il manque une chose visible de la rue (Laravel seulement). `GET /moi/ecoles-a-completer` */
+  ecolesAVoir?(): Promise<EcoleAVoir[]>;
   /** v2 (13/11) : `POST /moi/missions/{id}/pas-pu`, « Je n'ai pas pu » : la mission se ferme sans paie, avec son motif. */
   missionPasPu(
     missionId: string,

@@ -32,6 +32,7 @@ La construction par `node outils/espaces/construire-relais.mjs` à la racine lie
 | `GET /moi`                                         | Identifiant, nom affiché, statut actif, liens, preuve CSRF et référence non authentifiante de la connexion.        |
 | `GET /auth/etat`, `POST /auth/deconnexion`         | Vérification puis fermeture de la connexion indiquée. Une fermeture en attente vise exclusivement cette référence. |
 | `GET /moi/lieux-connus`, `GET /moi/ecoles-du-pays` | Positions et index des écoles publiées, limités aux champs nécessaires.                                            |
+| `GET /moi/ecoles-a-completer`                      | Pages en ligne sans photo, repère ou position, sans compte ni désaccord. Rien de plus que la page publique.        |
 | `GET /moi/releves`                                 | Suivi de l’auteur, avec confirmation d’arrivée du contact. Le numéro de direction reste privé.                     |
 | `GET /moi/releves/{id}/photos`                     | Adresses sur le même hôte. La lecture de chaque fichier revérifie le droit de l’auteur.                            |
 | `POST /releves`, `POST /contacts`                  | Données JSON, un identifiant par envoi.                                                                            |

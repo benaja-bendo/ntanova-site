@@ -17,7 +17,13 @@ import type {
   ReleveRecu,
 } from '@/domain/types';
 import { PERSONNES_MAX, erreursPersonne } from '@/domain/contacts';
-import { tachesDeLaCorrection, tachesDeLaMission, type Taches } from '@/domain/taches';
+import type { EcoleAVoir } from '@/domain/pres-de-vous';
+import {
+  tachesDeLaCorrection,
+  tachesDeLaMission,
+  tachesEnPassant,
+  type Taches,
+} from '@/domain/taches';
 import { normaliserTelephone } from '@/domain/telephone';
 
 export interface ContactSaisi {
@@ -299,6 +305,27 @@ export function nouvelleContreVisite(
     repere: ecole.repere ?? '',
     numeroEnseigne: ecole.numeroEnseigne ? `+${ecole.numeroEnseigne}` : '',
     taches: tachesDeLaMission(ecole),
+  };
+}
+
+/** Une école en ligne devant laquelle le relais passe : la même contre-visite, sans consigne ni rencontre imposée. */
+export function nouvelleVisiteLibre(
+  id: string,
+  maintenant: string,
+  ecole: EcoleAVoir,
+): FicheLocale {
+  return {
+    ...nouvelleContreVisite(id, maintenant, null, {
+      ...ecole,
+      programme: null,
+      numeroEnseigne: null,
+      note: null,
+      genre: 'complete',
+      etatVerification: 'relevee',
+      photos: [],
+      contactConfirme: false,
+    }),
+    taches: tachesEnPassant(ecole.manque),
   };
 }
 
