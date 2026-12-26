@@ -156,6 +156,7 @@ final class MaPageController extends Controller
             'affiche' => app(ConfirmerFiche::class)->affiche($site),
             'masques' => $this->ditCeQuiEstMasque($site, $retraitsUrgents, $mandat !== null, $estPubliee),
             'mediasRetirables' => $mediasRetirables,
+            'nomsDesPhotos' => CampusMedia::noms($mediasRetirables),
             'telephoneRetirable' => $telephoneRetirable,
             'aConfirmer' => $mandat ? $aConfirmer : collect(),
             'accordsAConfirmer' => $mandat ? $accordsAConfirmer : collect(),
@@ -262,7 +263,8 @@ final class MaPageController extends Controller
         }
         $gestes['formations'] = ['url' => $garder(AdressesEcole::formations($site, $mandat)), 'qui' => null];
         if (! $peutCommun) {
-            $gestes['mot_direction'] = ['url' => null, 'qui' => self::DIRECTION];
+            // L'écran de la rubrique dit qui peut l'écrire, et comment lui donner son texte.
+            $gestes['mot_direction'] = ['url' => $gestes['mot_direction']['url'].'#qui-ecrit', 'qui' => self::DIRECTION];
         }
         foreach (RubriquePublique::cases() as $section) {
             if ($mandat !== null) {
@@ -375,7 +377,7 @@ final class MaPageController extends Controller
             'rubrique' => 'required|in:photos,telephone',
             'cible' => 'required|string|max:120',
             'motif' => 'required|string|min:3|max:500',
-        ]);
+        ], $request->input('rubrique') === 'photos' ? ['cible.required' => 'Choisissez la photo à retirer.'] : []);
 
         try {
             $this->proposer->retirerEnUrgence(
@@ -523,7 +525,7 @@ final class MaPageController extends Controller
             $lignes[] = [
                 'circuit' => 'accord',
                 'titre' => $item->section->titre(),
-                'resume' => implode(' · ', $item->lignes()),
+                'resume' => implode(' · ', array_map($item->section->affichage(...), $item->lignes())),
                 'etat' => $item->etat($mandat !== null),
                 'pastille' => $item->pastille($mandat !== null),
                 'urgent' => false,

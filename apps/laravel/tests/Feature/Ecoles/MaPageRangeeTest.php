@@ -10,6 +10,7 @@ use App\Models\PublicationAgreement;
 use App\Models\SchoolMembership;
 use Dom\Element;
 use Dom\HTMLDocument;
+use Illuminate\Support\Facades\Storage;
 
 beforeEach(function () {
     $this->travelTo(now('Africa/Brazzaville')->setTime(10, 0));
@@ -91,9 +92,10 @@ test('« Revoir ma demande » rouvre le formulaire avec ce qui a été refusé, 
 test('la personne qui tient la page lit tout, n’ouvre que ce qui lui est permis, et sait qui peut le reste', function () {
     Campus::factory()->publiee()->create(['institution_id' => $this->site->institution_id, 'public_number' => 700611, 'public_slug' => 'colline', 'label' => 'Colline']);
     $page = ($this->maPage)($this->page);
-    foreach (['telephone', 'frais', 'mot_direction'] as $cle) {
+    foreach (['telephone' => null, 'frais' => null, 'mot_direction' => '#qui-ecrit'] as $cle => $explication) {
         $ligne = $page->querySelector("[data-rubrique={$cle}]");
-        expect($ligne->querySelector('a'))->toBeNull()->and(($this->texte)($ligne))->toContain('direction');
+        // Pour le mot, la ligne mène à l'écran qui dit qui peut l'écrire ; jamais à un formulaire.
+        expect(strstr((string) $ligne->querySelector('a')?->getAttribute('href'), '#') ?: null)->toBe($explication)->and(($this->texte)($ligne))->toContain('direction');
     }
     expect($page->querySelector('[data-rubrique=localisation] a'))->not->toBeNull();
 
@@ -252,4 +254,86 @@ test('le mot de la direction dit qui l’écrit et comment faire quand la person
     $autre->delete();
     SchoolMembership::query()->whereNull('campus_id')->delete();
     expect($lire())->toContain('Seule la direction peut l’écrire', 'Donnez-lui votre texte');
+});
+
+test('retirer une photo en urgence montre chaque photo, et redit laquelle part', function () {
+    $photos = collect([['cover', null], ['gallery', 'La cour'], ['gallery', null]])->map(fn (array $photo): CampusMedia => CampusMedia::factory()->for($this->site)
+        ->create(['kind' => $photo[0], 'subject' => null, 'caption' => $photo[1], 'taken_at' => $photo[1] ? '2026-12-03 09:00:00' : null]));
+    $page = ($this->maPage)($this->direction);
+    $choix = iterator_to_array($page->querySelectorAll('#retrait-photo .choix-photo'));
+    expect($choix)->toHaveCount(3);
+    foreach ($choix as $carte) {
+        $media = $photos->firstWhere('id', $carte->querySelector('input[type=radio][name=cible]')->getAttribute('value'));
+        expect($carte->querySelector('img')->getAttribute('src'))->toContain($media->public_code);
+    }
+    $noms = array_map(fn (Element $carte): string => ($this->texte)($carte->querySelector('.nom-photo')), $choix);
+    expect(array_unique($noms))->toHaveCount(3)->and(implode(' ', $noms))->toContain('Photo de couverture', 'Photo de galerie 1', 'La cour', 'Prise le 3 décembre 2026', 'Photo de galerie 2')
+        // Rien n'est choisi d'avance : la première photo ne part pas par défaut.
+        ->and($page->querySelector('#retrait-photo input[type=radio][checked]'))->toBeNull()
+        ->and($page->querySelector('#retrait-photo [data-photo-choisie]'))->not->toBeNull();
+
+    // Une raison oubliée garde la photo choisie, et la redit.
+    $derniere = $photos->last();
+    $this->from(route('ecole.page.hub', 700610))->post(route('ecole.page.retrait-urgent', 700610), ['rubrique' => 'photos', 'cible' => $derniere->id, 'motif' => '']);
+    $page = ($this->maPage)($this->direction);
+    expect($page->querySelector('#retrait-photo input[type=radio][checked]')->getAttribute('value'))->toBe($derniere->id)
+        // Le rappel vient du script : sans lui, il se tait plutôt que de montrer une autre photo.
+        ->and($page->querySelector('#retrait-photo [data-photo-choisie]')->hasAttribute('hidden'))->toBeTrue();
+});
+
+test('NTanova voit la photo même dont l’école demande le retrait, déjà cachée aux familles', function () {
+    Storage::fake('local');
+    [$visage, $cour] = array_map(function (string $nom): CampusMedia {
+        $image = imagecreatetruecolor(40, 30);
+        imagefill($image, 0, 0, crc32($nom) & 0xFFFFFF);
+        ob_start();
+        imagewebp($image);
+        $octets = (string) ob_get_clean();
+        Storage::disk('local')->put("media/{$nom}.webp", $octets);
+
+        return CampusMedia::factory()->for($this->site)->create(['kind' => 'gallery', 'caption' => null, 'storage_path' => "media/{$nom}.webp", 'thumb_path' => null, 'sha256' => hash('sha256', $octets), 'thumb_sha256' => null]);
+    }, ['visage', 'cour']);
+    $this->actingAs($this->direction->user)->post(route('ecole.page.retrait-urgent', 700610), ['rubrique' => 'photos', 'cible' => $visage->id, 'motif' => 'Un visage'])->assertSessionHasNoErrors();
+    $publique = fn (CampusMedia $photo): string => route('annuaire.media', [700610, $photo->public_code, 'apercu']);
+    $this->get($publique($visage))->assertNotFound();
+    $this->get($publique($cour))->assertOk();
+
+    $images = HTMLDocument::createFromString(ouvrirEnInterne(agentInterne('decideur'), route('admin.rubriques.index'))->getContent(), LIBXML_NOERROR)->querySelectorAll('.comparaison img');
+    expect($images->length)->toBe(1)
+        ->and(hash('sha256', $this->get($images[0]->getAttribute('src'))->assertOk()->streamedContent()))->toBe($visage->sha256);
+});
+
+test('un retrait urgent sans photo choisie le dit et ne cache rien', function () {
+    CampusMedia::factory()->for($this->site)->create(['kind' => 'cover']);
+    $this->actingAs($this->direction->user)->from(route('ecole.page.hub', 700610))->post(route('ecole.page.retrait-urgent', 700610), ['rubrique' => 'photos', 'motif' => 'Un visage']);
+    $bloc = ($this->maPage)($this->direction)->querySelector('#retrait-photo');
+    expect($bloc->hasAttribute('open'))->toBeTrue()->and(($this->texte)($bloc))->toContain('Choisissez la photo à retirer.')->and($bloc->querySelector('textarea')->textContent)->toBe('Un visage')
+        ->and(CampusSectionProposal::query()->count())->toBe(0);
+});
+
+test('qui ne peut pas écrire le mot de la direction trouve depuis « Ma page » qui le peut', function () {
+    $ligne = ($this->maPage)($this->page)->querySelector('[data-rubrique=mot_direction]');
+    $lien = $ligne->querySelector('a')?->getAttribute('href');
+    expect(($this->texte)($ligne))->toContain('la direction')->and($lien)->toEndWith('#qui-ecrit');
+    $ecran = ($this->lire)($this->page, $lien);
+    expect(($this->texte)($ecran->querySelector('#qui-ecrit')))->toContain('Qui peut écrire ce mot ?')->and($ecran->querySelector('textarea[name=statement_body]'))->toBeNull();
+});
+
+test('un numéro se lit partout comme sur la page publique, jamais en chiffres collés', function () {
+    $this->site->forceFill(['public_phone' => '242060000044', 'public_phone_agreed_on' => '2026-12-01', 'signboard_phone' => '242060000055'])->save();
+    CampusMedia::factory()->for($this->site)->create(['kind' => 'cover']);
+    $accord = fn (string $numero, string $etat, int $edition): PublicationAgreement => PublicationAgreement::factory()->for($this->site)->create(['membership_id' => $this->direction->id, 'membership_revision' => $this->direction->revision,
+        'author_id' => $this->direction->user_id, 'section' => 'telephone', 'edition' => $edition, 'status' => $etat, 'payload' => ['numero' => $numero]]);
+    $lireTout = function (): void {
+        foreach (['ecole.page.hub', 'ecole.page.espace', 'ecole.page.apercu', 'ecole.page.historique', 'ecole.page.confirmer', 'ecole.page.plus', 'ecole.page.accords.index'] as $route) {
+            $page = ($this->lire)($this->direction, route($route, $route === 'ecole.page.accords.index' ? [700610, 'telephone'] : 700610));
+            expect([$route, preg_match('/\d{9,}/', ($this->texte)($page->querySelector('body')), $colle) ? $colle[0] : null])->toBe([$route, null]);
+        }
+    };
+    $lireTout();
+    $accord('242060000066', 'soumis', 1);
+    $lireTout();
+    expect(($this->texte)(($this->maPage)($this->direction)->querySelector('.demandes-page')))->toContain('+242 06 000 00 66');
+    $this->post(route('ecole.page.retrait-urgent', 700610), ['rubrique' => 'telephone', 'cible' => '242060000044', 'motif' => 'Il a changé'])->assertSessionHasNoErrors();
+    $lireTout();
 });

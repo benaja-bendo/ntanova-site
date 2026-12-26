@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Actions\Reprise\GenererWebp;
+use App\Actions\Rubriques\ContenuRubrique;
 use Database\Factories\CampusMediaFactory;
 use Illuminate\Database\Eloquent\Attributes\Hidden;
 use Illuminate\Database\Eloquent\Attributes\Scope;
@@ -12,6 +13,7 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 
@@ -67,6 +69,23 @@ class CampusMedia extends Model
         $query->actifs()->whereNotExists(CampusSectionProposal::query()->aSuivre()
             ->where('section', 'photos')->where('urgent', true)
             ->whereRaw('target_key = '.$this->qualifyColumn('id').'::text'));
+    }
+
+    /**
+     * Le nom de chaque photo parmi d'autres : deux photos de galerie ne se confondent pas.
+     *
+     * @param  Collection<int, self>  $photos
+     * @return array<string, string>
+     */
+    public static function noms(Collection $photos): array
+    {
+        $galerie = $photos->where('kind', 'gallery')->values();
+
+        return $photos->mapWithKeys(fn (self $photo): array => [$photo->id => match ($photo->kind) {
+            'signboard' => 'Photo de l’enseigne',
+            'post' => 'Photo d’une actualité',
+            default => ContenuRubrique::GENRES_MEDIA[$photo->kind] ?? 'Photo',
+        }.($photo->kind === 'gallery' && $galerie->count() > 1 ? "\u{A0}".($galerie->search($photo) + 1) : '')])->all();
     }
 
     /** Pour la page : jamais plus large que l'image servie, et sa vraie proportion. */

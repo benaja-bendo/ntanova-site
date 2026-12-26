@@ -218,6 +218,16 @@
     .lieux-freres strong { border-color: var(--marque); background: var(--fond-appui); }
     .app .retrait-urgent { padding-bottom: .35rem; }
     .retrait-urgent details { margin-block: .35rem 0; border-top: 1px solid var(--trait); }
+    /* La photo se reconnaît avant d'être choisie, et se relit avant de partir. */
+    .app .choix-photos { display: grid; gap: .6rem; margin-block: .5rem 1rem; padding: 0; border: 0; }
+    .choix-photos legend { margin-block-end: .5rem; font-weight: 700; }
+    .app .choix-photo { display: grid; grid-template-columns: auto 7.5rem minmax(0, 1fr); gap: .75rem; align-items: center; margin: 0; padding: .5rem .75rem; border: 1px solid var(--trait-fort); border-radius: var(--rayon-s); background: var(--fond-releve); }
+    .choix-photo:has(:checked) { border-color: var(--erreur); outline: 2px solid var(--erreur); outline-offset: -2px; }
+    .choix-photo img, .photo-choisie img { width: 7.5rem; height: 5.625rem; border-radius: var(--rayon-s); object-fit: contain; background: var(--fond-appui); }
+    .nom-photo { overflow-wrap: anywhere; }
+    .nom-photo .indication { display: block; font-weight: 400; }
+    .photo-choisie:not([hidden]) { display: flex; gap: .75rem; align-items: center; margin-block: 1rem; }
+    .photo-choisie p { margin: 0; }
     .retrait-urgent summary { display: block; padding-block: .65rem; min-height: 2.75rem; }
     @media (min-width: 64rem) {
         .groupes-page { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1.75rem; }

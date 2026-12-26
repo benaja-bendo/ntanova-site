@@ -3,6 +3,7 @@
 @use('App\Models\ProgramProposal')
 @use('App\Support\AdressesEcole')
 @use('App\Support\Demandes\Place')
+@use('App\Support\Enseignement')
 @use('App\Support\TelephoneCongo')
 @php
     $apercuUrl = AdressesEcole::apercuFamille($site, $mandat);
@@ -154,24 +155,31 @@
                 @if ($mediasRetirables->isNotEmpty())
                     <details id="retrait-photo" @if ($retraitOuvert === 'photos') open @endif>
                         <summary>Retirer une photo</summary>
-                        <form method="post" action="{{ $urgentUrl }}" aria-label="Retrait urgent d’une photo">
+                        <form method="post" action="{{ $urgentUrl }}" aria-label="Retrait urgent d’une photo" data-retrait-photo>
                             @csrf
                             <input type="hidden" name="rubrique" value="photos">
-                            <label for="urgent-photo-cible">Photo concernée</label>
-                            <select id="urgent-photo-cible" name="cible" required>
+                            <fieldset class="choix-photos">
+                                <legend>Quelle photo retirer ?</legend>
+                                @if (old('rubrique') === 'photos')<x-erreur champ="cible"/>@endif
                                 @foreach ($mediasRetirables as $media)
-                                    <option value="{{ $media->id }}" @selected(old('cible') === $media->id)>
-                                        {{ ContenuRubrique::GENRES_MEDIA[$media->kind] ?? ($media->kind === 'signboard' ? 'Enseigne' : $media->kind) }}
-                                        @if ($media->caption) — {{ $media->caption }}@endif
-                                    </option>
+                                    <label class="choix-photo">
+                                        <input type="radio" name="cible" value="{{ $media->id }}" required @checked(old('cible') === $media->id)>
+                                        @if ($estPubliee)<img src="{{ route('annuaire.media', [$site->public_number, $media->public_code, 'apercu']) }}" alt="{{ $media->alt_text }}" width="{{ $media->width }}" height="{{ $media->height }}" loading="lazy">@endif
+                                        <span class="nom-photo">{{ $nomsDesPhotos[$media->id] }}
+                                            @if ($media->caption || isset(ContenuRubrique::SUJETS_MEDIA[$media->subject]))<span class="indication">{{ $media->caption ?: ContenuRubrique::SUJETS_MEDIA[$media->subject] }}</span>@endif
+                                            @if ($media->taken_at)<span class="indication">Prise le {{ Enseignement::date($media->taken_at) }}</span>@endif
+                                        </span>
+                                    </label>
                                 @endforeach
-                            </select>
+                            </fieldset>
                             <x-ui.champ nom="motif" id="urgent-photo-motif" libelle="Pourquoi retirer cette photo en urgence ?" lignes="2" :fautif="old('rubrique') === 'photos'" minlength="3" maxlength="500" required>{{ old('rubrique') === 'photos' ? old('motif') : '' }}</x-ui.champ>
-                            <button type="submit" value="retirer">Envoyer le retrait urgent</button>
+                            <div class="photo-choisie" role="status" data-photo-choisie hidden><p>Cette photo part tout de suite :<br><strong></strong></p></div>
+                            <button type="submit" value="retirer">Retirer cette photo en urgence</button>
                         </form>
                     </details>
                 @endif
             </section>
+            @vite('resources/js/retrait-photo.js')
         @endif
     </div>
 </x-mise-en-page>

@@ -37,7 +37,8 @@ test('la déclaration mène à une invitation nominative puis à une correction 
     $url = route('admin.representation.decider', $demande);
     $this->actingAs($agent)->withSession(preuveDeSecondFacteur($agent))->get(route('admin.representation.index'))->assertOk()->assertSee('Secrétaire pour la page');
     $this->post($url, verificationDirection(['independant' => 0]))->assertSessionHasErrors('independant');
-    $this->post($url, verificationDirection(['date' => today()->addDay()->toDateString()]))->assertSessionHasErrors('date');
+    // « Demain » se compte à l'heure du Congo, comme la règle : entre minuit et une heure, l'UTC est encore la veille.
+    $this->post($url, verificationDirection(['date' => now('Africa/Brazzaville')->addDay()->toDateString()]))->assertSessionHasErrors('date');
     $this->post($url, verificationDirection(['geste' => 'preciser']))->assertSessionHasNoErrors();
     $this->post($url, verificationDirection(['revision' => 2]))->assertConflict();
     $this->actingAs($demandeur)->post(route('representation.reagir', $demande), ['geste' => 'repondre', 'revision' => 2, 'message' => 'Uniquement au Centre'])->assertSessionHasNoErrors();
