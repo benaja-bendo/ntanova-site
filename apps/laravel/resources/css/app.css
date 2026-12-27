@@ -74,7 +74,7 @@
     .masques-cadre img { display: block; width: 100%; height: auto; }
     .masque { position: absolute; background: var(--vert); outline: 2px solid var(--fond-releve); cursor: move; }
     .masque:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
-    .masques-cadre .masque-retirer { position: absolute; left: 0; bottom: calc(100% + 2px); margin: 0; min-height: 2.75rem; padding: .35rem .6rem;
+    .masques-cadre .masque-retirer { position: absolute; left: 0; bottom: calc(100% + 2px); margin: 0; min-height: 2.75rem; padding: .35rem .6rem; white-space: nowrap;
         background: var(--fond-releve); color: var(--erreur); border: 1px solid currentColor; cursor: pointer; }
     .masque-poignee { position: absolute; right: -1.375rem; bottom: -1.375rem; width: 2.75rem; height: 2.75rem; cursor: nwse-resize; }
     .masque-poignee::after { content: ''; position: absolute; inset: .8rem; background: var(--fond-releve); border: 3px solid var(--vert); border-radius: 50%; }

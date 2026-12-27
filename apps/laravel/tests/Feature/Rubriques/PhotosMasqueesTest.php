@@ -5,7 +5,11 @@ use App\Models\CampusCycle;
 use App\Models\CampusMedia;
 use App\Models\CampusSectionProposal;
 use App\Models\SchoolMembership;
+use App\Notifications\ZoneCacheeSurPhoto;
+use Dom\HTMLDocument;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Testing\TestResponse;
 
@@ -174,4 +178,117 @@ it('cacher une zone ne remet pas à zéro l’attente de l’école', function (
     ($this->ntanova)();
     ($this->masquer)($item, [ZONE])->assertSessionHasNoErrors();
     expect($item->refresh()->revision)->toBe(2)->and($item->updated_at->toDateTimeString())->toBe($attend);
+});
+
+/** Une photo déposée, publiée par le fondateur, puis relue comme les familles la voient. */
+function publierLaPhoto(object $test): CampusMedia
+{
+    ($test->ntanova)();
+    $item = ($test->deposer)();
+    $test->post(route('admin.rubriques.publier-fondateur', [$test->site, $item]), ['revision' => $item->revision, 'motif' => 'Photo envoyée par le directeur', 'confirmer' => '1'])->assertSessionHasNoErrors();
+
+    return CampusMedia::query()->sole();
+}
+
+/** Les adresses où une photo de tête s'ouvre, avec ce code. */
+function adressesDeLaPhoto(string $code): array
+{
+    return [...array_map(fn (string $taille): string => "/medias/700306/{$code}/{$taille}.webp", ['grand', 'apercu', 'vignette']), "/partage/photos/700306/{$code}.jpg"];
+}
+
+it('cache une zone sur une photo en ligne : chaque taille change, et l’ancienne image ne s’ouvre plus nulle part', function () {
+    $media = publierLaPhoto($this);
+    $this->site->refresh()->forceFill(['posts' => [['title' => 'Rentrée', 'body' => 'Bienvenue.', 'published_on' => '2026-12-01', 'media_code' => $media->public_code]]])->save();
+    [$ancien, $version] = [$media->public_code, $this->site->page_version];
+    foreach (adressesDeLaPhoto($ancien) as $adresse) {
+        expect(pointsVifs(contenuDe($this->get($adresse))))->toBeGreaterThan(0, $adresse);
+    }
+    $item = CampusSectionProposal::query()->sole();
+    $cacher = route('admin.catalogue.photo.cacher', [$this->site, $media]);
+    $champs = ['empreinte' => $media->sha256, 'zones' => json_encode([ZONE])];
+
+    // Avant de confirmer : le résultat se regarde, et rien n'a changé, pas même un fichier de plus.
+    $fichiers = Storage::disk('local')->allFiles();
+    $this->post($cacher, $champs)->assertSessionHasNoErrors()->assertRedirect();
+    expect(Storage::disk('local')->allFiles())->toBe($fichiers)->and($media->fresh()->public_code)->toBe($ancien)
+        ->and(pointsVifs($this->get(route('admin.catalogue.photo.cachee', [$this->site, $media, 'zones' => $champs['zones']]))->assertOk()->getContent()))->toBe(0);
+
+    relireEtConfirmer($cacher, $champs)->assertSessionHasNoErrors();
+    $apres = $media->fresh();
+    expect($apres->public_code)->not->toBe($ancien)->and($apres->only(['id', 'kind', 'caption', 'sort_order', 'retired_at']))->toBe($media->only(['id', 'kind', 'caption', 'sort_order', 'retired_at']))
+        ->and($this->site->fresh()->page_version)->toBe($version + 1)
+        ->and($this->site->fresh()->posts[0]['media_code'])->toBe($apres->public_code)
+        ->and(Cache::has('vignette:'.$media->thumb_sha256))->toBeFalse();
+    foreach (adressesDeLaPhoto($apres->public_code) as $adresse) {
+        expect(pointsVifs(contenuDe($this->get($adresse))))->toBe(0, $adresse);
+    }
+    foreach (adressesDeLaPhoto($ancien) as $adresse) {
+        $this->get($adresse)->assertNotFound();
+    }
+    // Ni sur le disque, ni par la demande d'où elle vient, même pour qui pose les zones.
+    foreach (Storage::disk('local')->allFiles() as $fichier) {
+        expect(pointsVifs(Storage::disk('local')->get($fichier)))->toBe(0, $fichier);
+    }
+    foreach (['avant', 'original', null] as $image) {
+        $reponse = $this->get(route('admin.rubriques.apercu', array_filter([$this->site, $item, 'image' => $image])));
+        expect($reponse->isOk() ? pointsVifs(contenuDe($reponse)) : 0)->toBe(0);
+    }
+    $this->get(route('admin.historique'))->assertOk()->assertSeeText('a caché un numéro ou un visage')->assertDontSee($ancien, false);
+    $this->get(route('admin.catalogue.site', $this->site))->assertOk()->assertDontSee($ancien, false);
+    $this->get('/ecoles/atelier-700306/')->assertOk()->assertSee($apres->public_code, false)->assertDontSee($ancien, false);
+});
+
+it('efface aussi la photo d’origine gardée en privé, et n’ajoute que des zones', function () {
+    ($this->ntanova)();
+    $item = ($this->deposer)();
+    ($this->masquer)($item, [[0.1, 0.1, 0.1, 0.1]])->assertSessionHasNoErrors();
+    $item->refresh();
+    $this->post(route('admin.rubriques.publier-fondateur', [$this->site, $item]), ['revision' => $item->revision, 'motif' => 'Photo du directeur', 'confirmer' => '1'])->assertSessionHasNoErrors();
+    $media = CampusMedia::query()->sole();
+    Storage::disk('local')->assertExists($item->payload['fichier']['storage_path']);
+    relireEtConfirmer(route('admin.catalogue.photo.cacher', [$this->site, $media]), ['empreinte' => $media->sha256, 'zones' => json_encode([ZONE])])->assertSessionHasNoErrors();
+    Storage::disk('local')->assertMissing($item->payload['fichier']['storage_path']);
+    $image = imagecreatefromstring(Storage::disk('local')->get($media->fresh()->storage_path));
+    // La première zone tient toujours.
+    $point = imagecolorsforindex($image, imagecolorat($image, (int) (imagesx($image) * 0.15), (int) (imagesy($image) * 0.15)));
+    expect($point['green'])->toBeLessThan(95)->and(count(Storage::disk('local')->allFiles()))->toBe(2);
+});
+
+it('laisse la pastille, prévient l’école et ne lui redemande rien', function () {
+    Notification::fake();
+    $media = publierLaPhoto($this);
+    $direction = SchoolMembership::factory()->directeurDuSite($this->site)->create();
+    $adresse = route('ecole.page.confirmer', [700306, 'mandat' => $direction->id]);
+    $preuve = HTMLDocument::createFromString($this->actingAs($direction->user)->get($adresse)->assertOk()->getContent(), LIBXML_NOERROR)->querySelector('input[name="preuve"]')->getAttribute('value');
+    $this->post($adresse, ['confirmation' => '1', 'preuve' => $preuve])->assertSessionHasNoErrors();
+    $pastille = fn (): string => trim(HTMLDocument::createFromString($this->get('/ecoles/atelier-700306/')->getContent(), LIBXML_NOERROR)->querySelector('.niveau')->textContent);
+    $avant = $pastille();
+
+    ($this->ntanova)();
+    relireEtConfirmer(route('admin.catalogue.photo.cacher', [$this->site, $media]), ['empreinte' => $media->sha256, 'zones' => json_encode([ZONE])])->assertSessionHasNoErrors();
+    expect($avant)->toContain('Tenue par l’école')->and($pastille())->toBe($avant)->and(CampusSectionProposal::query()->whereIn('status', ['a_confirmer', 'envoyee'])->count())->toBe(0);
+    Notification::assertSentToTimes($direction->user, ZoneCacheeSurPhoto::class, 1);
+    Notification::assertSentTo($direction->user, ZoneCacheeSurPhoto::class, fn (ZoneCacheeSurPhoto $courriel): bool => str_contains(implode(' ', $courriel->toMail($direction->user)->introLines), 'vous n’avez rien à confirmer'));
+});
+
+it('refuse une image changée entre-temps, une photo retirée ou d’ailleurs, et qui n’a pas les deux droits', function () {
+    $media = publierLaPhoto($this);
+    $cacher = route('admin.catalogue.photo.cacher', [$this->site, $media]);
+    $champs = ['empreinte' => $media->sha256, 'zones' => json_encode([ZONE])];
+    $this->post($cacher, ['empreinte' => str_repeat('0', 64)] + $champs)->assertSessionHasErrors('zones');
+    $this->post($cacher, ['zones' => '[]'] + $champs)->assertSessionHasErrors('zones');
+    $this->post($cacher, ['zones' => '[[0.9,0.9,0.5,0.5]]'] + $champs)->assertSessionHasErrors('zones');
+    $ailleurs = Campus::factory()->publiee()->create(['public_slug' => 'ailleurs', 'public_number' => 700307]);
+    $this->post(route('admin.catalogue.photo.cacher', [$ailleurs, $media]), $champs)->assertNotFound();
+    foreach (['relecteur', 'decideur', 'publication', 'gestionnaire_acces', 'assistance'] as $role) {
+        ($this->ntanova)($role);
+        $this->post($cacher, $champs)->assertForbidden();
+        $this->get(route('admin.catalogue.photo.cachee', [$this->site, $media, 'zones' => $champs['zones']]))->assertForbidden();
+    }
+    $direction = SchoolMembership::factory()->directeurDuSite($this->site)->create();
+    $this->actingAs($direction->user)->post($cacher, $champs)->assertForbidden();
+    ($this->ntanova)();
+    $this->get(route('admin.rubriques.site', [$this->site, 'photos']))->assertOk()->assertSee($cacher, false)->assertSeeText('Cache-le sans retirer la photo');
+    $media->forceFill(['retired_at' => now()])->save();
+    $this->post($cacher, $champs)->assertNotFound();
 });

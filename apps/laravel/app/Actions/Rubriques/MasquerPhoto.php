@@ -33,7 +33,7 @@ final class MasquerPhoto
 
     public function handle(User $acteur, string $siteId, string $id, int $revision, string $saisie): CampusSectionProposal
     {
-        $zones = $this->lire($saisie);
+        $zones = self::lire($saisie);
 
         return DB::transaction(function () use ($acteur, $siteId, $id, $revision, $zones): CampusSectionProposal {
             $agent = User::query()->whereNotNull('email_verified_at')->sharedLock()->findOrFail($acteur->id);
@@ -96,7 +96,7 @@ final class MasquerPhoto
      *
      * @return list<array{float,float,float,float}>
      */
-    private function lire(string $saisie): array
+    public static function lire(string $saisie): array
     {
         $refus = fn (string $message): ValidationException => ValidationException::withMessages(['zones' => $message]);
         $zones = json_decode($saisie, true);

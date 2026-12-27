@@ -9,6 +9,7 @@ use App\Models\ProgramProposal;
 use App\Models\User;
 use App\Notifications\CorrectionAConfirmer;
 use App\Notifications\RetraitSurLaPage;
+use App\Notifications\ZoneCacheeSurPhoto;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\Notification;
 
@@ -42,6 +43,12 @@ final class PrevenirEcole
     public function retrait(Campus $site, string $quoi, User $auteur, bool $commun = false): void
     {
         Notification::send($this->representation->quiConfirme($site, $commun, $auteur->id), new RetraitSurLaPage($site->institution->name, $quoi));
+    }
+
+    /** NTanova vient de cacher une zone sur une photo en ligne : l'école l'apprend, sans rien avoir à confirmer. */
+    public function zoneCachee(Campus $site, string $photo, User $auteur, bool $commun = false): void
+    {
+        Notification::send($this->representation->quiConfirme($site, $commun, $auteur->id), new ZoneCacheeSurPhoto($site->institution->name, $photo));
     }
 
     /** @return Collection<int,User> */

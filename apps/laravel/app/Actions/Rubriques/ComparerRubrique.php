@@ -347,7 +347,9 @@ final class ComparerRubrique
         }
         $publiee = $item->published_at === null ? null : CampusMedia::query()->actifs()
             ->where(fn ($q) => $q->where('campus_id', $site->id)->orWhere('institution_id', $site->institution_id))
-            ->firstWhere('sha256', $item->payload['fichier_masque']['sha256'] ?? $item->payload['fichier']['sha256'] ?? null);
+            // Une zone cachée depuis change l'image, pas la photo.
+            ->firstWhere(isset($item->payload['media_id']) ? ['id' => $item->payload['media_id']]
+                : ['sha256' => $item->payload['fichier_masque']['sha256'] ?? $item->payload['fichier']['sha256'] ?? null]);
 
         return $this->image($publiee ? $this->imagePublique($site, $publiee) : null);
     }

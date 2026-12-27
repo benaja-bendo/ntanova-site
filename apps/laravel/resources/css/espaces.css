@@ -409,7 +409,10 @@
     .app .photo-en-ligne > p { margin: 0; }
     .photo-en-ligne > :not(:has(img)) { grid-column: 2; }
     .photo-en-ligne > p:has(img) { grid-column: 1; grid-row: 1 / span 2; }
-    .photo-en-ligne img { display: block; width: 100%; max-height: 7.5rem; border-radius: var(--rayon-s); object-fit: contain; background: var(--fond-bande); }
+    .photo-en-ligne > .masques { grid-column: 2; margin: 0; }
+    /* Tracer demande toute la largeur, et une image à sa vraie forme : la zone se compte en part de l'image. */
+    .photo-en-ligne > .masques:has([data-atelier]:not([hidden])) { grid-column: 1 / -1; }
+    .photo-en-ligne > p img { display: block; width: 100%; max-height: 7.5rem; border-radius: var(--rayon-s); object-fit: contain; background: var(--fond-bande); }
     .galerie-apercu { display: grid; grid-template-columns: repeat(auto-fill, minmax(9rem, 1fr)); align-items: start; gap: .75rem; margin-block: .75rem 1rem; }
     .galerie-apercu figure { margin: 0; }
     .galerie-apercu img { display: block; width: 100%; height: auto; max-height: 13rem; border-radius: var(--rayon-m); object-fit: scale-down; background: var(--fond-bande); }

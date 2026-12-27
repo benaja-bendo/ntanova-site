@@ -172,6 +172,7 @@
                 @if (! $estMasquee && $enLigne)
                     <p><img src="{{ route('annuaire.media', [$site->public_number, $media->public_code, 'apercu']) }}" alt="{{ $media->alt_text ?: ($media->caption ?: 'Photo') }}" width="220"></p>
                 @endif
+                @if ($cacheEnLigne && ! $estMasquee && $enLigne)<x-masques :$site :$media/>@endif
                 @if (! $estMasquee && in_array($media->id, $retraitsDemandes, true))
                     <p><x-ui.etat>Retrait demandé</x-ui.etat></p>
                 @elseif (! $estMasquee && ($media->kind !== 'logo' || $peutCommun))

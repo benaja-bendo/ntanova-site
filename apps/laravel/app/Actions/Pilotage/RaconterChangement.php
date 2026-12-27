@@ -7,6 +7,7 @@ use App\Actions\Ecoles\FusionnerBrouillons;
 use App\Actions\Formations\ElementFormation;
 use App\Actions\Pages\ChangerPublication;
 use App\Actions\Pages\RetirerAncienneValeur;
+use App\Actions\Rubriques\CacherSurPhotoEnLigne;
 use App\Actions\Rubriques\ContenuRubrique;
 use App\Models\Campus;
 use App\Models\CampusPublicationProposal;
@@ -35,7 +36,7 @@ use Spatie\Activitylog\Models\Activity;
 final class RaconterChangement
 {
     /** Ce que NTanova fait de la page entière, ou de l'école à laquelle elle appartient, sans demande à suivre. */
-    public const PAGE = ['retirer', ChangerPublication::RETIREE_SUR_DEMANDE, 'rouvrir', DeplacerSite::FAIT, DeplacerSite::ANNULE, ...FusionnerBrouillons::GESTES];
+    public const PAGE = ['retirer', ChangerPublication::RETIREE_SUR_DEMANDE, 'rouvrir', DeplacerSite::FAIT, DeplacerSite::ANNULE, CacherSurPhotoEnLigne::GESTE, ...FusionnerBrouillons::GESTES];
 
     /** @var array<string, string>|null  les noms, ou rien quand la personne n'a pas le droit de les lire */
     private ?array $noms = null;
@@ -97,6 +98,11 @@ final class RaconterChangement
     /** @return array{titre: string, detail: string} */
     private static function rangement(object $ligne): array
     {
+        if ($ligne->action === CacherSurPhotoEnLigne::GESTE) {
+            $note = self::ouvrir($ligne->private_snapshot);
+
+            return ['titre' => $note['photo'] ?? 'Photo', 'detail' => Enseignement::nombre($note['zones'] ?? 1, 'zone cachée', 'zones cachées')];
+        }
         $fusion = in_array($ligne->action, FusionnerBrouillons::GESTES, true);
         if (! $fusion && ! in_array($ligne->action, [DeplacerSite::FAIT, DeplacerSite::ANNULE], true)) {
             return ['titre' => 'Page entière', 'detail' => ''];
@@ -127,6 +133,7 @@ final class RaconterChangement
             'phrase' => match ($une['action']) {
                 'ancienne' => $qui.' l’a retiré de la page.',
                 'rouvrir' => $qui.' a repris la page en brouillon.',
+                CacherSurPhotoEnLigne::GESTE => $qui.' a caché un numéro ou un visage. L’ancienne image est effacée.',
                 DeplacerSite::FAIT => $qui.' a déplacé ce lieu dans une autre école.',
                 DeplacerSite::ANNULE => $qui.' a annulé le déplacement.',
                 FusionnerBrouillons::FAIT => $qui.' a réuni ces deux fiches : celle-ci reste.',

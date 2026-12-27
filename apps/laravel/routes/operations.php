@@ -8,6 +8,7 @@ use App\Http\Controllers\Admin\HistoriqueController;
 use App\Http\Controllers\Admin\MissionsController;
 use App\Http\Controllers\Admin\OuiController;
 use App\Http\Controllers\Admin\PaieRelaisController;
+use App\Http\Controllers\Admin\PhotoEnLigneController;
 use App\Http\Controllers\Admin\PublicationBrouillonController;
 use App\Http\Controllers\Admin\RelireController;
 use App\Http\Controllers\Admin\TraficController;
@@ -53,6 +54,12 @@ Route::middleware(['auth', 'verified', 'administration:decider', 'throttle:60,1'
 
             return to_route('admin.catalogue.site', $suite)->with('status', 'Cette fiche a été rangée avec celle-ci.');
         });
+    });
+
+    // Une zone cachée sur une photo en ligne : décider et publier, vérifiés aussi par l'action.
+    Route::prefix('/admin/catalogue/sites/{site}/photos/{media}')->whereUuid(['site', 'media'])->controller(PhotoEnLigneController::class)->group(function () {
+        Route::post('/cacher', 'cacher')->middleware('relire')->name('admin.catalogue.photo.cacher');
+        Route::get('/cachee', 'apercu')->name('admin.catalogue.photo.cachee');
     });
 
     // Décider ne suffit pas : le contrôleur et l'action demandent aussi le droit de publier.

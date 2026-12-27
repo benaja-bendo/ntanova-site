@@ -7,6 +7,7 @@ use App\Actions\Ecoles\VerifierRepresentationSite;
 use App\Actions\Gouvernance\DesaccordOuvert;
 use App\Actions\Pages\PublierBrouillon;
 use App\Actions\Pages\RetourEnLigne;
+use App\Actions\Rubriques\CacherSurPhotoEnLigne;
 use App\Actions\Rubriques\ComparerRubrique;
 use App\Actions\Rubriques\ContenuRubrique;
 use App\Actions\Rubriques\DemandeEnAttente;
@@ -88,6 +89,7 @@ final class RubriqueController extends Controller
             'reprise' => $refusee ? ['cible' => $refusee->target_key, 'le' => $refusee->decided_at, 'motif' => (string) (collect($refusee->dialogue)->where('geste', 'refuser')->last()['texte'] ?? '')] : null,
             'annonceAttente' => DemandeEnAttente::annonce($ouvertes),
             'relecture' => ! $mandat,
+            'cacheEnLigne' => ! $mandat && CacherSurPhotoEnLigne::permis($acteur) && $site->private_status === 'ouvert',
             'decision' => ! $mandat && $acteur->peutEnInterne('decider'),
             'publication' => ! $mandat && $acteur->peutEnInterne('publier'),
             'peutPublierFondateur' => ! $mandat && $acteur->peutEnInterne('publier_sans_compte'),
