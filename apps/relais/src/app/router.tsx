@@ -5,6 +5,7 @@ import { avecLaravel, missionsEtPaie } from '@/config/env';
  */
 import { createHashRouter, Navigate, redirect, useParams } from 'react-router';
 import { Garde } from '@/app/Garde';
+import { AttenteDeLEcran, EcranNonOuvert } from '@/features/auth/Connexion';
 import { enregistrerRouteur } from '@/lib/navigation';
 
 /** « Ajouter une école » : une étape par adresse, et un écran neuf à chaque étape. */
@@ -35,8 +36,19 @@ const versAccueil = { loader: () => redirect('/missions') };
 export const routeur = createHashRouter([
   {
     element: <Garde />,
+    // Le premier écran peut ne jamais arriver : l'attente et l'échec se disent, sans page blanche ni message technique.
+    hydrateFallbackElement: <AttenteDeLEcran />,
+    errorElement: <EcranNonOuvert />,
     children: [
-      { index: true, element: <Navigate to="/missions" replace /> },
+      {
+        index: true,
+        element: (
+          <>
+            <Navigate to="/missions" replace />
+            <AttenteDeLEcran />
+          </>
+        ),
+      },
       {
         path: 'missions',
         lazy: async () => ({

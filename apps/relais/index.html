@@ -8,9 +8,33 @@
     <meta name="theme-color" content="#f9f4ec" />
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <!-- Le message d'attente ne dépend d'aucun fichier : ni script, ni feuille de style. L'application le remplace en s'ouvrant. -->
+    <style>
+      #ouverture-longue {
+        visibility: hidden;
+        animation: ouverture-longue 0s 8s forwards;
+      }
+      #ouverture-longue a {
+        display: inline-block;
+        padding: 0.75rem 0;
+      }
+      @keyframes ouverture-longue {
+        to {
+          visibility: visible;
+        }
+      }
+    </style>
   </head>
   <body>
-    <div id="racine"><p class="p-4">Ouverture de l’espace relais…</p></div>
+    <div id="racine">
+      <div class="p-4" role="status">
+        <p>Ouverture de l’espace relais…</p>
+        <div id="ouverture-longue">
+          <p>Le réseau est lent ou coupé. Vous pouvez attendre, ou réessayer.</p>
+          <a href="">Réessayer</a>
+        </div>
+      </div>
+    </div>
     <noscript>L'espace relais demande JavaScript.</noscript>
     <script type="module" src="/src/main.tsx"></script>
   </body>

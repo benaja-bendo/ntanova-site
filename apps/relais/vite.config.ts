@@ -1,7 +1,7 @@
 import { fileURLToPath, URL } from 'node:url';
 import tailwindcss from '@tailwindcss/vite';
 import react from '@vitejs/plugin-react';
-import { defineConfig, loadEnv } from 'vite';
+import { defineConfig, loadEnv, type Plugin } from 'vite';
 import { VitePWA } from 'vite-plugin-pwa';
 
 /**
@@ -21,6 +21,23 @@ const limiteDOuverture = {
   },
 };
 type MapLikeObject = Record<string, ReturnType<typeof setTimeout>>;
+
+/**
+ * Dans l'en-tête, une feuille de style qui n'arrive pas laisse la page blanche. Après le message d'attente, elle le laisse
+ * paraître, et le script l'attend toujours avant d'ouvrir l'application.
+ */
+const messageAvantLesStyles: Plugin = {
+  name: 'message-avant-les-styles',
+  transformIndexHtml: {
+    order: 'post',
+    handler(html) {
+      const feuilles = html.match(/[ \t]*<link rel="stylesheet"[^>]*>\n?/g) ?? [];
+      return feuilles
+        .reduce((page, feuille) => page.replace(feuille, ''), html)
+        .replace('</body>', () => feuilles.join('') + '</body>');
+    },
+  },
+};
 
 export default defineConfig(({ mode }) => {
   const laravel = process.env.VITE_API_DRIVER === 'laravel';
@@ -48,6 +65,7 @@ export default defineConfig(({ mode }) => {
     plugins: [
       react(),
       tailwindcss(),
+      messageAvantLesStyles,
       VitePWA({
         // Le relais décide quand recharger : jamais de rechargement tout seul, une saisie ne se coupe pas.
         registerType: 'prompt',

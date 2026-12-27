@@ -244,15 +244,7 @@ export function Ouverture() {
  * compte : rien de ce que garde le téléphone ne se montre avant sa réponse. L'attente se dit, jamais une page vide.
  */
 export function VerificationDuCompte() {
-  const [attente, setAttente] = useState<'courte' | 'dite' | 'longue'>('courte');
-  useEffect(() => {
-    const dire = setTimeout(() => setAttente('dite'), 400);
-    const proposer = setTimeout(() => setAttente('longue'), 6000);
-    return () => {
-      clearTimeout(dire);
-      clearTimeout(proposer);
-    };
-  }, []);
+  const attente = useAttente();
   return (
     <div className="ecran" aria-busy="true">
       <main className="flex flex-1 flex-col justify-center gap-5 px-6 py-10">
@@ -264,14 +256,71 @@ export function VerificationDuCompte() {
             </p>
           </>
         )}
-        {attente === 'longue' && (
-          <>
-            <p className="m-0">Le réseau est lent. Vous pouvez attendre, ou recharger.</p>
-            <button className={classeBouton({ size: 'lg' })} onClick={() => location.reload()}>
-              Recharger
-            </button>
-          </>
+        {attente === 'longue' && <AttenteLongue />}
+      </main>
+    </div>
+  );
+}
+
+/** Une attente se dit après un instant ; quand elle dure, elle propose de recharger. */
+function useAttente(): 'courte' | 'dite' | 'longue' {
+  const [attente, setAttente] = useState<'courte' | 'dite' | 'longue'>('courte');
+  useEffect(() => {
+    const dire = setTimeout(() => setAttente('dite'), 400);
+    const proposer = setTimeout(() => setAttente('longue'), 6000);
+    return () => {
+      clearTimeout(dire);
+      clearTimeout(proposer);
+    };
+  }, []);
+  return attente;
+}
+
+function AttenteLongue() {
+  return (
+    <>
+      <p className="m-0">Le réseau est lent. Vous pouvez attendre, ou recharger.</p>
+      <button className={classeBouton({ size: 'lg' })} onClick={() => location.reload()}>
+        Recharger
+      </button>
+    </>
+  );
+}
+
+/** Le temps que le premier écran arrive, à la toute première ouverture : rien n'est encore gardé sur le téléphone. */
+export function AttenteDeLEcran() {
+  const attente = useAttente();
+  return (
+    <div className="ecran" aria-busy="true">
+      <main className="flex flex-1 flex-col justify-center gap-5 px-6 py-10">
+        {attente !== 'courte' && (
+          <p className="m-0" role="status">
+            Ouverture de l’espace relais…
+          </p>
         )}
+        {attente === 'longue' && <AttenteLongue />}
+      </main>
+    </div>
+  );
+}
+
+/** Un écran n'a pas pu être chargé. Les fiches sont dans la mémoire du téléphone : recharger n'y touche pas. */
+export function EcranNonOuvert() {
+  return (
+    <div className="ecran">
+      <main className="flex flex-1 flex-col justify-center gap-5 px-6 py-10 [&_h1]:m-0 [&_h1]:font-serif [&_h1]:text-[28px] [&_h1]:leading-tight [&_p]:m-0">
+        <h1>Cet écran ne s’est pas ouvert</h1>
+        <p>
+          Le réseau a peut-être coupé. Les fiches déjà gardées restent sur ce téléphone.
+          Réessayez&nbsp;; si cela continue, prévenez NTanova.
+        </p>
+        <button
+          type="button"
+          className={classeBouton({ size: 'lg', className: 'w-full' })}
+          onClick={() => location.reload()}
+        >
+          Réessayer
+        </button>
       </main>
     </div>
   );
