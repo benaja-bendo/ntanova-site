@@ -193,6 +193,7 @@
                 @csrf
                 <h2 id="titre-envoi">Envoyer à NTanova</h2>
                 <p>{{ match (true) {
+                    $desaccord && ($enLigne || $ancienne) => 'Cette liste attendra : votre page ne change pas pour le moment. Ensuite, elle remplacera tous vos prix en ligne.',
                     $enLigne || $ancienne => 'Cette liste remplacera tous les prix de votre page, après vérification.',
                     $desaccord => 'Ces prix attendront : votre page ne change pas pour le moment.',
                     default => 'NTanova vérifie, puis ces prix paraissent sur votre page.',

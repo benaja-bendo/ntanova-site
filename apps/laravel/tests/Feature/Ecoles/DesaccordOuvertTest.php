@@ -548,16 +548,21 @@ test('après avoir donné un numéro ou des prix, l’école lit que sa demande 
     'prix' => [RubriquePublique::Frais, ['tarifs' => [['cycle' => 'primaire', 'classe' => 'CM2', 'annee' => '2026-2027', 'mode' => 'exact', 'montant' => '15000', 'periode' => 'mois']]]],
 ]);
 
-test('avant d’envoyer ses premiers prix, l’école ne lit plus qu’ils vont paraître', function () {
+test('avant d’envoyer des prix, premiers ou nouveaux, l’école ne lit plus qu’ils vont paraître', function (bool $enLigne, string $promesse, string $attente) {
     $site = ecoleATraiter();
     $mandat = SchoolMembership::factory()->directeurDuSite($site)->create();
-    app(BrouillonDeFrais::class)->garder($site, [['cycle' => 'primaire', 'classe' => 'CM2', 'annee' => '2026-2027', 'mode' => 'exact', 'montant' => '15000', 'periode' => 'mois']], app(BrouillonDeFrais::class)->base($site, null));
+    $tarif = ['cycle' => 'primaire', 'classe' => 'CM2', 'annee' => '2026-2027', 'mode' => 'exact', 'montant' => 15000, 'periode' => 'mois'];
+    $accord = $enLigne ? accordATraiter('constate', ['campus_id' => $site->id, 'membership_id' => $mandat->id, 'author_id' => $mandat->user_id, 'verified_by' => $agent = User::factory()->create()->id, 'verified_at' => now(),
+        'published_by' => $agent, 'published_at' => now(), 'section' => RubriquePublique::Frais, 'payload' => ['tarifs' => [$tarif]]]) : null;
+    app(BrouillonDeFrais::class)->garder($site, [['montant' => 16000] + $tarif], app(BrouillonDeFrais::class)->base($site, $accord));
     $envoi = fn (): string => $this->actingAs($mandat->user)->get(AdressesEcole::accords($site, RubriquePublique::Frais, $mandat))->assertOk()->assertSeeText('Envoyer ces prix')->getContent();
-    $promesse = 'puis ces prix paraissent sur votre page';
     expect($envoi())->toContain($promesse)->not->toContain('data-avant-envoi');
     desaccordSur($site);
-    expect($envoi())->not->toContain($promesse)->not->toContain('désaccord')->toContain('Ces prix attendront')->toContain('data-avant-envoi');
-});
+    expect($envoi())->not->toContain($promesse)->not->toContain('désaccord')->toContain($attente)->toContain('data-avant-envoi');
+})->with([
+    'premiers prix' => [false, 'puis ces prix paraissent sur votre page', 'Ces prix attendront : votre page ne change pas pour le moment.'],
+    'nouveaux prix' => [true, 'Cette liste remplacera tous les prix de votre page, après vérification.', 'Cette liste attendra : votre page ne change pas pour le moment. Ensuite, elle remplacera tous vos prix en ligne.'],
+]);
 
 test('« Corriger la page » dit la raison, même quand l’école a un compte, et ne promet plus de relire ni de publier', function (string $source, string $etat) {
     [, $item] = demandeDe($source, $etat);

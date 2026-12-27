@@ -34,7 +34,7 @@
             @elseif ($site->publication->value === 'publiee')
                 <p>Adresse historique à vérifier</p>
             @else
-                <p>Fiche retirée</p>
+                <p>Page retirée</p>
             @endif
             <details>
                 <summary>Changer la visibilité</summary>
