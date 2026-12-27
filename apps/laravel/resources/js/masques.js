@@ -16,6 +16,10 @@ const tenir = ([x, y, l, h]) => {
     return [borner(x, 0, 1 - largeur), borner(y, 0, 1 - hauteur), largeur, hauteur].map(arrondir);
 };
 
+// Safari sur iPhone prend « Retirer », né sous le doigt qui trace, pour un effet de survol : il avale l'appui suivant, où qu'il soit.
+// Une page qui écoute le toucher n'a pas ce défaut ; il n'y a rien d'autre à faire ici.
+document.addEventListener('touchstart', () => {}, { passive: true });
+
 for (const bloc of document.querySelectorAll('[data-masques]')) {
     const element = (nom) => bloc.querySelector(`[data-${nom}]`);
     const [ouvrir, atelier, cadre, annonce, ajouter, fermer, attente] = ['ouvrir', 'atelier', 'cadre', 'annonce', 'ajouter', 'fermer', 'attente'].map(element);
