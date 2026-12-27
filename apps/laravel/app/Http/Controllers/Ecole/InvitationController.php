@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Ecole;
 
+use App\Actions\Identite\FermerCompte;
 use App\Actions\Invitations\AnnulerInvitation;
 use App\Actions\Invitations\InviterPlusieurs;
 use App\Actions\Invitations\RenvoyerDepuisLEcole;
@@ -53,6 +54,7 @@ class InvitationController extends Controller
             'montrees' => $coupee ? self::MONTREES : null,
             // Une invitation expirée ne se renvoie que si aucune plus récente ne la remplace.
             'renvoyables' => $invitations->unique(fn (SchoolInvitation $i) => implode('|', [$i->email, $i->campus_id, $i->role->value, $i->school_function_id]))
+                ->reject(fn (SchoolInvitation $i) => FermerCompte::adresseEffacee($i->email))
                 ->filter(fn (SchoolInvitation $i) => in_array($i->effectiveStatus(), [StatutInvitation::EnAttente, StatutInvitation::Expiree], true))->pluck('id'),
             'composes' => SchoolFunction::query()->modifiables($mandat)->with('campus')->orderBy('name')->orderBy('id')->get()
                 ->reject(fn (SchoolFunction $f) => $f->estLeModele() || AccesEnPhrases::gestes($f->permissions) === [])->values(),

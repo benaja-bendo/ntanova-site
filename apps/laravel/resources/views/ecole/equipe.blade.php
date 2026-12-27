@@ -63,7 +63,7 @@
             <div class="lignes-courtes">
                 @foreach ($invitations as $invitation)
                     <x-ui.ligne href="{{ AdressesEcole::invitations($direction) }}#invitation-{{ $invitation->id }}">
-                        <strong>{{ $invitation->email }}</strong>
+                        <strong>{{ $invitation->destinataire() }}</strong>
                         <span>@if ($invitation->fonction && ! $invitation->fonction->estLeModele()){{ $invitation->fonction->name }} · @endif{{ AccesEnPhrases::invitation($invitation) }}</span>
                     </x-ui.ligne>
                 @endforeach

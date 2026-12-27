@@ -1,8 +1,8 @@
 @use('App\Actions\Identite\FermerCompte')
 <x-mise-en-page titre="Fermer mon compte">
     @if ($travail === 'relais')
-        <x-ui.message>Vous avez travaillé comme relais : vos relevés et vos paiements doivent d’abord être vérifiés avec NTanova.</x-ui.message>
-        <p><x-ui.bouton href="{{ route('contact') }}">Écrire à NTanova</x-ui.bouton></p>
+        <x-ui.message>Vous avez travaillé comme relais : vos relevés et vos paiements doivent d’abord être vérifiés avec NTanova. Faites-en la demande : la réponse arrivera dans Mon compte.</x-ui.message>
+        <p><x-ui.bouton href="{{ route('aide.index', ['motif' => 'fermeture']) }}#demander">Demander la fermeture de mon compte</x-ui.bouton></p>
     @elseif ($travail === 'equipe')
         <x-ui.message>Vous travaillez dans l’équipe NTanova : votre travail doit d’abord être confié à quelqu’un d’autre.</x-ui.message>
     @elseif ($directions->isNotEmpty())

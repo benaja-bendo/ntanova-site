@@ -12,7 +12,7 @@
     };
 @endphp
 <article class="dossier membre" id="invitation-{{ $invitation->id }}">
-    <h3>{{ $invitation->email }}</h3>
+    <h3>{{ $invitation->destinataire() }}</h3>
     <p><x-ui.etat :ton="$ton">{{ $mot }}</x-ui.etat> {{ $quand }}</p>
     @if ($invitation->membership?->revoked_at)<p>Accès retiré depuis, le {{ $jour($invitation->membership->revoked_at) }}.</p>
     @else<p>{{ AccesEnPhrases::invitation($invitation) }}</p>@endif

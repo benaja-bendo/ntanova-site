@@ -3,6 +3,7 @@
 namespace App\Actions\Invitations;
 
 use App\Actions\Gouvernance\AutoriteDirection;
+use App\Actions\Identite\FermerCompte;
 use App\Enums\CanalVerification;
 use App\Enums\RoleEcole;
 use App\Enums\StatutInvitation;
@@ -56,6 +57,10 @@ class InviterDansUneEcole
         $email = Str::lower(trim($email));
         $note = $note === null ? null : trim($note);
         $verifieLe = $verifieLe === null ? null : Carbon::parse($verifieLe)->toDateString();
+
+        if (FermerCompte::adresseEffacee($email)) {
+            throw InvitationImpossible::compteFerme();
+        }
 
         if ($role === RoleEcole::GestionnaireDePage && $site === null) {
             throw InvitationImpossible::gestionnaireSansSite();

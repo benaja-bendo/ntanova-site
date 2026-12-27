@@ -10,7 +10,7 @@
     @else
         <p>Confirmez votre adresse avant de demander une aide liée à une école.</p>
     @endif
-    <h2>Signaler une difficulté</h2>
+    <h2 id="demander">Signaler une difficulté</h2>
     <form method="post" action="{{ route('aide.ouvrir') }}">
         @csrf
         <label>Votre demande
@@ -18,7 +18,7 @@
                 <option value="">Choisir</option>
                 @foreach (\App\Models\AccessCase::MOTIFS as $cle => $titre)
                     @if ($verifie || $cle === 'compte')
-                        <option value="{{ $cle }}" @selected(old('motif')===$cle)>{{ $titre }}</option>
+                        <option value="{{ $cle }}" @selected(old('motif', $motif) === $cle)>{{ $titre }}</option>
                     @endif
                 @endforeach
             </select>

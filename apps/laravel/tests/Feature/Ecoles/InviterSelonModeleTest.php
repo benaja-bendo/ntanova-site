@@ -1,5 +1,6 @@
 <?php
 
+use App\Actions\Identite\FermerCompte;
 use App\Actions\Invitations\AccepterInvitation;
 use App\Actions\Invitations\InviterDansUneEcole;
 use App\Actions\Mandats\RetirerMandat;
@@ -129,6 +130,25 @@ test('« Renvoyer » garde une seule invitation valable, avec les limites d’un
     $this->actingAs($this->direction->user)->get($this->page)->assertSeeText('Acceptée')->assertDontSee('/renvoyer');
     $renvoyer($seconde)->assertSessionHasErrors('invitation');
     expect($acces->user->schoolMemberships()->count())->toBe(1);
+})->with(['page', 'questions']);
+
+test('une invitation à un compte effacé dit « Compte fermé », sans adresse technique, et ne repart pas même par une adresse directe', function (string $modele) {
+    ($this->inviter)($modele)->assertSessionHasNoErrors();
+    $invitation = SchoolInvitation::sole();
+    // Restée sans réponse jusqu'à sa date limite : la fermeture ne l'annule plus, elle garde « Renvoyer ».
+    $this->travel(15)->days();
+    $partant = User::factory()->create(['email' => $invitation->email]);
+    expect(app(FermerCompte::class)->fermer($partant))->toBeTrue();
+    $this->travel(FermerCompte::JOURS)->days();
+    $this->artisan('donnees:purger')->assertSuccessful();
+    expect($invitation->refresh()->email)->toBe($partant->refresh()->email)->toEndWith('@compte-ferme.invalid')->and($invitation->status)->toBe(StatutInvitation::Expiree);
+
+    $envois = count(Notification::sentNotifications(), COUNT_RECURSIVE);
+    $this->actingAs($this->direction->user)->get($this->page)->assertOk()->assertSeeText('Compte fermé')->assertDontSee('compte-ferme.invalid', false)->assertDontSee('/renvoyer', false);
+    $this->from($this->page)->followingRedirects()->post(route('ecole.page.invitations.renvoyer', [610310, $invitation]))->assertOk()
+        ->assertSeeText('Cette personne a fermé son compte')->assertDontSee('compte-ferme.invalid', false);
+    ($this->inviter)($modele, $invitation->email)->assertRedirect()->assertSessionHasErrors();
+    expect(SchoolInvitation::count())->toBe(1)->and(count(Notification::sentNotifications(), COUNT_RECURSIVE))->toBe($envois);
 })->with(['page', 'questions']);
 
 test('renvoyer compte dans la limite d’invitations par heure', function () {

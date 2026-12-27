@@ -19,6 +19,7 @@ class AideController extends Controller
         $verifie = $compte->hasVerifiedEmail();
 
         return view('aide', [
+            'motif' => $request->query('motif'),
             'verifie' => $verifie, 'impacts' => $verifie ? $explication->impacts($compte) : [],
             'mandats' => $verifie ? $compte->schoolMemberships()->with(['campus', 'institution', 'fonction'])->orderByDesc('id')->get() : collect(),
             'invitations' => $verifie ? SchoolInvitation::query()->addressedTo($compte->email, $compte->id)

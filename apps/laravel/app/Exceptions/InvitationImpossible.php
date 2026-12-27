@@ -50,6 +50,11 @@ class InvitationImpossible extends DomainException
         return new self('Ce site n’appartient pas à cet établissement.');
     }
 
+    public static function compteFerme(): self
+    {
+        return new self('Cette personne a fermé son compte : on ne peut plus lui écrire à cette adresse. Demandez-lui son adresse actuelle, puis faites une nouvelle invitation.');
+    }
+
     public static function motifManquant(): self
     {
         return new self('Un motif de 3 à 500 caractères est obligatoire.');

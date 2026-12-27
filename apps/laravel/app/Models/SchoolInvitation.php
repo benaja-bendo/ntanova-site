@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Actions\Identite\FermerCompte;
 use App\Enums\CanalVerification;
 use App\Enums\RoleEcole;
 use App\Enums\StatutInvitation;
@@ -53,6 +54,12 @@ class SchoolInvitation extends Model
     public function fonction(): BelongsTo
     {
         return $this->belongsTo(SchoolFunction::class, 'school_function_id');
+    }
+
+    /** L'adresse d'un compte effacé n'en est plus une : elle ne se montre pas. */
+    public function destinataire(): string
+    {
+        return FermerCompte::adresseEffacee($this->email) ? FermerCompte::NOM_EFFACE : $this->email;
     }
 
     public function libelle(): string

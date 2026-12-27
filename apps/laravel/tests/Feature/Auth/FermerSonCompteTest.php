@@ -6,6 +6,7 @@ use App\Enums\StatutMandat;
 use App\Models\AcademicDocument;
 use App\Models\AcademicLink;
 use App\Models\AcademicResult;
+use App\Models\AccessCase;
 use App\Models\Campus;
 use App\Models\SchoolEnquiry;
 use App\Models\SchoolInvitation;
@@ -134,6 +135,17 @@ test('un relais et l’équipe NTanova règlent leur travail avant de fermer', f
     ($this->fermer)($personne)->assertRedirect(route('mon-compte.fermer'));
     expect($personne->refresh()->closed_at)->toBeNull();
 })->with([['relais', 'vos relevés et vos paiements'], ['assistance', 'l’équipe NTanova']]);
+
+test('le relais qui veut partir arrive sur une demande suivie, déjà choisie, et la retrouve dans son compte', function () {
+    $relais = agentInterne('relais');
+    $demander = route('aide.index', ['motif' => 'fermeture']);
+    $this->actingAs($relais)->get(route('mon-compte.fermer'))->assertOk()->assertSee($demander, false)->assertSeeText('Demander la fermeture de mon compte')
+        ->assertDontSeeText('Écrire à NTanova');
+    $this->get($demander)->assertOk()->assertSee('<option value="fermeture" selected>', false);
+    $this->get(route('aide.index'))->assertDontSee(' selected>', false);
+    $this->post(route('aide.ouvrir'), ['motif' => 'fermeture', 'accord' => 'on'])->assertSessionHasNoErrors();
+    expect(AccessCase::query()->sole())->topic->toBe('fermeture')->user_id->toBe($relais->id);
+});
 
 test('un compte qui se connecte avec Google ferme sans mot de passe, et personne ne ferme celui d’un autre', function () {
     $compte = User::factory()->create(['password' => null, 'google_subject' => 'google-fictif']);

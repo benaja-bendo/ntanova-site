@@ -43,6 +43,8 @@ final class FermerCompte
 
     public const NOM_EFFACE = 'Compte fermé';
 
+    private const DOMAINE_EFFACE = '@compte-ferme.invalid';
+
     public function __construct(private QuitterEcole $quitter, private RetirerMandat $retirer, private SuivreDifficulte $aide, private GererCandidature $candidatures, private ClotureInvitation $cloture) {}
 
     /** @return Collection<int,SchoolMembership> Les directions que cette personne tient seule : une école ne reste jamais sans personne. */
@@ -127,6 +129,12 @@ final class FermerCompte
         return $compte->closed_at->copy()->addDays(self::JOURS);
     }
 
+    /** Cette adresse remplace celle d'un compte effacé : personne ne la lit et rien ne s'y envoie. */
+    public static function adresseEffacee(string $adresse): bool
+    {
+        return str_ends_with(mb_strtolower(trim($adresse)), self::DOMAINE_EFFACE);
+    }
+
     /** Appelé chaque jour. Un compte rouvert entre-temps n'est plus dans la liste ; un second passage n'y trouve rien. */
     public function effacerEchus(): int
     {
@@ -152,7 +160,7 @@ final class FermerCompte
             return false;
         }
         $ancienne = $compte->email;
-        $sansNom = 'ferme-'.$compte->id.'@compte-ferme.invalid';
+        $sansNom = 'ferme-'.$compte->id.self::DOMAINE_EFFACE;
         // L'adresse partie, seul ce lien retrouvera une invitation encore valable aujourd'hui.
         SchoolInvitation::query()->whereNull('recipient_id')->whereRaw('lower(email) = ?', [mb_strtolower($ancienne)])->update(['recipient_id' => $compte->id]);
         $this->oublierInvitations($compte, $sansNom);

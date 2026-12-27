@@ -39,7 +39,7 @@
             @else
                 <ul>
                     @foreach ($d['acces'] as $un)<li><a href="{{ route('admin.utilisateurs.voir', $un->user_id) }}">{{ $un->user->name }}</a> · {{ $un->libelle() }} · {{ $un->etatLisible() }}</li>@endforeach
-                    @foreach ($d['invitations'] as $un)<li>{{ $un->email }} · {{ $un->libelle() }} · invitation sans réponse</li>@endforeach
+                    @foreach ($d['invitations'] as $un)<li>{{ $un->destinataire() }} · {{ $un->libelle() }} · invitation sans réponse</li>@endforeach
                     @foreach ($d['autres'] as $un)<li><a href="{{ route('admin.utilisateurs.voir', $un->user_id) }}">{{ $un->user->name }}</a> · {{ $un->role->libelle() }} · autre demande</li>@endforeach
                 </ul>
             @endif

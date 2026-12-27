@@ -3,7 +3,7 @@
     $etat = $invitation->effectiveStatus();
 @endphp
 <li>
-    <strong>{{ $invitation->email }}</strong><br>
+    <strong>{{ $invitation->destinataire() }}</strong><br>
     {{ $invitation->libelle() }} · {{ $invitation->campus ? $invitation->institution->name.' · '.$invitation->campus->nomEtVille() : $invitation->institution->nomEtLieux().' · toute l’école' }}<br>
     {{ $etat->libelle() }}@if ($etat === \App\Enums\StatutInvitation::EnAttente), jusqu’au {{ $invitation->expires_at->copy()->timezone('Africa/Brazzaville')->isoFormat('Do MMMM YYYY') }}@endif
 
