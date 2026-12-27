@@ -1,6 +1,7 @@
 <?php
 
 use App\Actions\Identite\FermerCompte;
+use App\Enums\StatutInvitation;
 use App\Enums\StatutMandat;
 use App\Models\AcademicDocument;
 use App\Models\AcademicLink;
@@ -12,8 +13,16 @@ use App\Models\SchoolMembership;
 use App\Models\TeachingAssignment;
 use App\Models\User;
 use App\Notifications\CompteFerme;
+use Illuminate\Notifications\AnonymousNotifiable;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Notification;
+
+/** Un courrier comme la file le garde : l'adresse est dans un objet sérialisé, lui-même dans du JSON. */
+function courrierEnEchec(string $adresse): int
+{
+    return DB::table('failed_jobs')->insertGetId(['uuid' => fake()->uuid(), 'connection' => 'database', 'queue' => 'default', 'exception' => 'Boîte pleine',
+        'payload' => json_encode(['data' => ['command' => serialize((new AnonymousNotifiable)->route('mail', $adresse))]])]);
+}
 
 beforeEach(function () {
     Notification::fake();
@@ -176,4 +185,49 @@ test('un élève et un parent qui partent ne retirent rien au dossier de l’éc
     expect($dossier())->toBe($avant)->and($eleve->refresh()->name)->toBe(FermerCompte::NOM_EFFACE)
         ->and(AcademicLink::query()->whereKey([$lien->id, $famille->id])->whereIn('status', AcademicLink::OUVERTS)->exists())->toBeFalse();
     $this->actingAs($dir->user)->get(route('scolarite.gestion', [$dir, $site]))->assertOk()->assertSee($annee->dossier->alias);
+});
+
+test('aucune invitation ne garde l’adresse effacée : échue, elle part avec le compte ; encore valable, au passage qui suit sa fin', function () {
+    $site = Campus::factory()->publiee()->create();
+    [$partant, $autre] = User::factory()->count(2)->create()->all();
+    $adresse = $partant->email;
+    // Acceptée sous une adresse que la personne a changée depuis.
+    $acceptee = SchoolInvitation::factory()->gestionnaire(Campus::factory()->create())->acceptee($partant)->create(['email' => 'avant@essai.test']);
+    ($this->fermer)($partant)->assertRedirect(route('compte.ferme'));
+    $echeance = now()->addDays(FermerCompte::JOURS);
+    $inviter = fn (Campus $ou, array $champs) => SchoolInvitation::factory()->gestionnaire($ou)->create($champs + ['email' => $adresse]);
+    $hier = $echeance->copy()->subDay();
+    $demain = $echeance->copy()->addDay();
+    // Personne n'a marqué ces trois-là « expirées ». Les deux premières visent le même lieu.
+    $echues = [$inviter($site, ['expires_at' => $hier]), $inviter($site, ['expires_at' => $hier, 'email' => 'ancienne@essai.test', 'recipient_id' => $partant->id])];
+    $voisine = $inviter($site, ['expires_at' => $hier, 'email' => $autre->email, 'recipient_id' => $autre->id]);
+    $valables = [$inviter(Campus::factory()->create(), ['expires_at' => $demain, 'recipient_id' => $partant->id]), $inviter(Campus::factory()->create(), ['expires_at' => $demain])];
+    $emails = fn (array $invitations) => array_map(fn (SchoolInvitation $une) => $une->refresh()->email, $invitations);
+
+    $this->travelTo($echeance);
+    $this->artisan('donnees:purger')->assertSuccessful();
+    $sansNom = $partant->refresh()->email;
+    expect($sansNom)->not->toBe($adresse)->and($emails([...$echues, $acceptee]))->toBe([$sansNom, $sansNom, $sansNom])
+        ->and($echues[0]->status)->toBe(StatutInvitation::Expiree)->and($emails($valables))->toBe([$adresse, $adresse])
+        ->and($valables[0]->status)->toBe(StatutInvitation::EnAttente);
+
+    // Le compte est déjà effacé : le passage suivant retrouve quand même ces invitations, et le courrier resté en échec.
+    courrierEnEchec($adresse);
+    $this->travelTo($demain);
+    $this->artisan('donnees:purger')->assertSuccessful();
+    expect($emails($valables))->toBe([$sansNom, $sansNom])->and($emails([$voisine]))->toBe([$autre->email])
+        ->and(DB::table('school_invitations')->get()->toJson(JSON_UNESCAPED_SLASHES))->not->toContain($adresse)->not->toContain('@essai.test')
+        ->and(DB::table('failed_jobs')->count())->toBe(0);
+});
+
+test('un courrier en échec n’est effacé que pour l’adresse entière, jamais pour une adresse qui la contient', function () {
+    $partant = User::factory()->create(['email' => 'ana@essai.test']);
+    $gardes = array_map(courrierEnEchec(...), ['mariana@essai.test', 'lou.ana@essai.test', 'lou+ana@essai.test', 'ana@essai.test.cg', 'ana@essai.tests', 'éana@essai.test']);
+    courrierEnEchec('ana@essai.test');
+    courrierEnEchec('Ana@Essai.test');
+    courrierEnEchec("Écrire à\nana@essai.test.");
+    ($this->fermer)($partant)->assertRedirect(route('compte.ferme'));
+    $this->travel(FermerCompte::JOURS)->days();
+    $this->artisan('donnees:purger')->assertSuccessful();
+    expect(DB::table('failed_jobs')->orderBy('id')->pluck('id')->all())->toBe($gardes);
 });

@@ -3,6 +3,7 @@
 namespace App\Actions\Identite;
 
 use App\Actions\Assistance\SuivreDifficulte;
+use App\Actions\Invitations\ClotureInvitation;
 use App\Actions\Mandats\QuitterEcole;
 use App\Actions\Mandats\RetirerMandat;
 use App\Actions\Relais\GererCandidature;
@@ -25,6 +26,7 @@ use App\Models\SchoolOwnership;
 use App\Models\TeachingAssignment;
 use App\Models\User;
 use App\Notifications\CompteFerme;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Cache;
@@ -41,7 +43,7 @@ final class FermerCompte
 
     public const NOM_EFFACE = 'Compte fermé';
 
-    public function __construct(private QuitterEcole $quitter, private RetirerMandat $retirer, private SuivreDifficulte $aide, private GererCandidature $candidatures) {}
+    public function __construct(private QuitterEcole $quitter, private RetirerMandat $retirer, private SuivreDifficulte $aide, private GererCandidature $candidatures, private ClotureInvitation $cloture) {}
 
     /** @return Collection<int,SchoolMembership> Les directions que cette personne tient seule : une école ne reste jamais sans personne. */
     public function directionsSeules(User $compte): Collection
@@ -132,6 +134,13 @@ final class FermerCompte
         foreach (User::query()->whereNull('erased_at')->where('closed_at', '<=', now()->subDays(self::JOURS))->orderBy('id')->pluck('id') as $id) {
             $total += (int) DB::transaction(fn (): bool => $this->effacer($id), 3);
         }
+        // Une invitation encore valable le jour de l'effacement garde son adresse jusqu'à sa fin : la voici finie.
+        $restes = User::query()->whereNotNull('erased_at')->whereExists(SchoolInvitation::query()
+            ->whereRaw('users.id in (school_invitations.recipient_id, school_invitations.accepted_by)')->whereColumn('school_invitations.email', '!=', 'users.email')
+            ->where(fn ($q) => $q->where('school_invitations.status', '!=', StatutInvitation::EnAttente)->orWhere('school_invitations.expires_at', '<=', now())));
+        foreach ($restes->orderBy('id')->get() as $compte) {
+            DB::transaction(fn () => $this->oublierInvitations($compte, $compte->email), 3);
+        }
 
         return $total;
     }
@@ -144,22 +153,51 @@ final class FermerCompte
         }
         $ancienne = $compte->email;
         $sansNom = 'ferme-'.$compte->id.'@compte-ferme.invalid';
-        // Une invitation envoyée après la fermeture attend peut-être un compte neuf à cette adresse : elle garde la sienne jusqu'à sa fin.
-        SchoolInvitation::query()->where(fn ($q) => $q->where('recipient_id', $compte->id)->orWhereRaw('lower(email) = ?', [mb_strtolower($ancienne)]))
-            ->where('status', '!=', StatutInvitation::EnAttente)->update(['email' => $sansNom]);
+        // L'adresse partie, seul ce lien retrouvera une invitation encore valable aujourd'hui.
+        SchoolInvitation::query()->whereNull('recipient_id')->whereRaw('lower(email) = ?', [mb_strtolower($ancienne)])->update(['recipient_id' => $compte->id]);
+        $this->oublierInvitations($compte, $sansNom);
         DB::table('passkeys')->where('user_id', $compte->id)->delete();
         DB::table('browser_connections')->where('user_id', $compte->id)->delete();
         DB::table('oauth_access_tokens')->where('user_id', $compte->id)->delete();
         DB::table('sessions')->where('user_id', $compte->id)->delete();
         DB::table('password_reset_tokens')->where('email', $ancienne)->delete();
-        // Un courrier en échec garde l'adresse à laquelle il devait partir.
-        DB::table('failed_jobs')->whereRaw('position(? in payload) > 0', [$ancienne])->delete();
+        $this->oublierCourriers($ancienne);
         Cache::forget('adresse-en-attente:'.$compte->id);
         $compte->forceFill(['name' => self::NOM_EFFACE, 'email' => $sansNom, 'email_verified_at' => null, 'password' => null, 'google_subject' => null, 'remember_token' => null,
             'two_factor_secret' => null, 'two_factor_recovery_codes' => null, 'two_factor_confirmed_at' => null, 'backup_two_factor_secret' => null, 'erased_at' => now()])->save();
         activity('compte')->performedOn($compte)->event('compte_efface')->log('Nom et adresse effacés après la fermeture');
 
         return true;
+    }
+
+    /** Finies seulement. Une échue est d'abord marquée expirée : deux en attente au même lieu ne peuvent pas porter la même adresse. */
+    private function oublierInvitations(User $compte, string $sansNom): void
+    {
+        $siennes = fn () => SchoolInvitation::query()->where(fn ($q) => $q->where('recipient_id', $compte->id)->orWhere('accepted_by', $compte->id))->where('email', '!=', $sansNom);
+        foreach ($siennes()->overdue()->orderBy('id')->lockForUpdate()->get() as $echue) {
+            $this->cloture->expirer($echue);
+        }
+        $finies = fn () => $siennes()->where('status', '!=', StatutInvitation::EnAttente);
+        foreach ($finies()->distinct()->pluck('email') as $adresse) {
+            // Reprise par un autre compte, l'adresse n'est plus la sienne : ces courriers non plus.
+            if (User::query()->whereKeyNot($compte->id)->whereRaw('lower(email) = ?', [$adresse])->doesntExist()) {
+                $this->oublierCourriers($adresse);
+            }
+        }
+        $finies()->update(['email' => $sansNom]);
+    }
+
+    /** Un courrier en échec garde l'adresse à laquelle il devait partir. Entière : « ana@… » n'est pas « mariana@… ». */
+    private function oublierCourriers(string $adresse): void
+    {
+        $entiere = "/(?<![\\p{L}\\p{N}.!#$%*+^_`{|}~'-])".preg_quote($adresse, '/').'(?![\p{L}\p{N}_-]|\.[\p{L}\p{N}])/iu';
+        $enJson = trim((string) json_encode(mb_strtolower($adresse)), '"');
+        foreach (DB::table('failed_jobs')->select('id', 'payload')->whereRaw('position(? in lower(payload)) > 0', [$enJson])->lazyById(100) as $courrier) {
+            $textes = Arr::flatten((array) json_decode($courrier->payload, true));
+            if (Arr::first($textes, fn (mixed $texte): bool => is_string($texte) && preg_match($entiere, $texte) === 1) !== null) {
+                DB::table('failed_jobs')->where('id', $courrier->id)->delete();
+            }
+        }
     }
 
     /** @return Collection<int,string> Toutes les écoles où cette personne a encore quelque chose d'ouvert. */
