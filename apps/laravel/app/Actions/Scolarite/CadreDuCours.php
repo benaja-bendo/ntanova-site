@@ -41,15 +41,23 @@ class CadreDuCours
         return $nombre === 0 ? 'Tous les élèves sont pointés.' : Enseignement::nombre($nombre, 'élève reste', 'élèves restent').' à pointer.';
     }
 
-    /** À appeler dans la transaction du geste. L'inscription est le verrou commun aux professeurs d'une matière.
-     * @return array{TeachingAssignment,Enrollment}
-     */
-    public function verifier(User $acteur, string $affectation, string $id, string $geste): array
+    /** Le cours que ce professeur donne encore, pour ce geste. Introuvable dès qu'il n'y a plus droit. */
+    public function cours(User $acteur, string $affectation, string $geste): TeachingAssignment
     {
         ServicesScolaires::exiger('professeur');
         $cours = TeachingAssignment::query()->where('user_id', $acteur->id)->enCours()->sharedLock()->findOrFail($affectation);
         abort_unless($cours->permet($geste), 404);
         Campus::query()->ouvert()->sharedLock()->findOrFail($cours->groupe->campus_id);
+
+        return $cours;
+    }
+
+    /** À appeler dans la transaction du geste. L'inscription est le verrou commun aux professeurs d'une matière.
+     * @return array{TeachingAssignment,Enrollment}
+     */
+    public function verifier(User $acteur, string $affectation, string $id, string $geste): array
+    {
+        $cours = $this->cours($acteur, $affectation, $geste);
         $inscription = Enrollment::query()->where('academic_group_id', $cours->academic_group_id)->lockForUpdate()->findOrFail($id);
         StudentRecord::query()->sharedLock()->findOrFail($inscription->student_record_id);
         abort_unless($cours->ends_at->isFuture() && $this->liste($cours, $acteur)->whereKey($id)->exists(), 404);

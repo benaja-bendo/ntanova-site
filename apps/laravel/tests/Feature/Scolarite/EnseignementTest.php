@@ -68,7 +68,8 @@ test('la direction confie un remplacement de deux semaines à un seul groupe, in
     $this->get($vue)->assertSee('Professeur');
     $this->get($vue)->assertOk()->assertSee($annee->dossier->alias)->assertDontSee($annee->dossier->reference)
         ->assertDontSee($autre->dossier->alias)->assertSee('Présent')->assertDontSee('Publier')->assertDontSee('Saisir');
-    $this->post(route('enseignement.appel', $cours), pointageFictif($autre))->assertNotFound();
+    $this->post(route('enseignement.appel', $cours), pointageFictif($autre))->assertSessionHasErrors('liste');
+    expect(AttendanceRecord::count())->toBe(0);
     $premier = pointageFictif($annee);
     $this->post($appel, $premier)->assertRedirect()->assertSessionHasNoErrors();
     $this->post($appel, $premier)->assertRedirect()->assertSessionHasNoErrors();
@@ -96,11 +97,11 @@ test('la même personne voit ses choix de rôle mais son inscription reste hors 
     $this->actingAs($personne)->get(route('ecole.choisir', $site->institution))->assertSee('Étudiant')->assertSee('Professeur');
     $this->get(route('scolarite.etudiant', $lien))->assertSee($moi->dossier->alias)->assertDontSee($autre->dossier->alias);
     $this->get($vue)->assertSee($autre->dossier->alias)->assertDontSee($moi->dossier->alias);
-    $this->post($appel, pointageFictif($moi))->assertNotFound();
+    $this->post($appel, pointageFictif($moi))->assertSessionHasErrors('liste');
     $this->post(route('scolarite.repondre', $lien), ['geste' => 'retirer', 'revision' => 1])->assertSessionHasNoErrors();
     $this->get(route('scolarite.etudiant', $lien))->assertNotFound();
     $this->get($vue)->assertSee($autre->dossier->alias)->assertDontSee($moi->dossier->alias);
-    $this->post($appel, pointageFictif($moi))->assertNotFound();
+    $this->post($appel, pointageFictif($moi))->assertSessionHasErrors('liste');
     $this->post(route('enseignement.appel', $cours), pointageFictif($autre))->assertSessionHasNoErrors();
     $this->actingAs($dir->user)->post(route('enseignement.retirer', [$dir, $site, $cours]), ['confirmation' => 'on', 'revision' => 1])->assertSessionHasNoErrors();
     $this->actingAs($personne)->get($vue)->assertNotFound();
@@ -211,7 +212,7 @@ test('l’appel se choisit puis s’enregistre en une fois : rien n’est coché
     $jour = now('Africa/Brazzaville')->toDateString();
     $this->from($vue)->post($appel, ['jour' => $jour])->assertSessionHasErrors('presents');
     // Un élève d'un autre groupe glissé dans l'envoi : rien n'est gardé, pour personne.
-    $this->post($appel, ['jour' => $jour, 'presents' => [$annee->id => '1', $ailleurs->id => '1']])->assertNotFound();
+    $this->post($appel, ['jour' => $jour, 'presents' => [$annee->id => '1', $ailleurs->id => '1']])->assertRedirect($vue)->assertSessionHasErrors('liste');
     $this->post($appel, ['jour' => $jour, 'presents' => ['pas-un-identifiant' => '1']])->assertNotFound();
     expect(AttendanceRecord::count())->toBe(0);
 

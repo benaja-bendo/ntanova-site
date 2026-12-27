@@ -1,9 +1,15 @@
 // Un envoi arrêté par un champ obligatoire se dit près du bouton, et mène au champ. Safari sur iPhone n'affiche rien quand ce champ est hors de l'écran.
 // Sans ce script, le navigateur garde sa propre bulle et le serveur refuse avec sa phrase.
 const texte = (noeud) => noeud?.textContent.replace(/\s+/g, ' ').trim() ?? '';
+/** L'étiquette entoure souvent son champ : ni les options d'une liste, ni un texte déjà écrit n'en font partie. */
+const etiquette = (champ) => {
+    const copie = champ.labels?.[0]?.cloneNode(true);
+    copie?.querySelectorAll('select, textarea').forEach((contenu) => contenu.remove());
+    return texte(copie);
+};
 /** Le nom du champ tel qu'il se lit à l'écran : son étiquette, ou la question d'un groupe de choix. */
 const nom = (champ) => (champ.type === 'radio' && texte(champ.closest('fieldset')?.querySelector('legend')))
-    || texte(champ.labels?.[0]) || champ.getAttribute('aria-label') || 'ce champ';
+    || etiquette(champ) || champ.getAttribute('aria-label') || 'ce champ';
 const VERBES = { choisir: ['Choisissez', 'Choisis'], cocher: ['Cochez', 'Coche'], remplir: ['Remplissez', 'Remplis'], corriger: ['Corrigez', 'Corrige'] };
 const geste = (champ) => {
     if (champ.type === 'radio' || champ.options) return 'choisir';

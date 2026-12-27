@@ -4,8 +4,10 @@ namespace App\Actions\Scolarite;
 
 use App\Models\AttendanceRecord;
 use App\Models\User;
+use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
+use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 
 class FaireAppel
 {
@@ -20,11 +22,17 @@ class FaireAppel
     {
         // Toujours dans le même ordre : deux appels croisés ne se bloquent pas.
         ksort($presents);
-        DB::transaction(function () use ($acteur, $affectation, $jour, $presents): void {
-            foreach ($presents as $id => $present) {
-                $this->handle($acteur, $affectation, $id, $jour, $present);
-            }
-        }, 3);
+        try {
+            DB::transaction(function () use ($acteur, $affectation, $jour, $presents): void {
+                foreach ($presents as $id => $present) {
+                    $this->handle($acteur, $affectation, $id, $jour, $present);
+                }
+            }, 3);
+        } catch (ModelNotFoundException|NotFoundHttpException) {
+            // Sans droit sur le cours, il reste introuvable. Sinon c'est un élève qui n'est plus dans la liste.
+            $this->cadre->cours($acteur, $affectation, 'appel');
+            throw ValidationException::withMessages(['liste' => 'La liste de la classe a changé pendant votre appel : rien n’est enregistré. Vos choix sont gardés pour les élèves encore là. Relisez, puis enregistrez de nouveau.']);
+        }
     }
 
     public function handle(User $acteur, string $affectation, string $id, string $jour, bool $present): AttendanceRecord

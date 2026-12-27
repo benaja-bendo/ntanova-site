@@ -31,6 +31,7 @@
             <input type="hidden" name="jour" value="{{ $jour }}">
             <x-erreur champ="presents" viser/>
             <x-erreur champ="jour" viser/>
+            <x-erreur champ="liste" viser/>
             {{-- Ceux d'une autre page, dans un très grand groupe, restent aussi à pointer. --}}
             @php($ici = $liste->filter(fn ($inscription) => ! $appels->has($inscription->id))->count())
             <p role="status"><strong data-restent="{{ $restent - $ici }}">{{ CadreDuCours::direRestent($restent) }}</strong></p>

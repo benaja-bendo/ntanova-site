@@ -11,6 +11,7 @@ use App\Models\FamilyAuthorization;
 use App\Models\ResultCorrection;
 use App\Models\SchoolMembership;
 use App\Models\TeachingAssignment;
+use Dom\HTMLDocument;
 use Illuminate\Support\Facades\DB;
 use Spatie\Activitylog\Models\Activity;
 
@@ -94,6 +95,30 @@ test('la même matière se note et se pointe dans la nouvelle classe, sans touch
     expect(substr_count($page->getContent(), 'classe d’avant : '.$avant->classe()))->toBe(1);
     $this->actingAs($famille->user)->get(route('famille.enfant', $famille))->assertSeeText('classe d’avant : '.$avant->classe());
     $this->get(route('famille.avis', [$famille, 'resultats', $note]))->assertSeeText('classe d’avant : '.$avant->classe());
+});
+
+test('un appel parti avec un élève qui vient de changer de classe revient avec les autres choix, sans rien enregistrer', function () {
+    activerEssaiScolaire('professeur');
+    ['site' => $site, 'direction' => $dir, 'inscription' => $annee, 'avant' => $avant, 'apres' => $apres, 'nouveau' => $cours] = eleveQuiChange();
+    $reste = inscriptionFictive($site, null, $dir, $apres)['inscription'];
+    $part = inscriptionFictive($site, null, $dir, $apres)['inscription'];
+    $vue = route('enseignement.cours', $cours);
+    $appel = ['jour' => now('Africa/Brazzaville')->toDateString(), 'presents' => [$reste->id => '0', $part->id => '1']];
+    $this->actingAs($cours->user)->get($vue)->assertSeeText($part->dossier->alias);
+    $this->actingAs($dir->user)->post(route('scolarite.classe', [$dir, $site, $part]), changement($apres, $avant))->assertSessionHasNoErrors();
+
+    $avantEnvoi = AttendanceRecord::query()->count();
+    $page = $this->actingAs($cours->user)->from($vue)->followingRedirects()->post(route('enseignement.appel', $cours), $appel)->assertOk()
+        ->assertSeeText('La liste de la classe a changé')->assertDontSeeText($part->dossier->alias);
+    $coches = HTMLDocument::createFromString($page->getContent(), LIBXML_NOERROR)->querySelectorAll('input[type=radio][checked]');
+    expect($coches->length)->toBe(1)->and($coches->item(0)->getAttribute('name'))->toBe('presents['.$reste->id.']')->and($coches->item(0)->getAttribute('value'))->toBe('0')
+        ->and(AttendanceRecord::query()->count())->toBe($avantEnvoi);
+
+    $this->post(route('enseignement.appel', $cours), ['presents' => [$reste->id => '0']] + $appel)->assertSessionHasNoErrors();
+    expect(AttendanceRecord::query()->count())->toBe($avantEnvoi + 1);
+    // Le cours retiré, lui, reste introuvable.
+    $cours->forceFill(['revoked_at' => now()])->save();
+    $this->post(route('enseignement.appel', $cours), $appel)->assertNotFound();
 });
 
 test('deux changements dans la même minute : le doublon ne fait rien, l’écran dépassé est refusé, le retour marche', function () {

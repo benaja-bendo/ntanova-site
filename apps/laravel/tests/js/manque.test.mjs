@@ -67,6 +67,15 @@ test('un autre formulaire de la page ne dit rien', async () => {
     assert.deepEqual(vues, ['envoyé']);
 });
 
+test('une liste de choix se nomme par son étiquette, sans ses options ; un texte déjà écrit non plus', async () => {
+    const { page, lignes } = monter(`<form>
+        <label>Nouvelle classe <select name="vers" required><option value="">Choisir</option><option value="c">Licence de lettres · Groupe C</option></select></label>
+        <label>Motif <textarea required minlength="20"></textarea></label><button id="envoyer">Changer de classe</button></form>`, '<body>');
+    page.querySelector('#envoyer').click();
+    await attendre();
+    assert.deepEqual(lignes(), ['Choisissez « Nouvelle classe »', 'Remplissez « Motif »']);
+});
+
 test('hors de l’administration, on vouvoie', async () => {
     const { page, lignes } = monter(`<form>
         <fieldset><legend>Sujet</legend><label><input type="radio" name="sujet" value="a" required> Frais</label></fieldset>
