@@ -27,7 +27,7 @@ class InvitationImpossible extends DomainException
     /** L'autre adresse n'est pas dite : elle peut venir de quelqu'un d'autre. */
     public static function directionDejaInvitee(): self
     {
-        return new self('Une autre personne est déjà invitée à diriger ce lieu. Il faut attendre sa réponse, la fin de cette invitation ou son annulation.');
+        return new self('Une personne est déjà invitée à diriger ce lieu. Il faut attendre sa réponse, la fin de cette invitation ou son annulation.');
     }
 
     public static function verificationManquante(): self

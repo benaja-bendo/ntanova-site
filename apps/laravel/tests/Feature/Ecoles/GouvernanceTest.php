@@ -290,9 +290,11 @@ test('le promoteur relit la personne qu’il a invitée, et une seconde adresse 
     $this->actingAs($titre->user)->get($voir)->assertOk()->assertSeeText('C’est à vous de choisir la direction.');
     relireEtConfirmer(route('promoteur.nommer', $titre), designation($premiere))->assertSessionHasNoErrors();
 
-    // Un second onglet, resté ouvert, tente une autre adresse.
-    $this->post(route('promoteur.nommer', $titre), designation($seconde))->assertSessionHasErrors('nomination');
-    expect(session('errors')->first('nomination'))->toContain('déjà invitée à diriger ce lieu')->not->toContain('pour cette adresse');
+    // Un second onglet, resté ouvert, tente une autre adresse, puis la même : chaque refus dit vrai.
+    foreach ([[$seconde, 'Une personne est déjà invitée à diriger ce lieu.'], [$premiere, 'Une invitation est déjà en attente pour cette adresse']] as [$personne, $phrase]) {
+        $this->post(route('promoteur.nommer', $titre), designation($personne))->assertSessionHasErrors('nomination');
+        expect(session('errors')->first('nomination'))->toStartWith($phrase);
+    }
 
     $invitation = SchoolInvitation::sole();
     $limite = $invitation->expires_at->copy()->timezone('Africa/Brazzaville')->format('d/m/Y à H:i');
@@ -302,8 +304,12 @@ test('le promoteur relit la personne qu’il a invitée, et une seconde adresse 
 
     // Partie de NTanova, l'adresse ne se montre pas.
     $invitation->forceFill(['from_administration' => true, 'invited_by' => agentInterne('gestionnaire_acces')->id])->save();
-    $this->get($voir)->assertOk()->assertSeeText('NTanova a déjà invité une personne à diriger')->assertSeeText($limite)
+    $this->get($voir)->assertOk()->assertSeeText('Une personne est déjà invitée à diriger. Elle peut accepter')->assertSeeText($limite)
         ->assertDontSeeText($premiere->email)->assertDontSeeText('C’est à vous de choisir la direction.');
+
+    // Partie d'un autre promoteur, elle n'est pas de NTanova : la phrase ne le dit pas.
+    $invitation->forceFill(['from_administration' => false, 'invited_by' => User::factory()->create()->id])->save();
+    $this->get($voir)->assertOk()->assertSeeText('Une personne est déjà invitée à diriger.')->assertDontSeeText('NTanova a déjà invité')->assertDontSeeText($premiere->email);
 });
 
 test('une fin de titre annule une nomination en attente, sans pouvoir nommer sur le site voisin', function () {

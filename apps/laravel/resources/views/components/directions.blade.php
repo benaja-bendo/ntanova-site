@@ -32,7 +32,7 @@
             <p>Vous avez invité <strong>{{ $p['sienne']->email }}</strong> à diriger. Cette personne peut accepter jusqu’au {{ $jour($p['sienne']->expires_at) }}, heure de Brazzaville.</p>
             <p class="indication">Une erreur dans l’adresse&nbsp;? <a href="{{ route('contact', ['sujet' => 'ecole']) }}">Demandez à NTanova d’annuler cette invitation</a>, en donnant le nom de l’école et cette adresse. Vous pourrez ensuite inviter quelqu’un d’autre.</p>
         @elseif ($p['attente'] && $titre)
-            <p>NTanova a déjà invité une personne à diriger. Elle peut accepter jusqu’au {{ $jour($p['attente']->expires_at) }}, heure de Brazzaville.</p>
+            <p>Une personne est déjà invitée à diriger. Elle peut accepter jusqu’au {{ $jour($p['attente']->expires_at) }}, heure de Brazzaville.</p>
             <p class="indication">Ce n’est pas votre choix&nbsp;? <a href="{{ route('contact', ['sujet' => 'ecole']) }}">Écrivez à NTanova</a>, en donnant le nom de l’école.</p>
         @elseif ($p['attente'])
             <p>Une invitation à diriger attend une réponse. <a href="{{ route('admin.invitations.index') }}">Voir les invitations</a></p>
