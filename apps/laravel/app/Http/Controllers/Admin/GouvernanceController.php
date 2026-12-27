@@ -45,7 +45,9 @@ class GouvernanceController extends Controller
 
         $acces = SchoolMembership::query()->nonEchus()->where('institution_id', $ecole->id)->with(['user:id,name,email', 'campus', 'fonction'])->orderByRaw("role = 'directeur' desc")->orderBy('id')->paginate(20, pageName: 'equipe');
 
-        return view('admin.gouvernance', ['visee' => $visee, 'acces' => $acces, 'dossiers' => $donnees['dossiers']->sortBy(fn (GovernanceCase $cas): bool => $cas->id !== $visee)] + $donnees);
+        $peutRanger = $request->user()->peutEnInterne('decider') && $request->user()->peutEnInterne('publier');
+
+        return view('admin.gouvernance', ['visee' => $visee, 'peutRanger' => $peutRanger, 'acces' => $acces, 'dossiers' => $donnees['dossiers']->sortBy(fn (GovernanceCase $cas): bool => $cas->id !== $visee)] + $donnees);
     }
 
     public function verifier(Request $request, Institution $ecole, TraiterPropriete $action): RedirectResponse

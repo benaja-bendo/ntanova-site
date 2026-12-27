@@ -100,6 +100,25 @@ final class ReconnaitreEcole
     }
 
     /**
+     * Les lieux d'une école, avec de quoi les distinguer d'un autre : l'adresse, la distance, la photo. Aucun n'est désigné comme le même.
+     *
+     * @return list<Proche>
+     */
+    public function lieux(Institution $ecole, Campus $compare): array
+    {
+        $position = fn (Campus $site): ?array => $site->latitude === null || $site->longitude === null ? null : ['latitude' => (float) $site->latitude, 'longitude' => (float) $site->longitude];
+        $ici = $position($compare);
+        $lieux = [];
+        foreach ($ecole->campuses()->whereKeyNot($compare->id)->orderBy('public_number')->orderBy('id')->limit(self::MAXIMUM)->get() as $site) {
+            $la = $position($site);
+            $lieux[$site->id] = ['raisons' => [$ici && $la ? 'à '.LireReleve::distance(LireReleve::metres($ici, $la)).' de ce lieu' : 'distance inconnue : une position manque'],
+                'identique' => false, 'meme_ecole' => false, 'poids' => 0];
+        }
+
+        return $lieux === [] ? [] : $this->presenter($lieux);
+    }
+
+    /**
      * Le contrôle de l'envoi, dans la transaction qui crée : les créations passent une par une, et une réponse ne vaut que
      * pour les fiches que la personne a vues.
      *

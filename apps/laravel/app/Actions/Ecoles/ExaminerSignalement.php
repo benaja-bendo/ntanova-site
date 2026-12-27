@@ -109,7 +109,9 @@ class ExaminerSignalement
         }
         $lu = $item->origin === 'relais' ? $this->lire->handle($item) : null;
         if ($champs['geste'] === 'rattacher') {
-            $site = Campus::query()->whereHas('institution')->with('institution')->lockForUpdate()->findOrFail($champs['site']);
+            // Le lieu d'abord, son école ensuite : déplacé pendant l'attente du verrou, il ne serait plus trouvé par les deux à la fois.
+            $site = Campus::query()->lockForUpdate()->findOrFail($champs['site']);
+            abort_if($site->institution === null, 404);
             if ($lu) {
                 $this->rapprocher->demander($acteur, $item, $lu, $site, $champs['choix'] ?? [], $champs['version_fiche'] ?? null);
                 $this->demanderFormations($acteur, $lu, $site);

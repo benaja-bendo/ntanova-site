@@ -119,11 +119,12 @@ final class MenuAdministration
         // La page de relecture suit ce que l'on relit : un message reste dans « Messages ».
         $relu = $request->routeIs('admin.relire') ? Relecture::lire($request, $request->route('cle')) : null;
         $duMessage = $relu !== null && Relecture::vientDesMessages($relu['action']);
+        $duDossier = $relu !== null && Relecture::dossier($relu['action']) !== null;
         foreach (array_keys(array_filter($ouvertes)) as $cle) {
             [$libelle, $icone, $routes] = self::ENTREES[$cle];
             $url = isset($adresses[$cle]) ? route($adresses[$cle]) : route('admin.groupe', $cle);
             $dedans = $request->routeIs($routes) || ($request->routeIs('admin.groupe') && $request->route('groupe') === $cle);
-            $dedans = $duMessage ? $cle === 'messages' : $dedans;
+            $dedans = $duMessage || $duDossier ? $cle === ($duMessage ? 'messages' : 'ecoles') : $dedans;
             $entrees[$cle] = new Entree($cle, $libelle, $url, $icone, $ecole ? ($cle === 'ecoles' ? 'true' : null) : Cadre::courant($request, $url, $dedans));
         }
 

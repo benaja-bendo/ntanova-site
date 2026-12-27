@@ -28,8 +28,10 @@ use Illuminate\Support\Facades\DB;
  */
 final class SimulerOperationStructurelle
 {
+    public function __construct(private BlocagesDeSite $blocages) {}
+
     public const OPERATIONS = [
-        'transferer_site' => 'Transférer ce site vers un autre établissement',
+        'transferer_site' => 'Déplacer ce lieu dans une autre école',
         'fusionner_sites' => 'Fusionner ce site avec un autre site, qui resterait',
         'scinder_etablissement' => 'Séparer ce site dans un nouvel établissement',
     ];
@@ -70,7 +72,7 @@ final class SimulerOperationStructurelle
         $propositionsOuvertes = CampusSectionProposal::query()->where('campus_id', $source->id)->whereIn('status', [...CampusSectionProposal::EN_COURS, ...CampusSectionProposal::A_VERIFIER])->count()
             + ProgramProposal::query()->where('campus_id', $source->id)->whereIn('status', [...ProgramProposal::EN_PREPARATION, ...ProgramProposal::EN_COURS, ...ProgramProposal::A_VERIFIER])->count()
             + PageProposal::query()->where('campus_id', $source->id)->whereIn('status', PageProposal::OUVERTES)->count()
-            + CampusPublicationProposal::query()->where('campus_id', $source->id)->where('status', 'preparee')->count();
+            + CampusPublicationProposal::query()->where('campus_id', $source->id)->whereIn('status', [...CampusPublicationProposal::OUVERTES, ...CampusPublicationProposal::A_VERIFIER])->count();
         $questions = SchoolEnquiry::query()->where('campus_id', $source->id)->count();
         $signalements = SchoolReport::query()->where('campus_id', $source->id)->count();
         $missions = RelayMission::query()->where('campus_id', $source->id)->count();
@@ -124,12 +126,11 @@ final class SimulerOperationStructurelle
                 'mandats_globaux_cible' => $mandatsGlobauxCible,
                 'titres_globaux_cible' => $titresGlobauxCible,
             ];
-            if ($mandatsGlobauxCible > 0 || $titresGlobauxCible > 0) {
-                $risques[] = 'Dans l’école d’arrivée, '.$mandatsGlobauxCible.' accès et '.Enseignement::nombre($titresGlobauxCible, 'titre', 'titres').' de propriété couvriraient automatiquement ce site après transfert.';
-            }
-            if ($source->public_number) {
-                $adresses['effet_adresse'] = 'Le numéro nº '.$source->public_number.' reste sur ce site. Si l’adresse change avec le nouveau nom, l’ancienne devra y mener.';
-            }
+            // Le geste réel lit la même liste : ce qui se lit ici est exactement ce qui l'arrêterait.
+            $risques = $this->blocages->deplacement($source, $cibleInstitution);
+            $adresses['effet_adresse'] = $source->public_number
+                ? 'Le nº '.$source->public_number.' reste sur ce lieu, et son adresse publique ne change pas.'
+                : 'Ce lieu est en brouillon, sans numéro : aucune adresse publique ne changerait.';
         } elseif ($operation === 'fusionner_sites' && $cibleSite) {
             $cibleSite->loadMissing('institution');
             $cibleInfo = [

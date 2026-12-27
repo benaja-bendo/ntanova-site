@@ -91,6 +91,7 @@
         @foreach ($sites as $site)
             <article class="dossier">
                 <h3>{{ $site->nomEtVille($sites) }}</h3>
+                @if ($peutRanger)<p><a href="{{ route('admin.catalogue.site', [$site, 'sim_operation' => 'transferer_site']) }}#simulation-structurelle">Ce lieu est à une autre école ?</a></p>@endif
                 <p>{{ ['ouvert' => 'Ouvert : l’équipe peut y entrer.', 'suspendu' => 'Suspendu : plus personne n’y entre.', 'a_verifier' => 'Pas encore ouvert : personne n’y entre.'][$site->private_status] }}</p>
                 @foreach (['ouvert' => ['Ouvrir l’espace privé', 'Relire avant d’ouvrir'], 'suspendu' => ['Suspendre l’espace privé', 'Relire avant de suspendre']] as $statut => [$geste, $relire])
                     @continue($site->private_status === $statut)

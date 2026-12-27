@@ -4,6 +4,7 @@ namespace Tests\Concurrence;
 
 use App\Actions\Dialogue\TraiterQuestion;
 use App\Actions\Ecoles\AdapterFonction;
+use App\Actions\Ecoles\DeplacerSite;
 use App\Actions\Ecoles\ExaminerSignalement;
 use App\Actions\Formations\PublierFormation;
 use App\Actions\Gouvernance\NommerDirection;
@@ -95,6 +96,9 @@ class ActeurConcurrent
             'horaires' => ['proposition' => app(ProposerHoraires::class)->handle(
                 User::findOrFail($a['auteur']), $a['mandat'], $a['site'], $a['envoi'], 0, $a['horaires'] ?? ['matin']
             )->id],
+            'deplacer-site' => ['fait' => app(DeplacerSite::class)->handle(User::findOrFail($a['acteur']), $a['site'], $a['ecole'], $a['version'], 'Rangé dans la mauvaise école') === null],
+            'annuler-deplacement' => ['fait' => app(DeplacerSite::class)->annuler(User::findOrFail($a['acteur']), $a['site'], $a['version'], 'C’était la bonne') === null],
+            'rattacher-releve' => ['fait' => app(ExaminerSignalement::class)->handle(User::findOrFail($a['auteur']), $a['item'], ['revision' => 1, 'geste' => 'rattacher', 'message' => 'Vérifié', 'site' => $a['site'], 'compare' => 1], true) !== null],
             'ouvrir-desaccord' => ['fait' => app(TraiterLitige::class)->ouvrir(User::findOrFail($a['acteur']), $a['ecole'], $a['site'], 'Deux personnes disent diriger l’école.') === null],
             'publier-horaires' => ['fait' => app(PublierHoraires::class)->handle(User::findOrFail($a['acteur']), $a['demande'], 2) === null],
             'repondre-page' => ['geste' => app(FaireConfirmerPage::class)->repondre(User::findOrFail($a['acteur']), $a['site'], $a['page'], $a['mandat'], $a['champs'])],

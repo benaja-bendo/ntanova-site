@@ -260,7 +260,7 @@ it('F04.4 : la simulation d’impact structurel mesure tous les objets touchés 
         ]))
         ->assertOk()
         ->assertSeeText('Simulation seule — aucune donnée modifiée')
-        ->assertSeeText('couvriraient automatiquement ce site après transfert');
+        ->assertSeeText('Ce qui bloque le déplacement')->assertSeeText('ce lieu passerait sous sa responsabilité');
 
     // Aucune mutation effectuée en base
     expect($siteSource->fresh()->institution_id)->not->toBe($siteCible->institution_id)

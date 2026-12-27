@@ -2,6 +2,7 @@
 
 namespace App\Actions\Pilotage;
 
+use App\Actions\Ecoles\DeplacerSite;
 use App\Actions\Formations\ElementFormation;
 use App\Actions\Pages\ChangerPublication;
 use App\Actions\Pages\RetirerAncienneValeur;
@@ -32,8 +33,8 @@ use Spatie\Activitylog\Models\Activity;
  */
 final class RaconterChangement
 {
-    /** Ce que NTanova fait de la page entière, sans demande à suivre. */
-    public const PAGE = ['retirer', ChangerPublication::RETIREE_SUR_DEMANDE, 'rouvrir'];
+    /** Ce que NTanova fait de la page entière, ou de l'école à laquelle elle appartient, sans demande à suivre. */
+    public const PAGE = ['retirer', ChangerPublication::RETIREE_SUR_DEMANDE, 'rouvrir', DeplacerSite::FAIT, DeplacerSite::ANNULE];
 
     /** @var array<string, string>|null  les noms, ou rien quand la personne n'a pas le droit de les lire */
     private ?array $noms = null;
@@ -85,7 +86,8 @@ final class RaconterChangement
         ], RetirerAncienneValeur::relire($ids));
         $pages = DB::table('publication_decisions')->whereIn('id', $ids)->whereIn('action', self::PAGE)->get()->mapWithKeys(fn (object $ligne): array => [(int) $ligne->id => [
             'site' => $ligne->campus_id, 'action' => $ligne->action, 'acteur' => $ligne->actor_id, 'date' => $ligne->created_at, 'ecole' => false, 'motif' => self::ouvrir($ligne->reason),
-            'titre' => 'Page entière', 'detail' => '',
+            ...in_array($ligne->action, [DeplacerSite::FAIT, DeplacerSite::ANNULE], true)
+                ? ['titre' => 'École de ce lieu', 'detail' => implode(' → ', self::ouvrir($ligne->private_snapshot)['noms'] ?? [])] : ['titre' => 'Page entière', 'detail' => ''],
         ]])->all();
         $toutes = $anciennes + $pages;
 
@@ -107,16 +109,20 @@ final class RaconterChangement
     {
         $qui = $this->qui($une['acteur'], $une['ecole']);
 
-        return ['quoi' => $une['titre'], 'detail' => $une['detail'], 'pourquoi' => $this->publier ? $une['motif'] : '', 'sansRaison' => false, 'pastille' => $une['action'] === 'rouvrir' ? 'pastille-attente' : 'pastille-incomplet',
+        return ['quoi' => $une['titre'], 'detail' => $une['detail'], 'pourquoi' => $this->publier ? $une['motif'] : '', 'sansRaison' => false, 'pastille' => in_array($une['action'], ['rouvrir', DeplacerSite::FAIT, DeplacerSite::ANNULE], true) ? 'pastille-attente' : 'pastille-incomplet',
             'phrase' => match ($une['action']) {
                 'ancienne' => $qui.' l’a retiré de la page.',
                 'rouvrir' => $qui.' a repris la page en brouillon.',
+                DeplacerSite::FAIT => $qui.' a déplacé ce lieu dans une autre école.',
+                DeplacerSite::ANNULE => $qui.' a annulé le déplacement.',
                 ChangerPublication::RETIREE_SUR_DEMANDE => $qui.' a retiré la page, à la demande d’une personne vérifiée.',
                 default => $qui.' a retiré la page.',
             },
             'etat' => match ($une['action']) {
                 'ancienne' => MotsDEtat::mot('ancienne_retiree', false),
                 'rouvrir' => 'Reprise en brouillon',
+                DeplacerSite::FAIT => 'Lieu déplacé',
+                DeplacerSite::ANNULE => 'Déplacement annulé',
                 default => 'Page retirée',
             }];
     }

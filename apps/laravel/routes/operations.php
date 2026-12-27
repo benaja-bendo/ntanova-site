@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\Admin\CatalogueController;
+use App\Http\Controllers\Admin\DeplacementController;
 use App\Http\Controllers\Admin\HistoriqueController;
 use App\Http\Controllers\Admin\MissionsController;
 use App\Http\Controllers\Admin\OuiController;
@@ -44,6 +45,12 @@ Route::middleware(['auth', 'verified', 'administration:decider', 'throttle:60,1'
         Route::get('/sites/{site}', 'site')->whereUuid('site')->name('site');
     });
 
+    // Décider ne suffit pas : le contrôleur et l'action demandent aussi le droit de publier.
+    Route::prefix('/admin/catalogue/sites/{site}/deplacer')->whereUuid('site')->middleware('relire')->name('admin.catalogue.deplacer')->controller(DeplacementController::class)->group(function () {
+        Route::post('/', 'deplacer');
+        Route::post('/annuler', 'annuler')->name('.annuler');
+    });
+
     Route::prefix('/admin/catalogue/sites/{site}/oui')->whereUuid('site')->name('admin.catalogue.oui.')->controller(OuiController::class)->group(function () {
         Route::post('/', 'noter')->name('noter');
         Route::post('/{oui}/annuler', 'annuler')->whereUuid('oui')->name('annuler');
@@ -68,6 +75,6 @@ Route::middleware(['auth', 'verified', 'administration:acces', 'throttle:60,1'])
         Route::post('/{compte}/dialogue', 'basculerDialogue')->middleware('relire')->whereUuid('compte')->name('dialogue');
     });
 
-// La page que l'on lit avant de donner ou de retirer un accès.
+// La page que l'on lit avant un geste difficile à rattraper. Chacun n'y lit que sa propre relecture : le droit du geste, lui, se vérifie quand on le confirme.
 Route::get('/admin/acces/relire/{cle}', RelireController::class)
-    ->middleware(['auth', 'verified', 'administration:acces', 'throttle:60,1'])->where('cle', '[A-Za-z0-9]{24}')->name('admin.relire');
+    ->middleware(['auth', 'verified', 'administration', 'throttle:60,1'])->where('cle', '[A-Za-z0-9]{24}')->name('admin.relire');

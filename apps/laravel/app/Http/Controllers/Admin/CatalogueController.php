@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Admin;
 
+use App\Actions\Ecoles\DeplacerSite;
 use App\Actions\Ecoles\DiagnostiquerManquesSite;
 use App\Actions\Ecoles\ReconnaitreEcole;
 use App\Actions\Ecoles\SimulerOperationStructurelle;
@@ -147,6 +148,8 @@ final class CatalogueController extends Controller
         VerifierRepresentationSite $representation,
         OuvrirDossier $dossier,
         RaconterChangement $raconter,
+        ReconnaitreEcole $reconnaitre,
+        DeplacerSite $deplacer,
     ): View {
         $site->load('institution');
         // Avant tout le reste : la page publique et le diagnostic lisent les mêmes formations, une seule fois.
@@ -213,6 +216,16 @@ final class CatalogueController extends Controller
             }
         }
 
+        // Déplacer ce lieu pour de vrai : les deux côtés, ce qui change, et le retour s'il est encore possible.
+        $arrivee = $simulation !== null && $simOperation === 'transferer_site' ? $cibleInstitution->loadMissing('campuses') : null;
+        $peutDeplacer = $request->user()->peutEnInterne('publier');
+        $deplacement = [
+            'arrivee' => $arrivee,
+            'lieux' => $arrivee ? $reconnaitre->lieux($arrivee, $site) : [],
+            'changements' => $arrivee ? DeplacerSite::changements($site, $arrivee) : [],
+            'retour' => $peutDeplacer ? $deplacer->retour($site) : null,
+        ];
+
         $peutNoterOui = $request->user()->peutEnInterne('publier_sans_compte');
         $publiee = $site->publication === Publication::Publiee && $site->public_number !== null;
         $niveau = $publiee ? $calcul->de($site) : null;
@@ -239,6 +252,8 @@ final class CatalogueController extends Controller
             'ciblesEcoles',
             'ciblesSites',
             'simulation',
+            'peutDeplacer',
+            'deplacement',
         ));
     }
 

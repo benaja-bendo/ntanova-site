@@ -98,8 +98,10 @@ final class Relecture
     {
         $action = $lue['action'] ?? $adresse;
         $message = $action !== null && self::vientDesMessages($action);
+        $dossier = $action === null ? null : self::dossier($action);
         $quoi = match (true) {
             $message => 'Regarde où en est ce message avant de recommencer.',
+            $dossier !== null => 'Regarde où en est cette école avant de recommencer.',
             $action !== null => 'Regarde où en est cet accès avant de recommencer.',
             default => 'Regarde ce qui a changé avant de recommencer.',
         };
@@ -107,6 +109,7 @@ final class Relecture
         return redirect($lue['retour'] ?? match (true) {
             // L'adresse qui agit sur un message est aussi celle qui le montre.
             $message => $action,
+            $dossier !== null => $dossier,
             $action !== null => route('admin.groupe', 'acces'),
             default => route('admin'),
         })->withErrors(['relecture' => ($lue === null ? '' : '« '.$lue['consequence']['titre'].' » : ').($lue === null ? 'Cette' : 'cette').' page de confirmation a déjà servi, ou a expiré. '.$quoi]);
@@ -115,6 +118,15 @@ final class Relecture
     public static function vientDesMessages(string $adresse): bool
     {
         return str_starts_with($adresse, route('admin.messages.index').'/');
+    }
+
+    /** Le dossier de l'école où ce geste se fait, s'il se fait depuis un dossier. */
+    public static function dossier(string $adresse): ?string
+    {
+        $debut = route('admin.catalogue.index').'/sites/';
+        $site = str_starts_with($adresse, $debut) ? Str::before(Str::after($adresse, $debut), '/') : '';
+
+        return Str::isUuid($site) ? route('admin.catalogue.site', $site) : null;
     }
 
     /** @return array<string, mixed> */
@@ -128,7 +140,7 @@ final class Relecture
         $page = url()->previous();
 
         return str_starts_with($page, $request->getSchemeAndHttpHost().'/') && ! str_contains($page, '/admin/acces/relire/') ? $page
-            : (self::vientDesMessages($request->url()) ? $request->url() : route('admin.groupe', 'acces'));
+            : (self::vientDesMessages($request->url()) ? $request->url() : self::dossier($request->url()) ?? route('admin.groupe', 'acces'));
     }
 
     /** Joue le geste, puis le défait toujours : seuls ses refus comptent. */

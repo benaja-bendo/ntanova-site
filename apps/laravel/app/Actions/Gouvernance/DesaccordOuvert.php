@@ -54,7 +54,12 @@ final class DesaccordOuvert
 
     public static function sur(Campus $site): bool
     {
-        return self::ecoles()->where('institution_id', $site->institution_id)->exists();
+        return self::surEcole($site->institution_id);
+    }
+
+    public static function surEcole(string $ecole): bool
+    {
+        return self::ecoles()->where('institution_id', $ecole)->exists();
     }
 
     /**

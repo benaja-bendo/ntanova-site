@@ -4,7 +4,7 @@
 @use('App\Support\MotsDuDossier')
 @php
     $autres = array_filter($diagnostic['manques'], fn (array $manque): bool => ! in_array($manque['cle'], ['telephone', 'frais', 'photos', 'direction'], true));
-    $simule = request()->hasAny(['sim_operation', 'sim_recherche']);
+    $simule = request()->hasAny(['sim_operation', 'sim_recherche']) || in_array(old('formulaire'), ['deplacer', 'annuler-deplacement'], true);
     // Le formulaire garde d'où l'on vient.
     $visibilite = ! in_array('publier', $gestes, true) ? null : match (true) {
         $etat['enLigne'] => 'retirer',
@@ -39,7 +39,7 @@
 </details>
 
 <details class="dossier pli-dossier" @if ($simule || ($visibilite && old('geste_page') === $visibilite)) open @endif>
-    <summary>Gestes rares · {{ ['retirer' => 'Retirer la page, simuler', 'reprendre' => 'Reprendre la page, simuler'][$visibilite] ?? 'Simuler' }} une fusion ou un transfert</summary>
+    <summary>Gestes rares · {{ ['retirer' => 'Retirer la page, déplacer ce lieu', 'reprendre' => 'Reprendre la page, déplacer ce lieu'][$visibilite] ?? 'Déplacer ce lieu' }}{{ $deplacement['retour'] ? ', annuler un déplacement' : ', simuler une fusion' }}</summary>
     @if ($visibilite)
         <h3>{{ $visibilite === 'retirer' ? 'Retirer la page de cette école' : 'Reprendre la page en brouillon' }}</h3>
         @include('admin.dossier.visibilite', ['mode' => $visibilite, 'second' => true])
@@ -47,9 +47,12 @@
     @if ($etat['enLigne'] && in_array('relire', $gestes, true))
         <ul><li><a href="{{ $ici->sur(route('admin.rubriques.ma-page', $site)) }}">Masquer d’urgence une photo ou un numéro</a></li></ul>
     @endif
+    @if ($deplacement['retour'])
+        @include('admin.dossier.retour-deplacement', $deplacement['retour'])
+    @endif
     <div id="simulation-structurelle">
-        <h3>Simuler une fusion, un transfert ou une séparation</h3>
-        <p class="indication">Rien n’est modifié : tu lis seulement ce que l’opération toucherait.</p>
+        <h3>Déplacer ce lieu, ou simuler une fusion ou une séparation</h3>
+        <p class="indication">Tu lis d’abord ce que l’opération toucherait. Rien n’est modifié ici.</p>
         <form method="get" action="{{ route('admin.catalogue.site', $site) }}#simulation-structurelle">
             @foreach ($origine as [$nom, $valeur])
                 <input type="hidden" name="{{ $nom }}" value="{{ $valeur }}">
@@ -63,7 +66,7 @@
             </select>
             <label for="sim-q">Chercher l’école visée</label>
             <input id="sim-q" type="search" name="sim_recherche" value="{{ $simRecherche }}" placeholder="Nom ou ville">
-            <label for="sim-ecole">Établissement qui recevrait ce site (pour un transfert)</label>
+            <label for="sim-ecole">École d’arrivée (pour déplacer ce lieu)</label>
             <select id="sim-ecole" name="sim_cible_ecole">
                 <option value="">Aucun</option>
                 @foreach ($ciblesEcoles as $ecole)
@@ -83,6 +86,7 @@
             <article class="dossier">
                 <h4><strong>{{ $simulation['libelle'] }}</strong></h4>
                 <p><strong>Simulation seule — aucune donnée modifiée.</strong></p>
+                @if ($deplacement['arrivee'])@include('admin.dossier.deux-ecoles', $deplacement)@endif
                 <p>{{ $simulation['adresses']['effet_adresse'] ?? 'L’adresse de la page ne changerait pas.' }}</p>
                 <ul>
                     @foreach (array_filter($simulation['objets_touches']) as $cle => $nombre)
@@ -90,10 +94,11 @@
                     @endforeach
                 </ul>
                 @if ($simulation['risques'] !== [])
-                    <h4><strong>À trancher avant de le faire</strong></h4>
+                    <h4><strong>{{ $deplacement['arrivee'] ? 'Ce qui bloque le déplacement' : 'À trancher avant de le faire' }}</strong></h4>
                     <ul>@foreach ($simulation['risques'] as $risque)<li>{{ $risque }}</li>@endforeach</ul>
                 @else
                     <p>Rien ne s’y oppose aujourd’hui.</p>
+                    @if ($deplacement['arrivee'])@include('admin.dossier.deplacer', $deplacement)@endif
                 @endif
             </article>
         @endif
