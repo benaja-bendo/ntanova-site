@@ -112,3 +112,11 @@ test('une école n’invite pas pour une autre, ni par l’adresse, ni par le li
     $this->actingAs($ailleurs->user)->post(route('ecole.page.invitations.plusieurs.verifier', 610311), ['liste' => "connu@exemple.test\ninconnu@exemple.test", 'campus_id' => $ailleurs->campus_id])
         ->assertOk()->assertDontSeeText('Déjà')->assertSeeText('Envoyer 2 invitations');
 });
+
+test('au-delà de cent invitations, l’écran dit qu’il montre seulement les plus récentes', function () {
+    $lire = fn () => $this->actingAs($this->direction->user)->get(route('ecole.page.invitations.index', 610310))->assertOk();
+    SchoolInvitation::factory()->count(100)->gestionnaire($this->site)->expiree()->create();
+    $lire()->assertSeeText('100 expirées')->assertDontSeeText('les 100 invitations les plus récentes');
+    SchoolInvitation::factory()->gestionnaire($this->site)->expiree()->create();
+    $lire()->assertSeeText('Cette page montre les 100 invitations les plus récentes.');
+});

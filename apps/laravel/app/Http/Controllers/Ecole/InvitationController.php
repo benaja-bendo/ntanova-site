@@ -27,6 +27,8 @@ use Illuminate\Validation\ValidationException;
 
 class InvitationController extends Controller
 {
+    private const MONTREES = 100;
+
     public function index(Request $request): View|RedirectResponse
     {
         $directeur = $request->user();
@@ -37,12 +39,15 @@ class InvitationController extends Controller
         }
 
         $sites = Campus::query()->directedBy($directeur, $mandat)->with('institution')->get()->sortBy(fn (Campus $site) => $site->displayName())->values();
-        $invitations = SchoolInvitation::query()->managedBy($directeur, $mandat)->with(['institution', 'campus', 'fonction', 'membership'])->latest()->orderByDesc('id')->limit(100)->get();
+        $invitations = SchoolInvitation::query()->managedBy($directeur, $mandat)->with(['institution', 'campus', 'fonction', 'membership'])->latest()->orderByDesc('id')->limit(self::MONTREES + 1)->get();
+        $coupee = $invitations->count() > self::MONTREES;
+        $invitations = $invitations->take(self::MONTREES);
 
         return view('ecole.invitations', [
             'mandat' => $mandat,
             'sites' => $sites,
             'invitations' => $invitations,
+            'montrees' => $coupee ? self::MONTREES : null,
             // Une invitation expirée ne se renvoie que si aucune plus récente ne la remplace.
             'renvoyables' => $invitations->unique(fn (SchoolInvitation $i) => implode('|', [$i->email, $i->campus_id, $i->role->value, $i->school_function_id]))
                 ->filter(fn (SchoolInvitation $i) => in_array($i->effectiveStatus(), [StatutInvitation::EnAttente, StatutInvitation::Expiree], true))->pluck('id'),

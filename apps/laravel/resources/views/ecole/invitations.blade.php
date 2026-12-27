@@ -85,6 +85,7 @@
         <x-ui.vide>Vous n’avez encore invité personne.</x-ui.vide>
     @else
         <p><strong>{{ $compte }}</strong></p>
+        @if ($montrees)<p class="indication">Cette page montre les {{ $montrees }} invitations les plus récentes.</p>@endif
         @foreach ($groupe(StatutInvitation::EnAttente)->concat($groupe(StatutInvitation::Expiree)) as $invitation)
             @include('ecole.equipe.invitation')
         @endforeach
