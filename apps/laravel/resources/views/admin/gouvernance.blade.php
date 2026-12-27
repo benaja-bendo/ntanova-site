@@ -32,7 +32,7 @@
     @if ($ecole->kind !== 'publique')
         <h2>Promoteurs</h2>
         <p class="indication">La personne à qui l’école appartient. Elle choisit la direction, sans entrer dans la page ni dans les dossiers.</p>
-        @if ($titres->isEmpty())<p>Aucun promoteur vérifié.</p>@endif
+        @if ($titres->isEmpty())<x-ui.vide>Aucun promoteur vérifié.</x-ui.vide>@endif
         @foreach ($titres as $t)
             @php($ici = $repris === 'terminer-'.$t->id)
             <article class="dossier">

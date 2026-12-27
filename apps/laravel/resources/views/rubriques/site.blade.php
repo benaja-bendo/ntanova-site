@@ -155,7 +155,7 @@
                 @endif
             </article>
         @else
-            <p>Aucun mot de la direction publié pour le moment.</p>
+            <x-ui.vide>Aucun mot de la direction publié pour le moment.</x-ui.vide>
         @endif
     @elseif ($rubrique === 'photos')
         @php

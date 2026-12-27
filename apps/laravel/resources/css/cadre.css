@@ -69,6 +69,7 @@
     .trouver-ecole button { margin: 0; }
     .tete-liste { display: flex; flex-wrap: wrap; gap: .25rem 1rem; align-items: center; justify-content: space-between; }
     .tete-liste h2 { margin: 0; }
+    .tete-liste + .vide { margin-top: .5rem; }
     .lignes-ecoles > .choix { margin: 0; padding: .75rem 0; border: 0; border-top: 1px solid var(--trait); border-radius: 0; background: none; scroll-margin-top: 6rem; overflow-wrap: anywhere; }
     .lignes-ecoles > .choix::after { grid-row: 1 / 4; }
     .lignes-ecoles > .choix:hover strong { text-decoration: underline; }
@@ -431,8 +432,8 @@
     @media (min-width: 40rem) { .qui-ou > div { grid-template-columns: 8.5rem minmax(0, 1fr); } }
     .app main .suites { margin: 0; padding-left: 1.1rem; list-style: disc; }
     .app main .suites > li { margin: 0; padding: .2rem 0; border: 0; }
-    .choix-fonction label { margin: 0; display: flex; gap: .6rem; align-items: flex-start; min-height: 2.75rem; padding-block: .5rem; font-weight: 400; }
-    .choix-fonction label > input { flex: none; margin-top: .3rem; }
+    .choix-fonction { margin-top: .85rem; }
+    .choix-fonction label { margin: 0; font-weight: 400; }
 
     /* Les relais : un nom à gauche, un montant à droite, toujours sur la même colonne. */
     .app main :is(.lignes-relais, .ecritures) { margin: .5rem 0 1rem; padding: 0; list-style: none; border-bottom: 1px solid var(--trait); }

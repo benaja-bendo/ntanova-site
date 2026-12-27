@@ -8,7 +8,7 @@
         </div>
     @empty
         <h2>Mes écoles</h2>
-        <p>Aucun accès actif. Vous pouvez accepter une invitation adressée à votre compte.</p>
+        <x-ui.vide>Aucun accès actif. Vous pouvez accepter une invitation adressée à votre compte.</x-ui.vide>
         <p><a class="lien-compte" href="{{ route('mon-compte') }}#invitations">Voir mes invitations</a></p>
     @endforelse
     @if ($administration || $relais)

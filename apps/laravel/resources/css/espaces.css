@@ -344,6 +344,8 @@
         cursor: pointer;
     }
     .rapprochement label input { margin-top: .15rem; }
+    /* Ces choix sont des cartes : la case y tient sa propre colonne. */
+    :is(.rapprochement, .periodes, .jours, .appel, .modeles-acces) label > input:first-child { position: static; }
     .rapprochement label img { display: block; width: 100%; max-width: 18rem; height: auto; margin-top: .5rem; border-radius: var(--rayon-s); }
     .rapprochement label:has(:checked) { border-color: var(--marque); background: var(--fond-appui); }
     /* Ce qui manque encore, au-dessus du bouton touché : chaque ligne mène à son champ. */
