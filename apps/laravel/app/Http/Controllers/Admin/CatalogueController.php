@@ -2,8 +2,10 @@
 
 namespace App\Http\Controllers\Admin;
 
+use App\Actions\Ecoles\ComparerFiches;
 use App\Actions\Ecoles\DeplacerSite;
 use App\Actions\Ecoles\DiagnostiquerManquesSite;
+use App\Actions\Ecoles\FusionnerBrouillons;
 use App\Actions\Ecoles\ReconnaitreEcole;
 use App\Actions\Ecoles\SimulerOperationStructurelle;
 use App\Actions\Ecoles\VerifierRepresentationSite;
@@ -150,6 +152,8 @@ final class CatalogueController extends Controller
         RaconterChangement $raconter,
         ReconnaitreEcole $reconnaitre,
         DeplacerSite $deplacer,
+        FusionnerBrouillons $fusionner,
+        ComparerFiches $comparer,
     ): View {
         $site->load('institution');
         // Avant tout le reste : la page publique et le diagnostic lisent les mêmes formations, une seule fois.
@@ -201,8 +205,8 @@ final class CatalogueController extends Controller
 
         $ciblesSites = Campus::query()
             ->whereKeyNot($site->id)->whereHas('institution')->with('institution:id,name')
-            ->when($simTerme !== '', fn ($q) => $q->whereHas('institution', fn ($e) => $e->whereRaw('strpos('.TexteRecherche::sql('name').', ?) > 0', [$simTerme]))
-                ->orWhereRaw('strpos('.TexteRecherche::sql("coalesce(city,'') || ' ' || coalesce(label,'')").', ?) > 0', [$simTerme]))
+            ->when($simTerme !== '', fn ($q) => $q->where(fn ($ou) => $ou->whereHas('institution', fn ($e) => $e->whereRaw('strpos('.TexteRecherche::sql('name').', ?) > 0', [$simTerme]))
+                ->orWhereRaw('strpos('.TexteRecherche::sql("coalesce(city,'') || ' ' || coalesce(label,'')").', ?) > 0', [$simTerme])))
             ->orderByDesc('updated_at')->orderBy('id')->limit(20)->get();
 
         $simulation = null;
@@ -224,6 +228,14 @@ final class CatalogueController extends Controller
             'lieux' => $arrivee ? $reconnaitre->lieux($arrivee, $site) : [],
             'changements' => $arrivee ? DeplacerSite::changements($site, $arrivee) : [],
             'retour' => $peutDeplacer ? $deplacer->retour($site) : null,
+        ];
+
+        // Réunir deux fiches : ce que chacune dit, ce qui a déjà été payé, et le retour s'il est encore possible.
+        $autre = $simulation !== null && $simOperation === 'fusionner_sites' && $cibleSite->id !== $site->id ? $cibleSite : null;
+        $fusion = [
+            'reste' => $autre,
+            ...($autre ? $comparer->handle($site, $autre, $peutVoirContactsPrives) + ['gains' => FusionnerBrouillons::gains([$site->id, $autre->id]), 'photos' => $reconnaitre->photos([$site->id, $autre->id])] : []),
+            'retour' => $peutDeplacer ? $fusionner->retour($site) : null,
         ];
 
         $peutNoterOui = $request->user()->peutEnInterne('publier_sans_compte');
@@ -254,6 +266,7 @@ final class CatalogueController extends Controller
             'simulation',
             'peutDeplacer',
             'deplacement',
+            'fusion',
         ));
     }
 

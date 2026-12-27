@@ -312,7 +312,7 @@ test('toutes les pages des espaces sont à deux clics du menu, ou s’ouvrent de
         'admin.gouvernance.voir' => 'admin.gouvernance.index', 'admin.messages.detail' => 'admin.messages.index',
         'admin.rubriques.apercu' => 'admin.rubriques.index', 'admin.rubriques.ma-page' => 'admin.rubriques.index',
         'admin.rubriques.apercu-famille' => 'admin.rubriques.index', 'admin.rubriques.site' => 'admin.rubriques.index',
-        'admin.signalements.examiner' => 'admin.signalements.index', 'admin.signalements.photo' => 'admin.signalements.index',
+        'admin.catalogue.photo' => 'admin.catalogue.index', 'admin.signalements.examiner' => 'admin.signalements.index', 'admin.signalements.photo' => 'admin.signalements.index',
         'admin.relais.voir' => 'admin.relais', 'admin.utilisateurs.voir' => 'admin.utilisateurs.index', 'admin.relire' => 'admin.utilisateurs.index', 'admin.paie.index' => 'admin.relais',
         'dialogue.ecrire' => 'dialogue.index', 'dialogue.lire' => 'dialogue.index', 'acces.consequences' => 'acces.index',
         'mon-compte.adresse.confirmer' => 'mon-compte', 'ecole.choisir' => 'mon-compte', 'archives.document' => 'mon-compte.espaces', 'archives.voir' => 'mon-compte.espaces',

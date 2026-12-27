@@ -3,6 +3,7 @@
 namespace App\Actions\Pilotage;
 
 use App\Actions\Ecoles\DeplacerSite;
+use App\Actions\Ecoles\FusionnerBrouillons;
 use App\Actions\Formations\ElementFormation;
 use App\Actions\Pages\ChangerPublication;
 use App\Actions\Pages\RetirerAncienneValeur;
@@ -34,7 +35,7 @@ use Spatie\Activitylog\Models\Activity;
 final class RaconterChangement
 {
     /** Ce que NTanova fait de la page entière, ou de l'école à laquelle elle appartient, sans demande à suivre. */
-    public const PAGE = ['retirer', ChangerPublication::RETIREE_SUR_DEMANDE, 'rouvrir', DeplacerSite::FAIT, DeplacerSite::ANNULE];
+    public const PAGE = ['retirer', ChangerPublication::RETIREE_SUR_DEMANDE, 'rouvrir', DeplacerSite::FAIT, DeplacerSite::ANNULE, ...FusionnerBrouillons::GESTES];
 
     /** @var array<string, string>|null  les noms, ou rien quand la personne n'a pas le droit de les lire */
     private ?array $noms = null;
@@ -86,12 +87,25 @@ final class RaconterChangement
         ], RetirerAncienneValeur::relire($ids));
         $pages = DB::table('publication_decisions')->whereIn('id', $ids)->whereIn('action', self::PAGE)->get()->mapWithKeys(fn (object $ligne): array => [(int) $ligne->id => [
             'site' => $ligne->campus_id, 'action' => $ligne->action, 'acteur' => $ligne->actor_id, 'date' => $ligne->created_at, 'ecole' => false, 'motif' => self::ouvrir($ligne->reason),
-            ...in_array($ligne->action, [DeplacerSite::FAIT, DeplacerSite::ANNULE], true)
-                ? ['titre' => 'École de ce lieu', 'detail' => implode(' → ', self::ouvrir($ligne->private_snapshot)['noms'] ?? [])] : ['titre' => 'Page entière', 'detail' => ''],
+            ...self::rangement($ligne),
         ]])->all();
         $toutes = $anciennes + $pages;
 
         return array_combine(array_keys($toutes), array_map(fn (int $id, array $une): array => ['id' => $id] + $une, array_keys($toutes), $toutes));
+    }
+
+    /** @return array{titre: string, detail: string} */
+    private static function rangement(object $ligne): array
+    {
+        $fusion = in_array($ligne->action, FusionnerBrouillons::GESTES, true);
+        if (! $fusion && ! in_array($ligne->action, [DeplacerSite::FAIT, DeplacerSite::ANNULE], true)) {
+            return ['titre' => 'Page entière', 'detail' => ''];
+        }
+        $note = self::ouvrir($ligne->private_snapshot);
+        $noms = $note['noms'] ?? [];
+
+        return $fusion ? ['titre' => 'Deux fiches de la même école', 'detail' => implode(' ', [implode(' et ', array_map(fn (string $nom): string => '« '.$nom.' »', $noms)).'.', ...($note['choix'] ?? [])])]
+            : ['titre' => 'École de ce lieu', 'detail' => implode(' → ', $noms)];
     }
 
     /** @return array<int, Decision> Les dernières d'une école. */
@@ -109,12 +123,15 @@ final class RaconterChangement
     {
         $qui = $this->qui($une['acteur'], $une['ecole']);
 
-        return ['quoi' => $une['titre'], 'detail' => $une['detail'], 'pourquoi' => $this->publier ? $une['motif'] : '', 'sansRaison' => false, 'pastille' => in_array($une['action'], ['rouvrir', DeplacerSite::FAIT, DeplacerSite::ANNULE], true) ? 'pastille-attente' : 'pastille-incomplet',
+        return ['quoi' => $une['titre'], 'detail' => $une['detail'], 'pourquoi' => $this->publier ? $une['motif'] : '', 'sansRaison' => false, 'pastille' => in_array($une['action'], ['rouvrir', DeplacerSite::FAIT, DeplacerSite::ANNULE, ...FusionnerBrouillons::GESTES], true) ? 'pastille-attente' : 'pastille-incomplet',
             'phrase' => match ($une['action']) {
                 'ancienne' => $qui.' l’a retiré de la page.',
                 'rouvrir' => $qui.' a repris la page en brouillon.',
                 DeplacerSite::FAIT => $qui.' a déplacé ce lieu dans une autre école.',
                 DeplacerSite::ANNULE => $qui.' a annulé le déplacement.',
+                FusionnerBrouillons::FAIT => $qui.' a réuni ces deux fiches : celle-ci reste.',
+                FusionnerBrouillons::RANGEE => $qui.' a rangé cette fiche avec l’autre.',
+                FusionnerBrouillons::ANNULE, FusionnerBrouillons::SORTIE => $qui.' a annulé la fusion.',
                 ChangerPublication::RETIREE_SUR_DEMANDE => $qui.' a retiré la page, à la demande d’une personne vérifiée.',
                 default => $qui.' a retiré la page.',
             },
@@ -123,6 +140,10 @@ final class RaconterChangement
                 'rouvrir' => 'Reprise en brouillon',
                 DeplacerSite::FAIT => 'Lieu déplacé',
                 DeplacerSite::ANNULE => 'Déplacement annulé',
+                FusionnerBrouillons::FAIT => 'Fiches réunies',
+                FusionnerBrouillons::RANGEE => 'Fiche rangée',
+                FusionnerBrouillons::ANNULE => 'Fusion annulée',
+                FusionnerBrouillons::SORTIE => 'Fiche ressortie',
                 default => 'Page retirée',
             }];
     }

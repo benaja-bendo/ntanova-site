@@ -2,6 +2,7 @@
 
 namespace App\Actions\Messages;
 
+use App\Actions\Ecoles\FusionnerBrouillons;
 use App\Models\Campus;
 use App\Models\PublicRequest;
 use App\Models\User;
@@ -177,7 +178,8 @@ final readonly class Traiter
         if ($numero && ! $site) {
             throw new DomainException('Aucune école ne porte ce numéro.');
         }
-        $message->campus_id = $site?->id;
+        // Le numéro d'une fiche rangée avec une autre désigne celle qui reste.
+        $message->campus_id = $site?->trashed() ? FusionnerBrouillons::suite($site->id) ?? $site->id : $site?->id;
     }
 
     /**

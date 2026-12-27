@@ -284,6 +284,18 @@ final class ReconnaitreEcole
     }
 
     /**
+     * La photo la plus parlante de chaque fiche, même en brouillon : celle de la page, sinon l'enseigne prise par un relais.
+     *
+     * @param  list<string>  $sites
+     * @return array<string, ?string>
+     */
+    public function photos(array $sites): array
+    {
+        return array_column(array_map(fn (array $une): array => ['id' => $une['site']->id, 'photo' => $une['photo']],
+            $this->presenter(array_fill_keys($sites, ['raisons' => [], 'identique' => false, 'meme_ecole' => false, 'poids' => 0]))), 'photo', 'id');
+    }
+
+    /**
      * @param  array<string,array{raisons:list<string>,identique:bool,meme_ecole:bool,poids:int}>  $trouves
      * @return list<Proche>
      */

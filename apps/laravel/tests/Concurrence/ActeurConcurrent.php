@@ -6,6 +6,7 @@ use App\Actions\Dialogue\TraiterQuestion;
 use App\Actions\Ecoles\AdapterFonction;
 use App\Actions\Ecoles\DeplacerSite;
 use App\Actions\Ecoles\ExaminerSignalement;
+use App\Actions\Ecoles\FusionnerBrouillons;
 use App\Actions\Formations\PublierFormation;
 use App\Actions\Gouvernance\NommerDirection;
 use App\Actions\Gouvernance\TraiterLitige;
@@ -98,6 +99,7 @@ class ActeurConcurrent
             )->id],
             'deplacer-site' => ['fait' => app(DeplacerSite::class)->handle(User::findOrFail($a['acteur']), $a['site'], $a['ecole'], $a['version'], 'Rangé dans la mauvaise école') === null],
             'annuler-deplacement' => ['fait' => app(DeplacerSite::class)->annuler(User::findOrFail($a['acteur']), $a['site'], $a['version'], 'C’était la bonne') === null],
+            'fusionner' => ['fait' => app(FusionnerBrouillons::class)->handle(User::findOrFail($a['acteur']), $a['range'], $a['reste'], $a['preuve'], [], 'Même école') === null],
             'rattacher-releve' => ['fait' => app(ExaminerSignalement::class)->handle(User::findOrFail($a['auteur']), $a['item'], ['revision' => 1, 'geste' => 'rattacher', 'message' => 'Vérifié', 'site' => $a['site'], 'compare' => 1], true) !== null],
             'ouvrir-desaccord' => ['fait' => app(TraiterLitige::class)->ouvrir(User::findOrFail($a['acteur']), $a['ecole'], $a['site'], 'Deux personnes disent diriger l’école.') === null],
             'publier-horaires' => ['fait' => app(PublierHoraires::class)->handle(User::findOrFail($a['acteur']), $a['demande'], 2) === null],

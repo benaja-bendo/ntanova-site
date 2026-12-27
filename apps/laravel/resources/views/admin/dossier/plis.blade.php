@@ -4,7 +4,7 @@
 @use('App\Support\MotsDuDossier')
 @php
     $autres = array_filter($diagnostic['manques'], fn (array $manque): bool => ! in_array($manque['cle'], ['telephone', 'frais', 'photos', 'direction'], true));
-    $simule = request()->hasAny(['sim_operation', 'sim_recherche']) || in_array(old('formulaire'), ['deplacer', 'annuler-deplacement'], true);
+    $simule = request()->hasAny(['sim_operation', 'sim_recherche']) || in_array(old('formulaire'), ['deplacer', 'annuler-deplacement', 'fusionner', 'annuler-fusion'], true);
     // Le formulaire garde d'où l'on vient.
     $visibilite = ! in_array('publier', $gestes, true) ? null : match (true) {
         $etat['enLigne'] => 'retirer',
@@ -39,7 +39,7 @@
 </details>
 
 <details class="dossier pli-dossier" @if ($simule || ($visibilite && old('geste_page') === $visibilite)) open @endif>
-    <summary>Gestes rares · {{ ['retirer' => 'Retirer la page, déplacer ce lieu', 'reprendre' => 'Reprendre la page, déplacer ce lieu'][$visibilite] ?? 'Déplacer ce lieu' }}{{ $deplacement['retour'] ? ', annuler un déplacement' : ', simuler une fusion' }}</summary>
+    <summary>Gestes rares · {{ ['retirer' => 'Retirer la page, déplacer ce lieu', 'reprendre' => 'Reprendre la page, déplacer ce lieu'][$visibilite] ?? 'Déplacer ce lieu' }}{{ match (true) { $deplacement['retour'] !== null => ', annuler un déplacement', $fusion['retour'] !== null => ', annuler une fusion', default => ', ranger un doublon' } }}</summary>
     @if ($visibilite)
         <h3>{{ $visibilite === 'retirer' ? 'Retirer la page de cette école' : 'Reprendre la page en brouillon' }}</h3>
         @include('admin.dossier.visibilite', ['mode' => $visibilite, 'second' => true])
@@ -50,8 +50,11 @@
     @if ($deplacement['retour'])
         @include('admin.dossier.retour-deplacement', $deplacement['retour'])
     @endif
+    @if ($fusion['retour'])
+        @include('admin.dossier.retour-fusion', $fusion['retour'])
+    @endif
     <div id="simulation-structurelle">
-        <h3>Déplacer ce lieu, ou simuler une fusion ou une séparation</h3>
+        <h3>Déplacer ce lieu, ranger un doublon, ou simuler une séparation</h3>
         <p class="indication">Tu lis d’abord ce que l’opération toucherait. Rien n’est modifié ici.</p>
         <form method="get" action="{{ route('admin.catalogue.site', $site) }}#simulation-structurelle">
             @foreach ($origine as [$nom, $valeur])
@@ -73,7 +76,7 @@
                     <option value="{{ $ecole->id }}" @selected(request('sim_cible_ecole') === $ecole->id)>{{ $ecole->name }}</option>
                 @endforeach
             </select>
-            <label for="sim-site">Site qui resterait (pour une fusion)</label>
+            <label for="sim-site">Fiche qui reste (pour ranger un doublon)</label>
             <select id="sim-site" name="sim_cible_site">
                 <option value="">Aucun</option>
                 @foreach ($ciblesSites as $cible)
@@ -93,10 +96,11 @@
                         <li>{{ MotsDuDossier::effet($cle) }} : <strong>{{ $nombre }}</strong></li>
                     @endforeach
                 </ul>
+                @if ($fusion['reste'])@include('admin.dossier.fusionner', $fusion)@endif
                 @if ($simulation['risques'] !== [])
-                    <h4><strong>{{ $deplacement['arrivee'] ? 'Ce qui bloque le déplacement' : 'À trancher avant de le faire' }}</strong></h4>
+                    <h4><strong>{{ match (true) { $deplacement['arrivee'] !== null => 'Ce qui bloque le déplacement', $fusion['reste'] !== null => 'Ce qui empêche de réunir ces fiches', default => 'À trancher avant de le faire' } }}</strong></h4>
                     <ul>@foreach ($simulation['risques'] as $risque)<li>{{ $risque }}</li>@endforeach</ul>
-                @else
+                @elseif (! $fusion['reste'])
                     <p>Rien ne s’y oppose aujourd’hui.</p>
                     @if ($deplacement['arrivee'])@include('admin.dossier.deplacer', $deplacement)@endif
                 @endif

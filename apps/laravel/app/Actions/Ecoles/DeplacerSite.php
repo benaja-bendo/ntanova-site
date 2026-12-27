@@ -28,19 +28,6 @@ final class DeplacerSite
 
     public const ANNULE = 'annuler_deplacement';
 
-    /** Ce qui peut arriver à un lieu depuis son déplacement. Les visites de la page ne comptent pas. */
-    private const SUIVIS = [
-        'campus_cycles' => 'les niveaux ont changé', 'campus_programs' => 'les formations ont changé', 'campus_fees' => 'les prix ont changé',
-        'campus_media' => 'les photos ont changé', 'campus_section_proposals' => 'une correction est arrivée', 'program_proposals' => 'une formation a été proposée',
-        'campus_publication_proposals' => 'une mise en ligne a été préparée', 'publication_agreements' => 'un accord a été donné',
-        'page_confirmations' => 'l’école a répondu à propos de sa page', 'school_reports' => 'un relevé ou un signalement est arrivé',
-        'field_submissions' => 'un relevé est arrivé', 'public_requests' => 'un message est arrivé', 'representation_requests' => 'quelqu’un a demandé à représenter ce lieu',
-        'access_cases' => 'une demande d’aide est arrivée', 'relay_missions' => 'une visite a été confiée à un relais', 'campus_aliases' => 'une ancienne adresse mène à ce lieu',
-    ];
-
-    /** Ces tables ne datent pas leurs changements. Un message lu n'est pas un message nouveau. */
-    private const SANS_DATE = ['field_submissions' => 'status', 'public_requests' => null, 'campus_aliases' => null];
-
     public function __construct(private readonly BlocagesDeSite $blocages) {}
 
     public function handle(User $acteur, string $site, string $arrivee, int $version, string $motif): void
@@ -189,7 +176,7 @@ final class DeplacerSite
         $lieu->page_version++;
         $lieu->save();
         DB::table('publication_decisions')->insert(['campus_id' => $lieu->id, 'actor_id' => $acteur->id, 'action' => $action, 'reason' => encrypt($motif),
-            'private_snapshot' => encrypt($avant + ['empreintes' => $this->empreintes($lieu->id)]), 'version' => $lieu->page_version, 'created_at' => now()]);
+            'private_snapshot' => encrypt($avant + ['empreintes' => SuiviDuLieu::empreintes($lieu->id)]), 'version' => $lieu->page_version, 'created_at' => now()]);
         activity('ecoles')->performedOn($lieu)->causedBy($acteur)->event($action)
             ->withProperties(['de' => $avant['de'], 'vers' => $avant['vers'], 'version' => $lieu->page_version])
             ->log($action === self::FAIT ? 'Lieu déplacé dans une autre école' : 'Déplacement du lieu annulé');
@@ -215,26 +202,12 @@ final class DeplacerSite
      */
     private function empechements(Campus $site, Institution $ecole, array $fait): array
     {
-        $arrive = array_keys(array_diff_assoc($this->empreintes($site->id), $fait['empreintes']));
-        $nouveau = $arrive !== [] ? implode(', ', array_map(fn (string $table): string => self::SUIVIS[$table], $arrive))
-            : ($site->page_version !== $fait['version'] ? 'la page a changé' : null);
+        $nouveau = implode(', ', SuiviDuLieu::nouveau($site->id, $fait['empreintes'])) ?: ($site->page_version !== $fait['version'] ? 'la page a changé' : null);
 
         return [
             ...($nouveau === null ? [] : ['Depuis le déplacement, '.$nouveau.'. Il ne s’annule plus : déplace ce lieu de nouveau si c’est nécessaire.']),
             ...$this->blocages->deplacement($site, $ecole, $fait['cle']),
         ];
-    }
-
-    /** @return array<string, string> Ce qui est relié à ce lieu, table par table. */
-    private function empreintes(string $site): array
-    {
-        $lire = function (string $table) use ($site): string {
-            $colonne = array_key_exists($table, self::SANS_DATE) ? self::SANS_DATE[$table] : 'updated_at';
-
-            return hash('sha256', DB::table($table)->where('campus_id', $site)->orderBy('id')->get(array_filter(['id', $colonne]))->toJson());
-        };
-
-        return array_map($lire, array_combine(array_keys(self::SUIVIS), array_keys(self::SUIVIS)));
     }
 
     /** @param list<string> $raisons */

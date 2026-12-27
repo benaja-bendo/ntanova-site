@@ -32,7 +32,7 @@ final class SimulerOperationStructurelle
 
     public const OPERATIONS = [
         'transferer_site' => 'Déplacer ce lieu dans une autre école',
-        'fusionner_sites' => 'Fusionner ce site avec un autre site, qui resterait',
+        'fusionner_sites' => 'Ranger cette fiche avec une autre, qui reste',
         'scinder_etablissement' => 'Séparer ce site dans un nouvel établissement',
     ];
 
@@ -140,15 +140,7 @@ final class SimulerOperationStructurelle
                 'public_number' => $cibleSite->public_number,
                 'publication' => $cibleSite->publication->value,
             ];
-            if ($source->public_number && $cibleSite->public_number && $source->public_number !== $cibleSite->public_number) {
-                $risques[] = 'Les deux pages ont chacune leur numéro (nº '.$source->public_number.' et nº '.$cibleSite->public_number.') : un seul restera, et l’autre adresse devra toujours y mener.';
-            }
-            if ($source->institution_id !== $cibleSite->institution_id) {
-                $risques[] = 'Les deux sites sont dans deux établissements différents : l’historique, les accès et les questions des familles risquent de se mélanger.';
-            }
-            if ($questions > 0) {
-                $risques[] = Enseignement::nombre($questions, 'question de famille est liée', 'questions de familles sont liées').' à ce site : à garder lisible, sans arriver à la mauvaise personne.';
-            }
+            $risques = $this->blocages->fusion($source, $cibleSite);
             $adresses['effet_adresse'] = $source->public_number
                 ? 'Le nº '.$source->public_number.' ne servirait plus : son adresse mènerait à la page qui reste ('.($cibleSite->public_number ? 'nº '.$cibleSite->public_number : 'encore en brouillon').').'
                 : 'Ce site est en brouillon, sans numéro : aucune adresse publique à garder.';

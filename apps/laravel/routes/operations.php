@@ -1,7 +1,9 @@
 <?php
 
+use App\Actions\Ecoles\FusionnerBrouillons;
 use App\Http\Controllers\Admin\CatalogueController;
 use App\Http\Controllers\Admin\DeplacementController;
+use App\Http\Controllers\Admin\FusionController;
 use App\Http\Controllers\Admin\HistoriqueController;
 use App\Http\Controllers\Admin\MissionsController;
 use App\Http\Controllers\Admin\OuiController;
@@ -10,6 +12,8 @@ use App\Http\Controllers\Admin\PublicationBrouillonController;
 use App\Http\Controllers\Admin\RelireController;
 use App\Http\Controllers\Admin\TraficController;
 use App\Http\Controllers\Admin\UtilisateursController;
+use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
 
 Route::get('/admin/trafic', TraficController::class)
@@ -42,13 +46,27 @@ Route::middleware(['auth', 'verified', 'administration:decider', 'throttle:60,1'
         Route::get('/', 'index')->name('index');
         Route::get('/ajouter', 'ajouter')->name('ajouter');
         Route::post('/', 'creer')->middleware('retour.a-traiter')->name('creer');
-        Route::get('/sites/{site}', 'site')->whereUuid('site')->name('site');
+        // L'adresse d'une fiche rangée avec une autre mène à celle qui reste.
+        Route::get('/sites/{site}', 'site')->whereUuid('site')->name('site')->missing(function (Request $request): RedirectResponse {
+            $suite = $request->user()?->peutEnInterne('decider') ? FusionnerBrouillons::suite((string) $request->route('site')) : null;
+            abort_if($suite === null, 404);
+
+            return to_route('admin.catalogue.site', $suite)->with('status', 'Cette fiche a été rangée avec celle-ci.');
+        });
     });
 
     // Décider ne suffit pas : le contrôleur et l'action demandent aussi le droit de publier.
     Route::prefix('/admin/catalogue/sites/{site}/deplacer')->whereUuid('site')->middleware('relire')->name('admin.catalogue.deplacer')->controller(DeplacementController::class)->group(function () {
         Route::post('/', 'deplacer');
         Route::post('/annuler', 'annuler')->name('.annuler');
+    });
+
+    Route::prefix('/admin/catalogue/sites/{site}')->whereUuid('site')->controller(FusionController::class)->group(function () {
+        Route::get('/photos/{media}', 'photo')->whereUuid('media')->name('admin.catalogue.photo');
+        Route::middleware('relire')->prefix('/fusionner')->name('admin.catalogue.fusionner')->group(function () {
+            Route::post('/', 'fusionner');
+            Route::post('/annuler', 'annuler')->name('.annuler');
+        });
     });
 
     Route::prefix('/admin/catalogue/sites/{site}/oui')->whereUuid('site')->name('admin.catalogue.oui.')->controller(OuiController::class)->group(function () {
