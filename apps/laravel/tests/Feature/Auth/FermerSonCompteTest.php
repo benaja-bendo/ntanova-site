@@ -2,10 +2,14 @@
 
 use App\Actions\Identite\FermerCompte;
 use App\Enums\StatutMandat;
+use App\Models\AcademicDocument;
+use App\Models\AcademicLink;
+use App\Models\AcademicResult;
 use App\Models\Campus;
 use App\Models\SchoolEnquiry;
 use App\Models\SchoolInvitation;
 use App\Models\SchoolMembership;
+use App\Models\TeachingAssignment;
 use App\Models\User;
 use App\Notifications\CompteFerme;
 use Illuminate\Support\Facades\DB;
@@ -127,4 +131,49 @@ test('un compte qui se connecte avec Google ferme sans mot de passe, et personne
     $this->post(route('mon-compte.fermer.confirmer'), ['confirmation' => 1, 'compte' => $autre->id])->assertRedirect(route('compte.ferme'));
     expect($autre->refresh()->closed_at)->toBeNull();
     $this->actingAs($autre)->get(route('compte.ferme'))->assertRedirect(route('mon-compte'));
+});
+
+test('l’effacement attend la dernière seconde du trentième jour, et ne touche que le compte échu', function () {
+    $this->freezeSecond();
+    [$parti, $revenu, $plusTard, $ouvert] = User::factory()->count(4)->create()->all();
+    ($this->fermer)($parti);
+    ($this->fermer)($revenu);
+    $echeance = now()->addDays(FermerCompte::JOURS);
+    $this->travel(1)->seconds();
+    ($this->fermer)($plusTard);
+    $lire = fn (User $qui) => (array) DB::table('users')->find($qui->id);
+    $avant = array_map($lire, [$parti, $plusTard, $ouvert]);
+
+    // Une seconde avant : rien n'est parti, et la personne peut encore revenir.
+    $this->travelTo($echeance->copy()->subSecond());
+    $this->artisan('donnees:purger')->assertSuccessful();
+    expect(array_map($lire, [$parti, $plusTard, $ouvert]))->toBe($avant);
+    $this->actingAs($revenu->refresh())->post(route('compte.rouvrir'))->assertRedirect(route('mon-compte'));
+    $rouvert = $lire($revenu);
+
+    $this->travelTo($echeance);
+    $this->artisan('donnees:purger')->assertSuccessful();
+    expect($parti->refresh())->name->toBe(FermerCompte::NOM_EFFACE)->erased_at->not->toBeNull()
+        ->and(array_map($lire, [$plusTard, $ouvert]))->toBe([$avant[1], $avant[2]])->and($lire($revenu))->toBe($rouvert);
+    // Plus de retour possible, même depuis une page restée ouverte.
+    $this->actingAs($parti)->post(route('compte.rouvrir'))->assertConflict();
+});
+
+test('un élève et un parent qui partent ne retirent rien au dossier de l’école', function () {
+    activerEssaiScolaire('professeur', 'famille');
+    ['site' => $site, 'direction' => $dir, 'inscription' => $annee, 'etudiant' => $eleve, 'lien' => $lien] = inscriptionFictive();
+    $prof = TeachingAssignment::factory()->for($annee->groupe, 'groupe')->for($dir, 'mandat')->create(['permissions' => ['saisir', 'publier']]);
+    AcademicResult::factory()->for($prof, 'auteur')->for($annee, 'inscription')->publie()->create(['score' => '14']);
+    AcademicDocument::factory()->for($annee, 'inscription')->create();
+    $famille = AcademicLink::factory()->verifie($annee, $dir)->create(['kind' => 'famille']);
+    $dossier = fn () => array_map(fn (string $table) => DB::table($table)->orderBy('id')->get()->toJson(), ['student_records', 'enrollments', 'academic_results', 'academic_documents']);
+    $avant = $dossier();
+    foreach ([$eleve, $famille->user] as $partant) {
+        ($this->fermer)($partant)->assertRedirect(route('compte.ferme'));
+    }
+    $this->travel(FermerCompte::JOURS)->days();
+    $this->artisan('donnees:purger')->assertSuccessful();
+    expect($dossier())->toBe($avant)->and($eleve->refresh()->name)->toBe(FermerCompte::NOM_EFFACE)
+        ->and(AcademicLink::query()->whereKey([$lien->id, $famille->id])->whereIn('status', AcademicLink::OUVERTS)->exists())->toBeFalse();
+    $this->actingAs($dir->user)->get(route('scolarite.gestion', [$dir, $site]))->assertOk()->assertSee($annee->dossier->alias);
 });
