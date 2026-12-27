@@ -122,6 +122,8 @@ it('le relais ne lit aucun montant, ni gain ni versement', function () {
     $this->actingAs($this->relais)->withHeader('X-Relais-Auteur', $this->relais->id);
     foreach (['/api/v1/moi', '/api/v1/moi/releves', route('relais'), route('mon-compte')] as $adresse) {
         $lu = $this->get($adresse)->assertOk()->getContent();
+        // Tirés au hasard, un identifiant, une empreinte ou le jeton de session peuvent contenir « fcfa » ou « 7531 » : eux seuls sont ôtés.
+        $lu = preg_replace(['/\b[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}\b/', '/\b[0-9a-f]{64}\b/'], '', str_replace(session()->token(), '', $lu));
         expect($lu)->not->toMatch('/7.?531|2.?468|FCFA|montant|versement|amount_xaf/iu');
     }
     expect(json_encode($releve->refresh()->dialogue, JSON_THROW_ON_ERROR))->not->toContain('7531', 'FCFA');
