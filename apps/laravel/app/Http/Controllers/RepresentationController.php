@@ -21,7 +21,7 @@ class RepresentationController extends Controller
         $declaration = isset($choix['signalement']) ? SchoolReport::query()->where('author_id', $compte->id)->where('origin', 'direction')->where('status', 'rattache')->findOrFail($choix['signalement']) : null;
         $sites = Campus::query()->with('institution')->active();
         $site = $declaration ? $sites->findOrFail($declaration->campus_id) : (isset($choix['numero']) ? $sites->publiques()->where('public_number', $choix['numero'])->firstOrFail() : null);
-        $demandes = RepresentationRequest::query()->where('user_id', $compte->id)->with(['campus.institution', 'invitation'])->latest()->orderBy('id')->paginate(10);
+        $demandes = RepresentationRequest::query()->where('user_id', $compte->id)->with(['campus.institution', 'invitation.membership.campus'])->latest()->orderBy('id')->paginate(10);
 
         return view('representation', compact('demandes', 'site', 'declaration'));
     }

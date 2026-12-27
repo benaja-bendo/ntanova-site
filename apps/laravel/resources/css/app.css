@@ -67,6 +67,16 @@
     .statut, .contexte, .attention { padding: .85rem 1rem; border-radius: var(--rayon-s); background: var(--statut-succes-fond); color: var(--statut-succes-texte); }
     .attention { background: var(--statut-attention-fond); color: var(--statut-attention-texte); }
     .contexte { margin: .5rem 0; }
+    .etapes-demande { margin: .75rem 0 1rem; padding: 0; list-style: none; counter-reset: etape; }
+    .app .etapes-demande li { border: 0; }
+    .etapes-demande li { counter-increment: etape; position: relative; padding: 0 0 1rem 2.75rem; min-height: 2.75rem; color: var(--texte-doux); }
+    .etapes-demande li:not(:last-child)::after { content: ''; position: absolute; left: .95rem; top: 2rem; bottom: 0; border-left: 2px solid var(--trait); }
+    .etapes-demande li::before { content: counter(etape); content: counter(etape) / ''; position: absolute; left: 0; top: 0; width: 1.9rem; height: 1.9rem; display: grid; place-items: center; border-radius: 50%; border: 1px solid var(--trait); font-weight: 700; }
+    .etapes-demande .faite::before { content: '✓'; content: '✓' / ''; background: var(--statut-succes-fond); color: var(--statut-succes-texte); }
+    .etapes-demande [aria-current]::before { background: var(--statut-succes-texte); color: var(--statut-succes-fond); }
+    .etapes-demande [aria-current] strong { color: var(--texte); }
+    .etapes-demande li > span { display: block; }
+    .texte-courrier { overflow-wrap: anywhere; white-space: pre-line; }
     .indication { color: var(--texte-doux); }
     /* Zones cachées d'une photo (`masques.js`) : la page ne défile pas sous le doigt qui trace. */
     .masques { margin-block: .75rem; }

@@ -11,6 +11,7 @@ use App\Models\RepresentationRequest;
 use App\Models\SchoolInvitation;
 use App\Models\SchoolMembership;
 use App\Models\User;
+use App\Notifications\ReponseRepresentation;
 use App\Support\DatesScolaires;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
@@ -55,6 +56,11 @@ class TraiterRepresentation
             $item->revision++;
             $item->save();
             $item->tracer($acteur, $geste);
+            // L'invitation a son propre courriel ; une question ou un refus n'en avaient pas.
+            if (in_array($suivant, ['precision', 'refusee'], true)) {
+                // Après la validation seulement : la relecture d'un refus joue ce geste à blanc, puis le défait.
+                DB::afterCommit(fn () => $item->user->notify(new ReponseRepresentation($item->campus->institution->name ?? 'votre école', $suivant === 'refusee')));
+            }
         }, 3);
     }
 

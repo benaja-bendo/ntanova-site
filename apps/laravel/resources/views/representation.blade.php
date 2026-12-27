@@ -2,6 +2,8 @@
     @if ($site)
         <h2>{{ $site->institution->name }}</h2>
         <p>{{ implode(' · ', array_filter([$site->nomEtVille(), $site->label ? $site->district : null])) }}</p>
+        <p><a href="{{ route('annuaire') }}">Ce n’est pas votre école ? Cherchez la bonne</a></p>
+        <p>Une demande ne donne aucun accès. NTanova vérifie chacune auprès de l’école, même quand plusieurs personnes en font une.</p>
         <form class="dossier" method="post" action="{{ route('representation.envoyer') }}">
             @csrf
             @if ($declaration)
@@ -28,12 +30,8 @@
     @forelse ($demandes as $item)
         <article class="dossier">
             <x-representation :item="$item"/>
-            @if ($item->invitation)
-                <p>Invitation · {{ $item->invitation->effectiveStatus()->libelle() }}</p>
-                @if ($item->invitation->isPending())
-                    <p><a href="{{ route('mon-compte') }}">Accepter ou refuser dans Mon compte</a></p>
-                @endif
-            @elseif (in_array($item->status,$item::OUVERTES,true))
+            <x-etapes-representation :item="$item"/>
+            @if (in_array($item->status,$item::OUVERTES,true))
                 @php($ici = old('formulaire') === $item->id)
                 <form method="post" action="{{ route('representation.reagir',$item) }}" @if ($ici) id="saisie" data-non-envoye @endif>
                     @csrf
@@ -51,4 +49,7 @@
         <x-ui.vide>Aucune demande pour le moment.</x-ui.vide>
     @endforelse
     {{ $demandes->links() }}
+    @if (config('espaces.simulation'))
+        <p><a href="{{ route('simulation.courrier') }}">Lire les courriels de démonstration</a></p>
+    @endif
 </x-mise-en-page>

@@ -1,6 +1,7 @@
 <?php
 
 use App\Actions\Invitations\InviterDansUneEcole;
+use App\Actions\Mandats\RetirerMandat;
 use App\Enums\CanalVerification;
 use App\Enums\RoleEcole;
 use App\Models\Campus;
@@ -10,6 +11,8 @@ use App\Models\SchoolInvitation;
 use App\Models\SchoolMembership;
 use App\Models\SchoolReport;
 use App\Models\User;
+use App\Notifications\ReponseRepresentation;
+use App\Support\AdressesEcole;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Notification;
@@ -128,4 +131,65 @@ test('une direction arrivée à échéance ne bloque pas la reprise de l’écol
     $this->actingAs($agent)->withSession(preuveDeSecondFacteur($agent));
     relireEtConfirmer(route('admin.representation.decider', RepresentationRequest::sole()), verificationDirection())->assertSessionHasNoErrors();
     expect(SchoolInvitation::sole()->recipient_id)->toBe($ancien->user_id);
+});
+
+test('le chemin se lit à chaque étape, et la personne apprend la suite par courriel, sans le détail', function () {
+    $site = Campus::factory()->publiee()->create(['public_slug' => 'demo', 'public_number' => 615932]);
+    $directrice = User::factory()->create();
+    $agent = agentInterne('gestionnaire_acces');
+    $page = route('representation.index');
+    $this->actingAs($directrice)->post(route('representation.envoyer'), ['numero' => '615932', 'role' => 'directeur', 'message' => 'Je dirige cette école'])->assertSessionHasNoErrors();
+    $demande = RepresentationRequest::sole();
+    $url = route('admin.representation.decider', $demande);
+    $this->get($page)->assertSeeText('Étape 2 sur 4')->assertSeeText('Vous n’avez rien à faire');
+
+    $this->actingAs($agent)->withSession(preuveDeSecondFacteur($agent))->post($url, verificationDirection(['geste' => 'preciser', 'message' => 'Depuis quelle année ?']))->assertSessionHasNoErrors();
+    Notification::assertSentTo($directrice, ReponseRepresentation::class, function (ReponseRepresentation $courriel) use ($directrice, $page): bool {
+        $message = $courriel->toMail($directrice);
+
+        return $message->actionUrl === $page && ! $courriel->refus && ! str_contains(json_encode($message->toArray(), JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR), 'Depuis quelle année');
+    });
+    $this->actingAs($directrice)->get($page)->assertSeeText('Étape 2 sur 4')->assertSeeText('NTanova attend votre réponse');
+    $this->post(route('representation.reagir', $demande), ['geste' => 'repondre', 'revision' => 2, 'message' => 'Depuis 2019'])->assertSessionHasNoErrors();
+
+    $this->actingAs($agent)->withSession(preuveDeSecondFacteur($agent));
+    relireEtConfirmer($url, verificationDirection(['revision' => 3]))->assertSessionHasNoErrors();
+    // L'invitation part avec son propre courriel : pas un second message pour la même réponse.
+    Notification::assertSentToTimes($directrice, ReponseRepresentation::class, 1);
+    $this->actingAs($directrice)->get($page)->assertSeeText('Étape 3 sur 4')->assertSeeText('Voir mon invitation')->assertDontSeeText('Ouvrir mon école');
+
+    $this->post(route('mon-compte.invitations.accepter', SchoolInvitation::sole()))->assertSessionHasNoErrors();
+    $mandat = SchoolMembership::sole();
+    $this->get($page)->assertSeeText('Étape 4 sur 4')->assertSeeText('Ouvrir mon école')->assertSee(AdressesEcole::espace($mandat), false);
+    $this->get(AdressesEcole::espace($mandat))->assertOk();
+
+    // Espace de l'école suspendu : le rôle reste, la porte est fermée. La page ne promet pas un accès qui répond « introuvable ».
+    $site->forceFill(['private_status' => 'suspendu'])->save();
+    $this->get(AdressesEcole::espace($mandat))->assertNotFound();
+    $this->get($page)->assertDontSeeText('Votre accès est ouvert')->assertDontSeeText('Ouvrir mon école')->assertDontSeeText('Refaire une demande')->assertSeeText('fermé pour le moment');
+    $site->forceFill(['private_status' => 'ouvert'])->save();
+
+    app(RetirerMandat::class)->handle($mandat, 'Erreur de personne', $agent);
+    $this->get($page)->assertOk()->assertDontSeeText('Étape')->assertDontSeeText('Ouvrir mon école')->assertSeeText('Accès · Retiré')->assertSeeText('Refaire une demande');
+});
+
+test('un refus se lit dans le compte et s’annonce par courriel, et la relecture n’envoie rien', function () {
+    $demande = RepresentationRequest::factory()->create(['campus_id' => Campus::factory()->publiee()->create(['public_slug' => 'demo', 'public_number' => 615932])->id]);
+    $agent = agentInterne('gestionnaire_acces');
+    $url = route('admin.representation.decider', $demande);
+    $this->actingAs($agent)->withSession(preuveDeSecondFacteur($agent))->post($url, ['geste' => 'refuser', 'revision' => 1, 'message' => 'L’école ne vous connaît pas'])->assertRedirect();
+    Notification::assertNothingSent();
+    relireEtConfirmer($url, ['geste' => 'refuser', 'revision' => 1, 'message' => 'L’école ne vous connaît pas'])->assertSessionHasNoErrors();
+    Notification::assertSentToTimes($demande->user, ReponseRepresentation::class, 1);
+    $this->actingAs($demande->user)->get(route('representation.index'))->assertSeeText('L’école ne vous connaît pas')->assertDontSeeText('Étape')->assertSeeText('Refaire une demande');
+    expect(SchoolMembership::count())->toBe(0);
+});
+
+test('demander une école déjà dirigée ne dit pas qui la dirige, et propose d’en changer', function () {
+    $site = Campus::factory()->publiee()->create(['public_slug' => 'demo', 'public_number' => 615932]);
+    $en_poste = SchoolMembership::factory()->directeurDuSite($site)->create();
+    $page = route('representation.index', ['numero' => '615932']);
+    $this->actingAs(User::factory()->create())->get($page)->assertOk()->assertSeeText('Une demande ne donne aucun accès')->assertSeeText('Ce n’est pas votre école ?');
+    $this->post(route('representation.envoyer'), ['numero' => '615932', 'role' => 'directeur', 'message' => 'Je dirige cette école'])->assertSessionHasNoErrors();
+    $this->get(route('representation.index'))->assertSeeText('Étape 2 sur 4')->assertDontSee($en_poste->user->name)->assertDontSee($en_poste->user->email);
 });
