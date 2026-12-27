@@ -54,10 +54,6 @@
     svg { max-width: 100%; height: auto; }
 }
 @layer components {
-    .entete { background: var(--fond-entete); color: var(--texte-sur-marque); }
-    .entete nav { max-width: 42rem; margin-inline: auto; padding: .5rem 1rem; justify-content: space-between; }
-    .entete a { color: inherit; }
-    .entete a:focus-visible { outline-color: var(--focus-sur-marque); }
     .marque { font: 700 1.5rem/1 var(--police-titre); text-decoration: none; }
     .marque span { color: var(--accent); }
     .choix, .dossier { display: block; background: var(--fond-releve); border: 1px solid var(--trait); border-radius: var(--rayon-m); padding: 1rem; margin-block: .75rem; }

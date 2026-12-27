@@ -16,11 +16,11 @@
     <x-conflit :conflit="$conflit" :ecole="$ecole"/>
 @endif
 @if ($ouverte)
-    <x-comparaison :comparaison="$element->comparer($item, $site)"/>
+    <x-comparaison :comparaison="$element->comparer($item, $site)" :niveau="3"/>
 @else
     <details>
         <summary>Lire cette demande en entier</summary>
-        <x-comparaison :comparaison="$element->comparer($item, $site)"/>
+        <x-comparaison :comparaison="$element->comparer($item, $site)" :niveau="3"/>
     </details>
 @endif
 @foreach ($item->dialogue ?? [] as $message)

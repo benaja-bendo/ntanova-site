@@ -42,12 +42,12 @@
     .app main { max-width: 79.75rem; margin: 0; padding: .5rem 2.375rem 3.5rem; }
     .app:has(.haut > .etroit) main { padding-top: 1.75rem; }
     /* Un texte ou un formulaire garde une ligne lisible ; seules les grilles prennent toute la place. */
-    .app main > :not(.places, .ma-page, .grille-annuaire, .a-traiter, .tete-dossier, .dossier-ecole, .prive-dossier, .pli-dossier, .tete-ecole, .accueil-ecole, .examen-releve) { max-width: 46rem; }
+    .app main > :not(.places, .ma-page, .a-traiter, .tete-dossier, .dossier-ecole, .prive-dossier, .pli-dossier, .tete-ecole, .accueil-ecole, .examen-releve) { max-width: 46rem; }
     .app main > :not(.places) > .places { max-width: none; }
     .app h1 { font-size: 2.125rem; }
     .app h2 { font-size: 1.375rem; }
     .app h3 { font-size: 1.125rem; }
-    .app :is(.dossier, .carte-ecole-hub) > :is(h2, h3, h4, p, dl, form, label):first-child, .app .dossier > form:first-child > :is(h2, h3, h4, p, label):first-of-type { margin-top: 0; }
+    .app .dossier > :is(h2, h3, h4, p, dl, form, label):first-child, .app .dossier > form:first-child > :is(h2, h3, h4, p, label):first-of-type { margin-top: 0; }
     .app .dossier { border-radius: 1.0625rem; padding: 1.125rem; }
     .app main :is(button, .action, .action-secondaire) { min-height: 3rem; border-radius: .625rem; }
     .app .menu-local h2 { font-size: .875rem; }
@@ -511,7 +511,7 @@
         .app .cote > .marque { font-size: 1.1rem; white-space: nowrap; }
         .app .haut { grid-area: 2 / 1; justify-content: flex-start; padding: 0 1rem; }
         .app .droite { grid-area: 4 / 1; }
-        .champs-paires { grid-template-columns: minmax(0, 1fr); }
+        .champs-paires, .app .tete-dossier, .tete-ecole { grid-template-columns: minmax(0, 1fr); }
     }
     @media (max-width: 47.99rem) {
         .haut-recherche > a { display: none; }

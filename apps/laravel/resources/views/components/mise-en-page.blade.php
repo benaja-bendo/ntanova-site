@@ -27,7 +27,7 @@
         @if ($cadre)@vite(['resources/js/manque.js', 'resources/js/revenir.js'])@endif
         @if ($errors->any())@vite('resources/js/erreur-visible.js')@endif
     </head>
-    <body @class(['app' => $cadre, 'annuaire' => $public, 'personnel' => request()->routeIs('mon-compte')]) @if ($cadre?->espace === 'admin') data-tutoie @endif>
+    <body @class(['app' => $cadre, 'personnel' => request()->routeIs('mon-compte')]) @if ($cadre?->espace === 'admin') data-tutoie @endif>
         <a class="evitement" href="#contenu">Aller au contenu</a>
         @if ($cadre)
             <x-ui.cadre :cadre="$cadre">

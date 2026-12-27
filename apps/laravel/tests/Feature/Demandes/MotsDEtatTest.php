@@ -13,10 +13,22 @@ use App\Models\PageProposal;
 use App\Models\ProgramProposal;
 use App\Models\PublicationAgreement;
 use App\Models\SchoolMembership;
+use Dom\HTMLDocument;
 
 /*
  * Un état, un mot pour l'école et un mot pour NTanova, les mêmes sur tous les écrans et pour toutes les demandes.
  */
+
+/** Un lecteur d'écran passe de titre en titre : aucun niveau ne manque entre deux. */
+function titresSansSaut(string $html, string $ecran): void
+{
+    $avant = 0;
+    foreach (HTMLDocument::createFromString($html, LIBXML_NOERROR)->querySelectorAll('main :is(h1, h2, h3, h4)') as $titre) {
+        $niveau = (int) substr($titre->localName, 1);
+        expect($niveau)->toBeLessThanOrEqual($avant + 1, $ecran.' : « '.trim($titre->textContent).' »');
+        $avant = $niveau;
+    }
+}
 
 test('chaque sorte de demande dit le même état avec le même mot', function (string $etat, string $ecole, string $administration) {
     foreach ([CampusSectionProposal::class, ProgramProposal::class, PageProposal::class] as $modele) {
@@ -89,7 +101,8 @@ test('la même demande porte le même mot sur chaque écran, de l’envoi à la 
         $this->flushSession();
         foreach ([route('ecole.page.hub', $numero), route('ecole.page.rubrique', [$numero, 'mot-de-la-direction']), route('ecole.page.formations', $numero),
             route('ecole.page.historique', $numero), route('horaires.fiche', [$direction, $site])] as $ecran) {
-            $this->actingAs($direction->user)->get($ecran)->assertOk()->assertSeeText($ecole)->assertDontSeeText($administration);
+            $page = $this->actingAs($direction->user)->get($ecran)->assertOk()->assertSeeText($ecole)->assertDontSeeText($administration);
+            titresSansSaut($page->getContent(), $ecran);
             foreach (['En cours de vérification', 'En attente de relecture', 'en attente de mise en ligne', ...$jamais] as $ancien) {
                 $this->get($ecran)->assertDontSeeText($ancien);
             }
@@ -97,6 +110,7 @@ test('la même demande porte le même mot sur chaque écran, de l’envoi à la 
         foreach ([route('admin.rubriques.site', [$site, 'mot_direction']), route('admin.rubriques.index'), route('admin.formations.site', $site),
             route('admin.formations.index'), route('admin.rubriques.ma-page', $site), route('admin.historique'), route('admin.relecture')] as $ecran) {
             $page = $this->actingAs($agent)->withSession(preuveDeSecondFacteur($agent))->get($ecran)->assertOk()->assertSeeText($administration);
+            titresSansSaut($page->getContent(), $ecran);
             foreach (['Envoyée à NTanova', 'En cours de vérification', 'En attente de relecture', 'en attente de mise en ligne', ...$jamais] as $ancien) {
                 $page->assertDontSeeText($ancien);
             }

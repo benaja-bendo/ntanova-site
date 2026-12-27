@@ -40,6 +40,9 @@ test('une personne lit ce qui part et ce qui reste, ferme son compte, et son aut
 
     ($this->fermer)($compte, ['mot_de_passe' => 'faux'])->assertSessionHasErrors('mot_de_passe');
     ($this->fermer)($compte, ['confirmation' => 0])->assertSessionHasErrors('confirmation');
+    // L'erreur se lit une fois, sous sa case, et pas aussi en tête de la page.
+    $page = $this->from(route('mon-compte.fermer'))->followingRedirects()->post(route('mon-compte.fermer.confirmer'), ['mot_de_passe' => 'password']);
+    expect(substr_count($page->getContent(), 'Cochez la case pour confirmer.'))->toBe(1);
     expect($compte->refresh()->closed_at)->toBeNull()->and($mandat->refresh()->status)->toBe(StatutMandat::Actif);
 
     ($this->fermer)($compte)->assertRedirect(route('compte.ferme'));
