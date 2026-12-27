@@ -222,5 +222,5 @@
         </form>
     @endif
 
-    <p><a class="lien-compte" href="{{ route('aide.index') }}">Besoin d’aide ou de fermer mon compte</a></p>
+    <p><a class="lien-compte" href="{{ route('aide.index') }}">Demander de l’aide</a> <a class="lien-compte" href="{{ route('mon-compte.fermer') }}">Fermer mon compte</a></p>
 </x-mise-en-page>

@@ -8,6 +8,7 @@ use App\Actions\Ecoles\ExaminerSignalement;
 use App\Actions\Formations\PublierFormation;
 use App\Actions\Gouvernance\NommerDirection;
 use App\Actions\Gouvernance\TraiterLitige;
+use App\Actions\Identite\FermerCompte;
 use App\Actions\Invitations\AccepterInvitation;
 use App\Actions\Invitations\AnnulerInvitation;
 use App\Actions\Invitations\InviterDansUneEcole;
@@ -122,6 +123,7 @@ class ActeurConcurrent
             'retirer' => $this->mandat(app(RetirerMandat::class)->handle(SchoolMembership::findOrFail($a['mandat']), 'Retrait de test.', User::findOrFail($a['auteur']))),
             'retablir' => $this->mandat(app(RetablirMandat::class)->handle(SchoolMembership::findOrFail($a['mandat']), User::findOrFail($a['auteur']))),
             'adapter' => ['fonction' => app(AdapterFonction::class)->handle(User::findOrFail($a['acteur']), $a['mandat'], $a['champs'])['fonction']->getKey()],
+            'fermer-compte' => ['ferme' => app(FermerCompte::class)->fermer(User::findOrFail($a['compte']))],
             'retirer-site' => ['site' => Campus::findOrFail($a['site'])->update(['publication' => Publication::Retiree, 'retired_at' => now()])],
             'supprimer-site' => ['site' => Campus::findOrFail($a['site'])->delete()],
             'supprimer-etablissement' => ['etablissement' => Institution::findOrFail($a['institution'])->delete()],

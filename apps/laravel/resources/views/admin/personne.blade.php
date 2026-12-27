@@ -1,3 +1,4 @@
+@use('App\Actions\Identite\FermerCompte')
 @use('App\Enums\Role')
 @use('App\Models\AccessCase')
 @use('App\Support\AccesEnPhrases')
@@ -12,6 +13,11 @@
 @endphp
 <x-mise-en-page :titre="$personne->name" :retour="['adresse' => route('admin.utilisateurs.index', array_filter(['liste' => $liste])), 'libelle' => 'Personnes']">
     <p class="indication">{{ $personne->email }} · {{ $personne->email_verified_at ? 'Adresse confirmée' : 'Adresse pas encore confirmée' }} · Compte créé le {{ $jour($personne->created_at) }}</p>
+    @if ($personne->erased_at)
+        <x-ui.message>Compte fermé par la personne le {{ $jour($personne->closed_at) }}. Son nom et son adresse sont effacés.</x-ui.message>
+    @elseif ($personne->closed_at)
+        <x-ui.message>Compte fermé par la personne le {{ $jour($personne->closed_at) }}. Elle peut le rouvrir jusqu’à l’effacement de son nom, le {{ $jour(FermerCompte::effacementLe($personne)) }}.</x-ui.message>
+    @endif
     @if ($moi)<x-ui.message>C’est ton propre compte. Un autre membre de l’équipe doit changer tes accès.</x-ui.message>@endif
     @if ($rien)<x-ui.vide>Aucun accès pour le moment : cette personne a seulement un compte.</x-ui.vide>@endif
 
