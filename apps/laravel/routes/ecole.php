@@ -26,6 +26,9 @@ Route::middleware(['auth', 'verified', ChoisirMandat::class])
     ->name('ecole.page.invitations.')->group(function () {
         Route::get('/', [InvitationEcoleController::class, 'index'])->name('index');
         Route::post('/', [InvitationEcoleController::class, 'store'])->name('store');
+        Route::get('/plusieurs', [InvitationEcoleController::class, 'plusieurs'])->name('plusieurs');
+        Route::post('/plusieurs/verifier', [InvitationEcoleController::class, 'verifier'])->name('plusieurs.verifier');
+        Route::post('/plusieurs', [InvitationEcoleController::class, 'envoyer'])->name('plusieurs.envoyer');
         Route::post('/{invitation}/annuler', [InvitationEcoleController::class, 'annuler'])->whereUuid('invitation')->name('annuler');
         Route::post('/{invitation}/renvoyer', [InvitationEcoleController::class, 'renvoyer'])->whereUuid('invitation')->name('renvoyer');
     });
@@ -33,6 +36,9 @@ Route::middleware(['auth', 'verified', ChoisirMandat::class])
 Route::middleware(['auth', 'verified', ChoisirMandat::class])->prefix('mon-ecole/invitations')->name('ecole.invitations.')->group(function () {
     Route::get('/', [InvitationEcoleController::class, 'index'])->name('index');
     Route::post('/', [InvitationEcoleController::class, 'store'])->name('store');
+    Route::get('/plusieurs', [InvitationEcoleController::class, 'plusieurs'])->name('plusieurs');
+    Route::post('/plusieurs/verifier', [InvitationEcoleController::class, 'verifier'])->name('plusieurs.verifier');
+    Route::post('/plusieurs', [InvitationEcoleController::class, 'envoyer'])->name('plusieurs.envoyer');
     Route::post('/{invitation}/annuler', [InvitationEcoleController::class, 'annuler'])->whereUuid('invitation')->name('annuler');
     Route::post('/{invitation}/renvoyer', [InvitationEcoleController::class, 'renvoyer'])->whereUuid('invitation')->name('renvoyer');
 });

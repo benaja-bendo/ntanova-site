@@ -54,9 +54,15 @@ class SchoolFunction extends Model
     /** Le modèle tel quel, sur un lieu : l'invitation le propose déjà sous son propre nom. */
     public function estLeModele(): bool
     {
+        return $this->template !== 'lecture' && $this->intacte();
+    }
+
+    /** Personne n'a changé ce modèle depuis qu'il a été posé sur ce lieu. */
+    public function intacte(): bool
+    {
         $modele = self::MODELES[$this->template] ?? null;
 
-        return $modele !== null && $this->campus_id !== null && $this->template !== 'lecture' && $this->name === $modele['nom']
+        return $modele !== null && $this->campus_id !== null && $this->name === $modele['nom']
             && count($this->permissions) === count($modele['permissions']) && array_diff($this->permissions, $modele['permissions']) === [];
     }
 

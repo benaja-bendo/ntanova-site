@@ -41,7 +41,8 @@ trait GesteInvitation
      */
     protected function destinataireConfirme(User $compte): User
     {
-        $reel = User::query()->find($compte->getKey());
+        // Le compte est tenu d'abord : il ne peut pas se fermer pendant qu'il répond.
+        $reel = User::query()->lockForUpdate()->find($compte->getKey());
 
         if ($reel === null || $reel->email_verified_at === null) {
             throw InvitationImpossible::adresseNonConfirmee();

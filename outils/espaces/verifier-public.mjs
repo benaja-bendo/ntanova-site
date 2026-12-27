@@ -96,13 +96,14 @@ async function demandes(p, autre) {
   await bouton(p, 'Demander la vérification').click();
   await p.getByText(/Aucun accès n’est encore ouvert/).waitFor();
   await lien(p, 'Mon compte').click();
+  await p.getByText('Autres demandes', { exact: true }).click();
   await lien(p, 'Devenir relais ou suivre ma candidature').click();
   await p.locator('input[name=accord]').check();
   await bouton(p, 'Présenter ma candidature').click();
   await p.getByText(/Candidature reçue/).waitFor();
   await p.goto(site + '/compte/');
   assert.equal(new URL(p.url()).pathname, '/mon-compte');
-  await p.getByText(/Aucun accès actif/).waitFor();
+  await p.getByRole('heading', { name: 'Mes réglages' }).waitFor();
   assert.equal(await p.locator('#espaces .choix').count(), 0);
   await p.goto(site + '/mon-ecole/');
   assert.equal(new URL(p.url()).origin, ecole);

@@ -1,6 +1,6 @@
 <x-mise-en-page titre="Plus">
     <div class="places">
-        <x-ui.place :href="route('mon-compte').'#securite'" nom="Sécurité" detail="Mot de passe, adresse et double vérification" icone="acces"/>
+        <x-ui.place :href="route('mon-compte').'#securite'" nom="Mes réglages" detail="Nom, adresse, mot de passe et sécurité" icone="acces"/>
         <x-ui.place :href="route('aide.index')" nom="Aide" detail="Retrouver un accès ou fermer mon compte" icone="message"/>
         <x-ui.place :href="route('accueil')" nom="Voir le site public" detail="Chercher une école ou une formation" icone="oeil"/>
         <x-ui.place :href="route('contact')" nom="Contacter NTanova" icone="telephone"/>

@@ -53,9 +53,9 @@ final class BilanDesRelais
     public function historique(string $relais): LengthAwarePaginator
     {
         $gains = RelayPayoutCredit::query()->where('relay_id', $relais)
-            ->selectRaw("id, 'gain' as sorte, amount_xaf, earned_on as jour, reason as texte, null as reference, created_at, cancelled_at, cancel_reason");
+            ->selectRaw("id, 'gain' as sorte, amount_xaf, earned_on as jour, reason as texte, null as reference, created_at, cancelled_at, cancel_reason, origin, (select name from users where users.id = source_reviewed_by) as relu_par");
         $versements = RelayPayoutTransfer::query()->where('relay_id', $relais)
-            ->selectRaw("id, 'versement' as sorte, amount_xaf, paid_on as jour, note as texte, reference, created_at, cancelled_at, cancel_reason");
+            ->selectRaw("id, 'versement' as sorte, amount_xaf, paid_on as jour, note as texte, reference, created_at, cancelled_at, cancel_reason, null as origin, null as relu_par");
 
         return DB::query()->fromSub($gains->toBase()->unionAll($versements->toBase()), 'ecritures')
             ->orderByDesc('jour')->orderByDesc('created_at')->orderByDesc('id')->paginate(15, ['*'], 'historique');

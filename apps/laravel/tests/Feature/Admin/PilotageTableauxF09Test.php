@@ -83,9 +83,8 @@ it('F09.1 : chaque nombre de l’accueil concorde avec sa liste, et les soldes i
     expect($lu['nombres'])->toBe(['tout' => 3, 'relire' => 1, 'publier' => 0, 'verifier' => 2, 'messages' => 0])
         ->and($lu['lignes']->pluck('cle')->map(fn (string $cle): string => explode('.', $cle)[0])->all())->toBe(['rubriques', 'releves', 'candidatures']);
 
-    // Les brouillons, les missions et le solde ont leur page.
+    // Les brouillons et le solde ont leur page ; une visite confiée n'en a plus.
     ouvrirEnInterne($admin, route('admin.catalogue.index', ['statut' => 'brouillon']))->assertOk()->assertSeeText('1 lieu');
-    $this->get(route('admin.missions.index', ['statut' => 'ouverte']))->assertOk()->assertSeeText('Vérifier le site');
     $this->get(route('admin.paie.index'))->assertRedirect(route('admin.relais').'#a-payer');
     $this->get(route('admin.relais'))->assertOk()->assertSeeText("Il reste 600\u{A0}FCFA à verser à 1 relais.");
 

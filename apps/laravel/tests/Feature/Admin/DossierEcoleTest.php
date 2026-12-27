@@ -786,8 +786,8 @@ test('avant de relancer l’école, le dossier dit chez qui est la suite', funct
 })->with([
     'chez lui' => [fn (Campus $site) => rubriqueATraiter('envoyee', ['site' => $site]), 'Une demande est déjà à traiter', 'C’est à l’école'],
     'chez l’école' => [fn (Campus $site) => rubriqueATraiter('precision', ['site' => $site]), 'C’est à l’école de répondre', 'Une demande est déjà à traiter'],
-    'chez un relais' => [fn (Campus $site) => RelayMission::query()->forceCreate(['relay_id' => User::factory()->create()->id, 'campus_id' => $site->id, 'title' => 'Vérifier le lieu', 'city' => 'Pointe-Noire', 'instructions' => 'Aller voir',
-        'amount_xaf' => 0, 'assigned_by' => User::factory()->create()->id, 'status' => 'ouverte']), 'Un relais a déjà une visite à faire', 'C’est à l’école'],
+    'chez personne, malgré une ancienne visite restée ouverte' => [fn (Campus $site) => RelayMission::query()->forceCreate(['relay_id' => User::factory()->create()->id, 'campus_id' => $site->id, 'title' => 'Vérifier le lieu', 'city' => 'Pointe-Noire', 'instructions' => 'Aller voir',
+        'amount_xaf' => 0, 'assigned_by' => User::factory()->create()->id, 'status' => 'ouverte']), 'Rien n’est en cours', 'visite à faire'],
     'déjà en ligne' => [fn (Campus $site) => rubriqueATraiter('constatee', ['site' => $site]), 'L’école a un compte', 'Une demande est déjà à traiter'],
 ]);
 

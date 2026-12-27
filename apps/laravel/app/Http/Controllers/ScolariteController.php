@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Actions\Scolarite\ClassesDeLInscription;
 use App\Actions\Scolarite\InstruireRattachement;
 use App\Actions\Scolarite\ResultatsDuCours;
 use App\Http\Requests\RattachementRequest;
@@ -51,11 +52,11 @@ class ScolariteController extends Controller
         return to_route($this->role($request) === 'etudiant' ? 'scolarite.demandes' : 'famille.demandes')->with('status', 'Décision enregistrée.');
     }
 
-    public function etudiant(Request $request, string $lien, ResultatsDuCours $resultats): View
+    public function etudiant(Request $request, string $lien, ResultatsDuCours $resultats, ClassesDeLInscription $classes): View
     {
         $actif = AcademicLink::query()->courants($request->user())->with(['campus.institution', 'inscription.groupe', 'inscription.dossier'])->findOrFail($lien);
 
-        return view('scolarite.etudiant', ['lien' => $actif, ...$resultats->pourEtudiant($actif->inscription), 'documents' => $actif->inscription->documents()->valides()->get()]);
+        return view('scolarite.etudiant', ['lien' => $actif, ...$resultats->pourEtudiant($actif->inscription), 'changement' => $classes->dernierChangement(collect([$actif->enrollment_id]))->first(), 'documents' => $actif->inscription->documents()->valides()->get()]);
     }
 
     public function document(Request $request, string $lien, string $document): Response

@@ -56,7 +56,9 @@
 
         <section class="ed-section" id="compte-et-ecoles">
             <h2>Votre compte et l’espace école</h2>
-            <p>Votre adresse de connexion, votre identifiant et votre nom d’affichage servent à vous reconnaître et à vérifier vos accès. Le compte reste privé pendant son utilisation. Vous pouvez demander son effacement. Ouvrir un compte n’accorde aucun droit sur une école.</p>
+            <p>Votre adresse de connexion, votre identifiant et votre nom d’affichage servent à vous reconnaître et à vérifier vos accès. Le compte reste privé pendant son utilisation. Ouvrir un compte n’accorde aucun droit sur une école.</p>
+            <p>Vous pouvez fermer votre compte vous-même, depuis « Mon compte ». Il n’ouvre plus rien tout de suite. Pendant 30&nbsp;jours, vous pouvez encore le rouvrir. Ensuite, votre nom, votre adresse et vos moyens de connexion sont effacés de notre base, au passage quotidien suivant. Les sauvegardes peuvent en garder une copie jusqu’à trente jours de plus.</p>
+            <p>Les décisions prises pour une école restent avec leur date, sans votre nom. Une école garde aussi les notes et les documents de ses dossiers. Ce que vous avez écrit dans un message n’est pas modifié&nbsp;: il suit la durée de l’échange. La seule personne qui dirige une école doit d’abord faire nommer quelqu’un. Un relais règle d’abord ses relevés et ses paiements avec NTanova.</p>
             <p>Quand vous écrivez à une direction, les personnes habilitées pour le site lisent votre question dans leur espace et répondent dans votre compte. Le site ne joint automatiquement ni votre nom ni vos coordonnées. Les informations que vous écrivez dans le texte sont visibles par la direction. Vous pouvez retirer la question de sa boîte de réception depuis votre compte. Les échanges clos ou retirés sont effacés automatiquement 12&nbsp;mois après leur clôture ou leur retrait.</p>
             <p>Vous pouvez choisir l’option «&nbsp;Rester connecté&nbsp;» pendant 30&nbsp;jours pour les comptes visiteurs, écoles et relais. L’administration reste limitée à 2&nbsp;heures avec double vérification. Sur un téléphone partagé, déconnectez-vous de chaque espace privé avant de partir.</p>
         </section>
@@ -84,7 +86,7 @@
                 <a class="lien-icone" href="{{ route('contact') }}/?sujet=donnees&amp;depuis=confidentialite">Écrire à NTanova</a>
             </div>
             <p>Vous pouvez également adresser une réclamation à la Commission nationale pour la protection des données à caractère personnel (CNPD), à Brazzaville.</p>
-            <p class="note">Textes de référence de la page du 25 novembre 2026&nbsp;— loi n°&nbsp;29-2019 du 10 octobre 2019, Journal officiel n°&nbsp;45-2019, et loi n°&nbsp;5-2025 du 29 mars 2025, Journal officiel n°&nbsp;15-2025.</p>
+            <p class="note">Textes de référence de la page du 25 novembre 2026&nbsp;— loi n°&nbsp;29-2019 du 10 octobre 2019, Journal officiel n°&nbsp;45-2019, et loi n°&nbsp;5-2025 du 29 mars 2025, Journal officiel n°&nbsp;15-2025. Articles 60 (suppression) et 65 (durée de conservation) de la loi n°&nbsp;29-2019 relus dans le Journal officiel le 27 décembre 2026.</p>
         </section>
     </article>
 </x-public.page>

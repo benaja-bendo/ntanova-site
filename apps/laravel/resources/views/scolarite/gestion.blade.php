@@ -54,7 +54,35 @@
             <h3>{{ $inscription->dossier->alias }}</h3>
             <p>{{ $inscription->dossier->reference }} · {{ $inscription->groupe->libelle() }}</p>
             <p>{{ $inscription->terminee() ? 'Inscription terminée' : 'Fin de l’accès le '.$inscription->ends_at->copy()->timezone('Africa/Brazzaville')->isoFormat('Do MMMM YYYY') }}</p>
+            @if ($changement = $changements->get($inscription->id))
+                <p>En {{ $changement['apres'] }} depuis le {{ $changement['le']->copy()->timezone('Africa/Brazzaville')->isoFormat('Do MMMM YYYY') }}. Avant&nbsp;: {{ $changement['avant'] }}.</p>
+                @if ($decider && ! $inscription->terminee())<p class="indication">Une note communiquée en {{ $changement['avant'] }} ne se corrige plus et ne se retire plus&nbsp;: les professeurs de cette classe ne voient plus l’élève. Pour le faire, remettez d’abord l’élève dans cette classe.</p>@endif
+            @endif
             @if ($decider && !$inscription->terminee())
+                @php($refus = $errors->has('vers') && old('inscription') === $inscription->id)
+                <details @if ($refus) open @endif>
+                    <summary>Changer de classe</summary>
+                    @php($autres = $classes->get($inscription->school_year, collect())->where('id', '!=', $inscription->academic_group_id))
+                    @if ($autres->isEmpty())
+                        <p>Aucune autre classe pour {{ $inscription->school_year }}. Une classe apparaît ici dès qu’un élève y est inscrit.</p>
+                    @else
+                        <form method="post" action="{{ route('scolarite.classe',[$mandat,$site,$inscription]) }}">
+                            @csrf
+                            <input type="hidden" name="inscription" value="{{ $inscription->id }}">
+                            <input type="hidden" name="de" value="{{ $inscription->academic_group_id }}">
+                            @if ($refus)<x-erreur champ="vers" viser/>@endif
+                            <label>Nouvelle classe
+                                <select name="vers" required>
+                                    <option value="">Choisir</option>
+                                    @foreach ($autres as $classe)<option value="{{ $classe->id }}">{{ $classe->classe() }}</option>@endforeach
+                                </select>
+                            </label>
+                            <p>L’élève et ses parents gardent leurs accès, ses notes et ses documents. Les professeurs de {{ $inscription->groupe->classe() }} ne le verront plus, ceux de la nouvelle classe le verront. Une note déjà communiquée ne pourra plus être corrigée ni retirée&nbsp;: faites-le avant.</p>
+                            <x-ui.confirmation>Je confirme le changement de classe, à partir de maintenant.</x-ui.confirmation>
+                            <button>Changer de classe</button>
+                        </form>
+                    @endif
+                </details>
                 <details>
                     <summary>Inviter l’étudiant</summary>
                     <form method="post" action="{{ route('scolarite.inviter',[$mandat,$site,$inscription]) }}">

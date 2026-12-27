@@ -34,7 +34,7 @@ class FaireAppel
             if ($jour !== now('Africa/Brazzaville')->toDateString()) {
                 throw ValidationException::withMessages(['jour' => 'Le jour a changé. Rechargez la liste pour l’appel du jour.']);
             }
-            $cle = ['enrollment_id' => $inscription->id, 'subject' => $cours->subject, 'lesson_on' => $jour];
+            $cle = ['enrollment_id' => $inscription->id, 'academic_group_id' => $cours->academic_group_id, 'subject' => $cours->subject, 'lesson_on' => $jour];
             $appel = AttendanceRecord::query()->where($cle)->first();
             if ($appel) {
                 abort_unless($appel->present === $present && $appel->teaching_assignment_id === $cours->id, 409);
@@ -42,7 +42,7 @@ class FaireAppel
                 return $appel;
             }
             $appel = new AttendanceRecord;
-            $appel->forceFill([...$cle, 'academic_group_id' => $cours->academic_group_id, 'teaching_assignment_id' => $cours->id, 'present' => $present])->save();
+            $appel->forceFill([...$cle, 'teaching_assignment_id' => $cours->id, 'present' => $present])->save();
             activity('scolarite')->performedOn($appel)->causedBy($acteur)->event('appel')
                 ->withProperties(['affectation' => $cours->id])->log('Appel du jour');
 

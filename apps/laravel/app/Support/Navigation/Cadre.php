@@ -16,7 +16,7 @@ final readonly class Cadre
     public static function pour(Request $request, ?SchoolMembership $mandat = null, bool $public = false): ?self
     {
         $compte = $request->user();
-        if ($public || ! $compte instanceof User || ! $compte->hasVerifiedEmail()) {
+        if ($public || ! $compte instanceof User || ! $compte->hasVerifiedEmail() || $compte->closed_at !== null) {
             return null;
         }
         if ($mandat !== null) {

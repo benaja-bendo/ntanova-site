@@ -75,12 +75,6 @@ test('chaque fonction interne voit seulement ce qu’elle peut ouvrir, et tout c
             continue;
         }
         $ouverte = ouvrirEnInterne($agent, route($nom))->status() === 200;
-        // Les visites confiées à un relais ne se montrent plus : l'adresse répond encore, aucun menu n'y mène.
-        if ($nom === 'admin.missions.index') {
-            expect($proposees)->not->toContain(route($nom));
-
-            continue;
-        }
         // Ajouter une école s'ouvre depuis la liste des écoles, pas depuis un menu.
         $entree = $nom === 'admin.catalogue.ajouter' ? 'admin.catalogue.index' : $nom;
         expect(in_array(route($entree), $proposees, true))->toBe($ouverte, $nom);
@@ -122,7 +116,7 @@ test('le menu dit où l’on est, sur chaque page de l’administration', functi
         ->and($menu['Plus']['courant'])->toBe($dansPlus ? 'true' : null);
 })->with([
     ['admin.catalogue.index', 'Écoles', false], ['admin.signalements.index', 'Relais', false], ['admin.relais', 'Relais', false],
-    ['admin.missions.index', 'Relais', false], ['admin.messages.index', 'Messages', false],
+    ['admin.messages.index', 'Messages', false],
     ['admin.rubriques.index', 'Publications', true], ['admin.formations.index', 'Publications', true], ['admin.relecture', 'Publications', true],
     ['admin.accords', 'Publications', true], ['admin.publication.index', 'Publications', true], ['admin.utilisateurs.index', 'Accès', true],
     ['admin.representation.index', 'Accès', true], ['admin.gouvernance.index', 'Accès', true], ['admin.invitations.index', 'Accès', true],
@@ -318,17 +312,17 @@ test('toutes les pages des espaces sont à deux clics du menu, ou s’ouvrent de
         'mon-compte.adresse.confirmer' => 'mon-compte', 'ecole.choisir' => 'mon-compte', 'archives.document' => 'mon-compte.espaces', 'archives.voir' => 'mon-compte.espaces',
         'famille.enfant' => 'mon-compte.espaces', 'famille.avis' => 'mon-compte.espaces', 'scolarite.document' => 'mon-compte.espaces', 'promoteur.voir' => 'mon-compte.espaces',
         'ecole.page.equipe.historique' => 'ecole.page.equipe.index', 'ecole.page.questions.lire' => 'ecole.page.questions.index',
-        'ecole.page.lieux' => 'ecole.page.hub', 'ecole.page.formations.preparer' => 'ecole.page.formations', 'ecole.page.rubrique.apercu' => 'ecole.page.hub', 'ecole.page.proposee.photo' => 'ecole.page.hub',
+        'ecole.page.lieux' => 'ecole.page.hub', 'ecole.page.invitations.plusieurs' => 'ecole.page.invitations.index', 'ecole.page.formations.preparer' => 'ecole.page.formations', 'ecole.page.rubrique.apercu' => 'ecole.page.hub', 'ecole.page.proposee.photo' => 'ecole.page.hub',
     ];
     // Les mêmes pages pour une école sans numéro public : elles suivent le même menu, vérifié plus bas.
     $sansNumero = ['ecole.espace', 'ecole.plus', 'aide.direction.index', 'equipe.index', 'equipe.historique', 'fonctions.index', 'ecole.dialogue.index', 'ecole.dialogue.lire',
         'accords.index', 'accords.confirmer', 'ecole.formations.site', 'ecole.formations.preparer', 'horaires.fiche', 'ecole.ma-page', 'ecole.ma-page.apercu',
-        'ecole.ma-page.historique', 'ecole.ma-page.proposee.photo', 'ecole.rubriques.apercu', 'ecole.rubriques.site', 'ecole.invitations.index'];
+        'ecole.ma-page.historique', 'ecole.ma-page.proposee.photo', 'ecole.rubriques.apercu', 'ecole.rubriques.site', 'ecole.invitations.index', 'ecole.invitations.plusieurs'];
 
     $manquantes = [];
     foreach (Route::getRoutes()->getRoutesByMethod()['GET'] as $route) {
         $nom = (string) $route->getName();
-        if (preg_match('~^(admin|mon-compte|mon-ecole)(/|$)~', $route->uri()) !== 1 || in_array($nom, ['dialogue.ecrire.ancien', 'admin.missions.index', ...$sansNumero], true)) {
+        if (preg_match('~^(admin|mon-compte|mon-ecole)(/|$)~', $route->uri()) !== 1 || in_array($nom, ['dialogue.ecrire.ancien', ...$sansNumero], true)) {
             continue;
         }
         $liste = $depuisLaListe[$nom] ?? $nom;

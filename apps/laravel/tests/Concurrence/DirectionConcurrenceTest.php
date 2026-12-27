@@ -2,10 +2,12 @@
 
 use App\Actions\Gouvernance\NommerDirection;
 use App\Enums\StatutInvitation;
+use App\Models\Campus;
 use App\Models\SchoolInvitation;
 use App\Models\SchoolMembership;
 use App\Models\User;
 use Illuminate\Validation\ValidationException;
+use Spatie\Activitylog\Models\Activity;
 
 test('deux désignations simultanées conservent le titulaire et une seule invitation', function () {
     $direction = SchoolMembership::factory()->create();
@@ -48,4 +50,19 @@ test('rendre le poste et désigner de nouveau après une invitation expirée ne 
     expect($resultats[0]['ok'])->toBeTrue()->and($sortant->refresh()->ends_at)->toBeNull()
         ->and(SchoolInvitation::query()->pending()->sole()->email)->toBe('nouvelle@exemple.test')
         ->and($expiree->refresh()->succession_cancelled_at)->not->toBeNull();
+});
+
+test('fermer son compte et accepter une invitation en même temps ne laisse aucun accès à un compte fermé', function () {
+    $personne = User::factory()->create();
+    $invitation = SchoolInvitation::factory()->gestionnaire(Campus::factory()->create())->create(['email' => $personne->email]);
+    $resultats = $this->jouerEnSimultane([
+        ['accepter', ['invitation' => $invitation->id, 'compte' => $personne->id]],
+        ['fermer-compte', ['compte' => $personne->id]],
+        ['fermer-compte', ['compte' => $personne->id]],
+    ]);
+    $this->verifierRefusPropres($resultats);
+    expect([$resultats[1]['ok'], $resultats[2]['ok']])->toBe([true, true])->and($personne->refresh()->closed_at)->not->toBeNull()
+        ->and(SchoolMembership::query()->where('user_id', $personne->id)->whereNull('revoked_at')->exists())->toBeFalse()
+        ->and($invitation->refresh()->status)->toBe($resultats[0]['ok'] ? StatutInvitation::Acceptee : StatutInvitation::Annulee)
+        ->and(Activity::query()->where('event', 'compte_ferme')->count())->toBe(1);
 });

@@ -51,7 +51,7 @@ test('le compte propose l’école puis la fonction et les deux onglets restent 
 test('la page de choix ne donne aucune indication sur une école inaccessible', function () {
     $inconnu = Campus::factory()->create();
     $this->actingAs(User::factory()->create())->get(route('mon-compte'))->assertOk()
-        ->assertSee('Aucun accès actif')->assertDontSee('Administration')->assertDontSee($inconnu->institution->name);
+        ->assertDontSee('Mes écoles')->assertDontSee('Administration')->assertDontSee($inconnu->institution->name);
     $this->get(route('ecole.choisir', $inconnu->institution))->assertNotFound();
 });
 

@@ -21,16 +21,21 @@ class TraiterResultat
             $geste = $champs['geste'];
             $droit = match ($geste) {
                 'saisir','publier','corriger' => $geste,
+                'effacer' => 'saisir',
+                'retirer' => 'corriger',
                 'accepter','refuser' => 'valider',
                 default => abort(422),
             };
             [$cours,$inscription] = $this->cadre->verifier($acteur, $affectation, $id, $droit);
-            $resultat = AcademicResult::query()->where('enrollment_id', $id)->where('subject', $cours->subject)->lockForUpdate()->first();
+            $resultat = AcademicResult::query()->enVigueur()->where('enrollment_id', $id)->where('academic_group_id', $cours->academic_group_id)->where('subject', $cours->subject)->lockForUpdate()->first();
             abort_unless(($resultat->revision ?? 0) === (int) $champs['revision'], 409);
             if ($geste === 'saisir') {
                 return $this->brouillon($acteur, $cours, $inscription, $resultat, (int) $champs['note']);
             }
             abort_unless($resultat !== null, 409);
+            if ($geste === 'effacer') {
+                return $this->effacer($acteur, $cours, $resultat);
+            }
             $correction = null;
             if ($geste === 'publier') {
                 abort_if($resultat->published_at !== null, 409);
@@ -40,13 +45,13 @@ class TraiterResultat
                 $resultat->publisher_assignment_id = $cours->id;
             } else {
                 abort_if(! $resultat->published_at, 409);
-                $correction = $geste === 'corriger'
-                    ? $this->proposer($acteur, $cours, $resultat, (int) $champs['note'], $champs['motif'])
+                $correction = in_array($geste, ['corriger', 'retirer'], true)
+                    ? $this->proposer($acteur, $cours, $resultat, $geste === 'corriger' ? (int) $champs['note'] : null, $champs['motif'])
                     : $this->decider($acteur, $cours, $resultat, $champs['correction'], $geste === 'accepter');
             }
             $resultat->revision++;
             $resultat->save();
-            $resultat->tracer($acteur, $cours, 'resultat_'.$geste, $correction);
+            $resultat->tracer($acteur, $cours, ($correction?->retrait() && $geste !== 'retirer' ? 'retrait_' : 'resultat_').$geste, $correction);
 
             return $resultat;
         }, 3);
@@ -71,9 +76,21 @@ class TraiterResultat
         return $resultat;
     }
 
-    private function proposer(User $acteur, TeachingAssignment $cours, AcademicResult $resultat, int $note, string $motif): ResultCorrection
+    /** Personne d'autre que les professeurs du cours n'a vu un brouillon : son auteur l'efface seul. */
+    private function effacer(User $acteur, TeachingAssignment $cours, AcademicResult $resultat): AcademicResult
     {
-        if ((int) $resultat->score === $note) {
+        abort_if($resultat->published_at !== null, 409);
+        abort_unless($resultat->auteur->user_id === $acteur->id, 403);
+        $resultat->tracer($acteur, $cours, 'resultat_effacer');
+        $resultat->delete();
+
+        return $resultat;
+    }
+
+    /** Sans note proposée, c'est le retrait qui est demandé. */
+    private function proposer(User $acteur, TeachingAssignment $cours, AcademicResult $resultat, ?int $note, string $motif): ResultCorrection
+    {
+        if ($note !== null && (int) $resultat->score === $note) {
             throw ValidationException::withMessages(['note' => 'La note proposée est déjà celle qui a été communiquée.']);
         }
         $precedente = $resultat->attente()->lockForUpdate()->first();
@@ -85,7 +102,8 @@ class TraiterResultat
         }
         $correction = new ResultCorrection;
         $correction->forceFill(['academic_result_id' => $resultat->id, 'academic_group_id' => $cours->academic_group_id,
-            'subject' => $cours->subject, 'result_revision' => $resultat->revision + 1, 'previous_score' => $resultat->score, 'proposed_score' => (string) $note,
+            'subject' => $cours->subject, 'result_revision' => $resultat->revision + 1, 'previous_score' => $resultat->score, 'proposed_score' => $note === null ? null : (string) $note,
+            'kind' => $note === null ? 'retrait' : 'note',
             'reason' => $motif, 'author_assignment_id' => $cours->id, 'author_id' => $acteur->id])->save();
 
         return $correction;
@@ -100,6 +118,7 @@ class TraiterResultat
             $auteur = $proposition->auteur()->enCours()->whereJsonContains('permissions', 'corriger')->sharedLock()->first();
             abort_unless($auteur && $this->cadre->liste($auteur, $auteur->user)->whereKey($resultat->enrollment_id)->exists(), 409);
             $resultat->score = $proposition->proposed_score;
+            $resultat->withdrawn_at = $proposition->retrait() ? now() : null;
         }
         $proposition->reviewer_assignment_id = $cours->id;
         $proposition->reviewer_id = $acteur->id;

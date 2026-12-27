@@ -98,6 +98,7 @@ final class GainDuReleve
 
     private function compte(SchoolReport $item): ?RelayPayoutCredit
     {
-        return RelayPayoutCredit::query()->actifs()->where('kind', 'releve')->where('source_id', $item->id)->first();
+        // Le gain repris de l'ancien site vise un relevé d'une autre table : son identifiant ne se compare pas à celui-ci.
+        return RelayPayoutCredit::query()->actifs()->where('origin', 'laravel')->where('kind', 'releve')->where('source_id', $item->id)->first();
     }
 }

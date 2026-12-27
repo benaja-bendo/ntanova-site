@@ -62,3 +62,26 @@ test('deux comptes ne prennent pas en même temps le même dossier, et une clôt
             ->and(AcademicLink::query()->where('status', 'actif')->count())->toBe(1);
     }
 })->with(['accepter', 'clore']);
+
+test('deux classes choisies en même temps pour un élève : une seule gagne, et une note de l’ancien professeur ne change jamais de classe', function (string $second) {
+    $avant = AcademicGroup::factory()->for(Campus::factory()->publiee()->create(['label' => 'Centre', 'public_number' => 615932, 'public_slug' => 'les-palmiers']))->create();
+    $inscription = Enrollment::factory()->for($avant, 'groupe')->create();
+    $direction = SchoolMembership::factory()->directeurDuSite($avant->campus)->create();
+    $cours = TeachingAssignment::factory()->for($avant, 'groupe')->for($direction, 'mandat')->create(['permissions' => ['saisir']]);
+    $gestes = collect(['B', 'C'])->map(fn (string $nom) => ['changer-classe', ['acteur' => $direction->user_id, 'mandat' => $direction->id, 'site' => $avant->campus_id,
+        'inscription' => $inscription->id, 'de' => $avant->id, 'vers' => AcademicGroup::factory()->for($avant->campus)->create(['school_year' => $avant->school_year, 'label' => $nom])->id]])->all();
+    if ($second === 'note') {
+        $gestes[1] = ['corriger-note', ['compte' => $cours->user_id, 'cours' => $cours->id, 'inscription' => $inscription->id, 'geste' => 'saisir', 'revision' => 0, 'note' => 12]];
+    }
+    $reponses = $this->jouerEnSimultane($gestes);
+    if ($second === 'note') {
+        // La note passe avant le changement, ou n'existe pas : jamais dans la nouvelle classe.
+        expect($reponses[0]['ok'])->toBeTrue()->and($inscription->fresh()->academic_group_id)->toBe($gestes[0][1]['vers'])
+            ->and(AcademicResult::query()->pluck('academic_group_id')->all())->toBe($reponses[1]['ok'] ? [$avant->id] : []);
+    } else {
+        $gagnant = array_search(true, array_column($reponses, 'ok'), true);
+        expect(array_filter(array_column($reponses, 'ok')))->toHaveCount(1)
+            ->and($inscription->fresh()->academic_group_id)->toBe($gestes[$gagnant][1]['vers']);
+    }
+    expect(Activity::query()->where('event', 'changer_classe')->count())->toBe(1);
+})->with(['deux classes' => 'classe', 'une note' => 'note']);

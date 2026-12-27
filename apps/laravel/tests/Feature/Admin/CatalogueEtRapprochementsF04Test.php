@@ -87,13 +87,7 @@ it('F04.1 : retrouve sans troncature au-delà de 200 établissements et 100 site
         ->assertSeeText('Brouillon');
     $this->get(route('admin.catalogue.ajouter', ['recherche_ecole' => 'Zenith']))->assertOk()->assertSeeText('École Zénith de Tié-Tié');
 
-    // 2. Missions : le site #111 (au-delà de 100, brouillon sans numéro) est trouvable par recherche de site
-    $this->get(route('admin.missions.index', ['recherche_site' => 'Zenith']))
-        ->assertOk()
-        ->assertSeeText('École Zénith de Tié-Tié')
-        ->assertSeeText('[brouillon]');
-
-    // 3. Invitations : l'établissement #211 et plus de 100 invitations sont paginés sans troncature
+    // 2. Invitations : l'établissement #211 et plus de 100 invitations sont paginés sans troncature
     $invRows = [];
     for ($k = 1; $k <= 105; $k++) {
         $invRows[] = [
@@ -209,12 +203,13 @@ it('F04.3 : le dossier d’un site réunit provenance, manques, suivis anti-doub
     $mission->assigned_by = $decideur->id;
     $mission->save();
 
-    // Un décideur non-administrateur voit le dossier, la provenance et l'avertissement anti-doublon mission, mais PAS les contacts privés
+    // Un décideur non-administrateur voit le dossier, la provenance, mais PAS les contacts privés
     $this->actingAs($decideur)->withSession(preuveDeSecondFacteur($decideur))
         ->get(route('admin.catalogue.site', $site))
         ->assertOk()
         ->assertSeeText('Répertoire fictif municipal')
-        ->assertSeeText('Un relais a déjà une visite à faire ici')
+        // Les visites confiées sont éteintes : une ancienne visite ouverte ne fait plus attendre personne.
+        ->assertDontSeeText('visite à faire')
         ->assertDontSeeText('Mission')->assertDontSeeText('une mission')
         ->assertDontSeeText('M. Secrétaire Privé')
         ->assertDontSeeText('242068887766')

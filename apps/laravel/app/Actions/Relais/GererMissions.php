@@ -9,6 +9,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\ValidationException;
 
+/** Les visites payées sont éteintes : aucune adresse ne mène ici. La règle reste écrite pour l'historique, dont les gains comptent toujours. */
 final class GererMissions
 {
     public function __construct(private GererPaieRelais $paie) {}

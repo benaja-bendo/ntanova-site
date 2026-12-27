@@ -5,7 +5,6 @@ use App\Http\Controllers\Admin\CatalogueController;
 use App\Http\Controllers\Admin\DeplacementController;
 use App\Http\Controllers\Admin\FusionController;
 use App\Http\Controllers\Admin\HistoriqueController;
-use App\Http\Controllers\Admin\MissionsController;
 use App\Http\Controllers\Admin\OuiController;
 use App\Http\Controllers\Admin\PaieRelaisController;
 use App\Http\Controllers\Admin\PhotoEnLigneController;
@@ -29,12 +28,6 @@ Route::post('/admin/historique', [HistoriqueController::class, 'chercher'])
     ->name('admin.historique.chercher');
 
 Route::middleware(['auth', 'verified', 'administration:decider', 'throttle:60,1'])->group(function () {
-    Route::prefix('/admin/missions')->name('admin.missions.')->controller(MissionsController::class)->group(function () {
-        Route::get('/', 'index')->name('index');
-        Route::post('/', 'confier')->name('confier');
-        Route::post('/{mission}/clore', 'clore')->whereUuid('mission')->name('clore');
-    });
-
     Route::prefix('/admin/paie')->name('admin.paie.')->controller(PaieRelaisController::class)->group(function () {
         Route::get('/', 'index')->name('index');
         Route::post('/gains', 'ajouterGain')->name('gains.ajouter');

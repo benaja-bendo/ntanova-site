@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Ecole;
 
+use App\Actions\Scolarite\ClassesDeLInscription;
 use App\Actions\Scolarite\GererInscription;
 use App\Actions\Scolarite\InstruireRattachement;
 use App\Actions\Scolarite\PerimetreScolaire;
@@ -9,6 +10,7 @@ use App\Enums\PermissionEcole;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\DecisionScolaireRequest;
 use App\Http\Requests\InscriptionScolaireRequest;
+use App\Models\AcademicGroup;
 use App\Models\AcademicLink;
 use App\Models\Campus;
 use App\Models\Enrollment;
@@ -20,7 +22,7 @@ use Illuminate\Http\Request;
 
 class ScolariteController extends Controller
 {
-    public function gestion(Request $request, string $mandat, string $site, PerimetreScolaire $perimetre): View
+    public function gestion(Request $request, string $mandat, string $site, PerimetreScolaire $perimetre, ClassesDeLInscription $historique): View
     {
         $compte = $request->user();
         $lieu = Campus::query()->ouvert()->findOrFail($site);
@@ -45,8 +47,12 @@ class ScolariteController extends Controller
             ->when($documents || ($decider && ServicesScolaires::actif('famille')), fn ($q) => $q->with(['documents' => fn ($q) => $q->valides()]))
             ->orderByDesc('id')->paginate(10, ['*'], 'inscriptions')->withQueryString();
 
+        $changements = $historique->dernierChangement($liste->getCollection()->pluck('id'));
+        $classes = $decider ? AcademicGroup::query()->where('campus_id', $site)->whereIn('school_year', $liste->getCollection()->pluck('school_year')->unique())
+            ->orderBy('program')->orderBy('label')->get()->groupBy('school_year') : collect();
+
         return view('scolarite.gestion', ['mandat' => $choix, 'site' => $lieu,
-            'affecter' => SchoolMembership::query()->autorise($compte, PermissionEcole::AffecterProfesseur, $choix)->exists(), ...compact('preparer', 'decider', 'documents', 'demandes', 'liste')]);
+            'affecter' => SchoolMembership::query()->autorise($compte, PermissionEcole::AffecterProfesseur, $choix)->exists(), ...compact('preparer', 'decider', 'documents', 'demandes', 'liste', 'changements', 'classes')]);
     }
 
     public function inscrire(InscriptionScolaireRequest $request, string $mandat, string $site, GererInscription $action): RedirectResponse
@@ -54,6 +60,15 @@ class ScolariteController extends Controller
         $action->inscrire($request->user(), $mandat, $site, $request->validated());
 
         return back()->with('status', 'Inscription créée. Aucun compte n’y est encore rattaché.');
+    }
+
+    public function changerDeClasse(Request $request, string $mandat, string $site, string $inscription, GererInscription $action): RedirectResponse
+    {
+        $champs = $request->validate(['de' => 'required|uuid', 'vers' => 'required|uuid', 'confirmation' => 'accepted'],
+            ['vers.required' => 'Choisissez la nouvelle classe.']);
+        $action->changerDeClasse($request->user(), $mandat, $site, $inscription, $champs['de'], $champs['vers']);
+
+        return back()->with('status', 'Classe changée. L’élève et ses parents gardent leurs accès, ses notes et ses documents.');
     }
 
     public function clore(Request $request, string $mandat, string $site, string $inscription, GererInscription $action): RedirectResponse

@@ -21,7 +21,7 @@ final class MenuCompte
     private const ESPACES = ['mon-compte.espaces', 'acces.*', 'ecole.*', 'promoteur.*', 'equipe.*', 'fonctions.*', 'accords.*', 'horaires.*', 'aide.direction.*',
         'enseignement.equipe', 'scolarite.etudiant', 'scolarite.document', 'scolarite.gestion', 'famille.enfant', 'famille.avis', 'archives.voir', 'archives.document', 'archives.gestion'];
 
-    private const PLUS = ['mon-compte.plus', 'aide.index'];
+    private const PLUS = ['mon-compte.plus', 'mon-compte.fermer', 'aide.index'];
 
     private const COURS = ['enseignement.index', 'enseignement.cours'];
 

@@ -57,7 +57,7 @@ final class GererPaieRelais
         $jour = now('Africa/Brazzaville')->toDateString();
         $donnees = Validator::make($champs, [
             'relay_id' => ['required', 'uuid'],
-            'kind' => ['nullable', 'in:releve,mission,hors_application'],
+            'kind' => ['nullable', 'in:releve,hors_application'],
             'source_id' => ['nullable', 'uuid'],
             'amount_xaf' => ['required', 'integer', 'min:1', 'max:10000000'],
             'earned_on' => ['required', 'date_format:Y-m-d', 'before_or_equal:'.$jour],
@@ -108,6 +108,10 @@ final class GererPaieRelais
     ): RelayPayoutCredit {
         if ($sourceId !== null && RelayPayoutCredit::query()->actifs()->where('kind', $kind)->where('source_id', $sourceId)->exists()) {
             throw ValidationException::withMessages(['source_id' => 'Ce gain a déjà été crédité.']);
+        }
+        // Annulé ou non, le gain calculé par l'ancien site reste le seul de son relevé.
+        if ($kind === 'releve' && $sourceId !== null && RelayPayoutCredit::query()->where('origin', RelayPayoutCredit::CALCUL_ANCIEN)->where('source_id', $sourceId)->exists()) {
+            throw ValidationException::withMessages(['source_id' => 'Ce relevé a déjà été compté sur l’ancien site.']);
         }
         $credit = new RelayPayoutCredit;
         if ($envoi !== null) {

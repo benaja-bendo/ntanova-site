@@ -1,26 +1,39 @@
+@use('App\Support\Enseignement')
+@use('App\Support\ServicesScolaires')
 @php
     $personne = auth()->user();
     $enAttente = $personne->two_factor_secret && ! $personne->two_factor_confirmed_at;
     $actif = $personne->two_factor_secret && $personne->two_factor_confirmed_at;
     $montrerCodes = $enAttente || in_array(session('status'), ['two-factor-authentication-confirmed', 'recovery-codes-generated'], true);
+    $rienEnCours = $reponses->isEmpty() && ! $attentes && ! $question && $invitations->isEmpty() && $ecoles->isEmpty() && $titresEnAttente->isEmpty()
+        && ! $accesEnCours && ! $administration && ! $relais && empty($demarches);
 @endphp
 <x-mise-en-page titre="Mon compte">
-    <div class="identite-compte">
-        <p><strong>{{ $personne->name }}</strong><br>{{ $personne->email }}</p>
-        <a class="lien-compte" href="{{ route('annuaire') }}/">Voir l’annuaire</a>
-    </div>
+    @if ($reponses->isNotEmpty())
+        <section class="reponses-ecoles" id="reponses">
+            <h2>{{ $reponses->count() === 1 ? 'L’école vous a répondu' : 'Des écoles vous ont répondu' }}</h2>
+            @foreach ($reponses->take(3) as $reponse)
+                <x-ui.ligne href="{{ route('dialogue.lire', $reponse) }}">
+                    <strong>{{ Str::before($reponse->destination, ' · ') }}</strong>
+                    <span>« {{ $reponse->debutDeLaReponse() }} »</span>
+                    @if ($reponse->estNonLuPourVisiteur())<span><x-ui.etat ton="urgent">Non lu</x-ui.etat></span>@endif
+                </x-ui.ligne>
+            @endforeach
+        </section>
+    @endif
     @if ($question)
         <x-ui.ligne href="{{ $question['url'] }}"><strong>Reprendre votre question pour {{ $question['ecole'] }}</strong>@if ($question['libelle'])<span>{{ $question['libelle'] }}</span>@endif</x-ui.ligne>
     @endif
-    <nav class="sections-compte" aria-label="Dans mon compte">
-        <a href="#espaces">Mes espaces</a>
-        <a href="#invitations">Invitations @if($invitations->count())({{ $invitations->count() }})@endif</a>
-        <a href="#demandes">Demandes</a>
-        <a href="#securite">Sécurité</a>
-    </nav>
 
+    @if ($ecoles->isNotEmpty() || $titresEnAttente->isNotEmpty() || $enseigne || $accesEnCours || $administration || $relais)
     <section id="espaces">
-    <h2>Mes établissements</h2>
+    @if ($administration || $relais)
+        <h2>Mes espaces NTanova</h2>
+        @if ($administration)<x-ui.ligne href="{{ route('admin') }}">Administration</x-ui.ligne>@endif
+        @if ($relais)<x-ui.ligne href="{{ route('relais') }}">Espace relais</x-ui.ligne>@endif
+    @endif
+    @if ($ecoles->isNotEmpty() || $titresEnAttente->isNotEmpty() || $enseigne || $accesEnCours)
+    <h2>Mes écoles</h2>
     @foreach ($titresEnAttente as $titre)
         <form class="dossier" method="post" action="{{ route('promoteur.accepter',$titre) }}">
             @csrf
@@ -31,27 +44,27 @@
     @if ($enseigne)
         <x-ui.ligne href="{{ route('enseignement.index') }}"><strong>Mes cours</strong><span>Faire l’appel et suivre vos groupes</span></x-ui.ligne>
     @endif
-    @forelse ($ecoles as $ecole)
+    @foreach ($ecoles as $ecole)
         <x-ui.ligne href="{{ route('ecole.choisir', $ecole) }}"><strong>{{ $ecole->name }}</strong><span>Accéder à mon école</span></x-ui.ligne>
         @foreach($ecole->campuses as $site)
             <a class="lien-compte" href="{{ $site->adressePublique() }}/">Voir la page publique · {{ $site->label ?: $site->city }} (nº {{ $site->public_number }})</a>
         @endforeach
-    @empty
-        <x-ui.vide>Aucun accès actif. Vous pouvez accepter une invitation adressée à votre compte.</x-ui.vide>
-    @endforelse
+    @endforeach
     @if ($fonctionSuspendue)
         <p>Un ou plusieurs de vos accès sont en pause. Consultez le détail dans « Mes accès et mes départs ».</p>
     @endif
-    <p><a class="lien-compte" href="{{ route('acces.index') }}">Mes accès et mes départs</a></p>
-    @if ($administration || $relais)
-        <h2>Mes espaces NTanova</h2>
-        @if ($administration)<x-ui.ligne href="{{ route('admin') }}">Administration</x-ui.ligne>@endif
-        @if ($relais)<x-ui.ligne href="{{ route('relais') }}">Espace relais</x-ui.ligne>@endif
+    @if ($accesEnCours)
+        <p><a class="lien-compte" href="{{ route('acces.index') }}">Mes accès et mes départs</a></p>
+    @endif
     @endif
     </section>
-    <h2 id="invitations">Invitations reçues</h2>
+    @endif
+
+    @if ($invitations->isNotEmpty())
+        <h2 id="invitations">Invitations reçues</h2>
+    @endif
     <x-erreur champ="invitation" />
-    @forelse ($invitations as $invitation)
+    @foreach ($invitations as $invitation)
         <article class="dossier">
             <h3>{{ $invitation->institution->name }}@if ($invitation->campus) · {{ $invitation->campus->displayName() }}@endif</h3>
             <p>Ce que l’école vous confie&nbsp;: {{ \App\Support\AccesEnPhrases::confie($invitation) }}</p>
@@ -67,30 +80,29 @@
                 <x-ui.bouton second>Refuser</x-ui.bouton>
             </form>
         </article>
-    @empty
-        <x-ui.vide>Aucune invitation en attente.</x-ui.vide>
-    @endforelse
+    @endforeach
+
+    @if ($rienEnCours)
+        <section>
+            <h2>Trouver une école</h2>
+            <p>Cherchez une école ou une formation, lisez sa page, puis posez-lui votre question. Sa réponse arrivera ici.</p>
+            <p><x-ui.bouton href="{{ route('annuaire') }}/">Chercher une école</x-ui.bouton></p>
+        </section>
+    @endif
 
     <h2 id="demandes">Mes demandes</h2>
     <div class="demarches">
-        <p><a class="lien-compte" href="{{ route('dialogue.index') }}">Mes messages aux écoles @if ($reponses) · {{ $reponses }} {{ $reponses === 1 ? 'réponse' : 'réponses' }}@endif @if ($nonLus) ({{ $nonLus }} non {{ $nonLus === 1 ? 'lu' : 'lus' }})@endif</a></p>
-    @if (\App\Support\ServicesScolaires::actif())
+        <p><a class="lien-compte" href="{{ route('dialogue.index') }}">Mes messages aux écoles @if ($reponses->isNotEmpty()) · {{ Enseignement::nombre($reponses->count(), 'réponse', 'réponses') }}@endif @if ($attentes) · {{ Enseignement::nombre($attentes, 'question sans réponse', 'questions sans réponse').' pour le moment' }}@endif</a></p>
+    @if (ServicesScolaires::actif('famille'))
+        <p><a class="lien-compte" href="{{ route('famille.demandes') }}">Suivre un enfant</a></p>
+    @endif
+    @if (ServicesScolaires::actif())
         <p><a class="lien-compte" href="{{ route('scolarite.demandes') }}">Rejoindre une école et suivre mes demandes</a></p>
     @endif
-    @if (\App\Support\ServicesScolaires::actif('archives'))
-        <p><a class="lien-compte" href="{{ route('archives.suivi') }}">Corrections de mes archives</a></p>
-    @endif
-    @if (\App\Support\ServicesScolaires::actif('famille'))
-        <p><a class="lien-compte" href="{{ route('famille.demandes') }}">Suivre un enfant et mes demandes de représentant</a></p>
-    @endif
-    <p><a class="lien-compte" href="{{ route('signalements.index') }}">Signaler une école absente</a></p>
-    <p><a class="lien-compte" href="{{ route('representation.index') }}">Représenter une école</a></p>
-    @unless ($relais)
-        <p><a class="lien-compte" href="{{ route('candidature.index') }}">Devenir relais ou suivre ma candidature</a></p>
+    @unless ($rienEnCours)
+        <p><a class="lien-compte" href="{{ route('annuaire') }}/">Chercher une école ou une formation</a></p>
     @endunless
     </div>
-    <p><a class="lien-compte" href="{{ route('aide.index') }}">Besoin d’aide ou de fermer mon compte</a></p>
-
     @if (! empty($demarches))
         <h3>Suivi de mes démarches actives et passées</h3>
         <ul>
@@ -104,13 +116,29 @@
             @endforeach
         </ul>
     @endif
+    <details>
+        <summary>Autres demandes</summary>
+        <div class="demarches">
+        @if (ServicesScolaires::actif('archives'))
+            <p><a class="lien-compte" href="{{ route('archives.suivi') }}">Corrections de mes archives</a></p>
+        @endif
+        <p><a class="lien-compte" href="{{ route('signalements.index') }}">Signaler une école absente</a></p>
+        <p><a class="lien-compte" href="{{ route('representation.index') }}">Représenter une école</a></p>
+        @unless ($relais)
+            <p><a class="lien-compte" href="{{ route('candidature.index') }}">Devenir relais ou suivre ma candidature</a></p>
+        @endunless
+        </div>
+        {{-- « Voir mes invitations », ailleurs sur le site, arrive ici quand il n'y en a pas : il faut le dire. --}}
+        @if ($invitations->isEmpty())<p id="invitations">Aucune invitation en attente.</p>@endif
+    </details>
 
-    <h2 id="securite">Sécurité</h2>
+    <h2 id="securite">Mes réglages</h2>
+    <p><strong>{{ $personne->name }}</strong><br>{{ $personne->email }}</p>
     @include('mon-compte.reglages')
 
-    <h2>Double vérification et sessions</h2>
+    <h3>Sécurité</h3>
     <x-ui.bloc>
-        <h3>Autres appareils connectés</h3>
+        <h4>Autres appareils connectés</h4>
         <p>En cas de perte d’appareil ou de connexion sur un ordinateur partagé, fermez toutes vos autres sessions sans quitter cet appareil.</p>
         <form method="POST" action="{{ route('mon-compte.sessions.fermer') }}">
             @csrf
@@ -142,7 +170,7 @@
         </form>
     @elseif ($actif)
         @if (session('status') !== 'two-factor-authentication-confirmed')<p>La double vérification est active.</p>@endif
-        <h3>Appareil de secours</h3>
+        <h4>Appareil de secours</h4>
         <p>Pour changer d’appareil, reconnectez-vous avec celui que vous gardez puis confirmez votre mot de passe dans les dix minutes.</p>
         @if ($personne->backup_two_factor_secret)
             <form method="POST" action="{{ route('appareil.perte') }}">@csrf
@@ -194,4 +222,5 @@
         </form>
     @endif
 
+    <p><a class="lien-compte" href="{{ route('aide.index') }}">Demander de l’aide</a> <a class="lien-compte" href="{{ route('mon-compte.fermer') }}">Fermer mon compte</a></p>
 </x-mise-en-page>

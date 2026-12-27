@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Ecole;
 
 use App\Actions\Invitations\AnnulerInvitation;
+use App\Actions\Invitations\InviterPlusieurs;
 use App\Actions\Invitations\RenvoyerDepuisLEcole;
 use App\Actions\Mandats\InviterSelonModele;
 use App\Enums\StatutInvitation;
@@ -10,6 +11,7 @@ use App\Exceptions\InvitationImpossible;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Invitations\AnnulerInvitationRequest;
 use App\Http\Requests\Invitations\InviterParDirecteurRequest;
+use App\Http\Requests\Invitations\InviterPlusieursRequest;
 use App\Http\Requests\Invitations\RenvoyerInvitationRequest;
 use App\Models\Campus;
 use App\Models\SchoolFunction;
@@ -21,9 +23,12 @@ use Illuminate\Contracts\View\View;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Validation\ValidationException;
 
 class InvitationController extends Controller
 {
+    private const MONTREES = 100;
+
     public function index(Request $request): View|RedirectResponse
     {
         $directeur = $request->user();
@@ -34,12 +39,15 @@ class InvitationController extends Controller
         }
 
         $sites = Campus::query()->directedBy($directeur, $mandat)->with('institution')->get()->sortBy(fn (Campus $site) => $site->displayName())->values();
-        $invitations = SchoolInvitation::query()->managedBy($directeur, $mandat)->with(['institution', 'campus', 'fonction', 'membership'])->latest()->orderByDesc('id')->limit(100)->get();
+        $invitations = SchoolInvitation::query()->managedBy($directeur, $mandat)->with(['institution', 'campus', 'fonction', 'membership'])->latest()->orderByDesc('id')->limit(self::MONTREES + 1)->get();
+        $coupee = $invitations->count() > self::MONTREES;
+        $invitations = $invitations->take(self::MONTREES);
 
         return view('ecole.invitations', [
             'mandat' => $mandat,
             'sites' => $sites,
             'invitations' => $invitations,
+            'montrees' => $coupee ? self::MONTREES : null,
             // Une invitation expirée ne se renvoie que si aucune plus récente ne la remplace.
             'renvoyables' => $invitations->unique(fn (SchoolInvitation $i) => implode('|', [$i->email, $i->campus_id, $i->role->value, $i->school_function_id]))
                 ->filter(fn (SchoolInvitation $i) => in_array($i->effectiveStatus(), [StatutInvitation::EnAttente, StatutInvitation::Expiree], true))->pluck('id'),
@@ -59,6 +67,54 @@ class InvitationController extends Controller
         }
 
         return redirect()->to($this->retour($request, $mandat))->with('status', 'Invitation envoyée à '.$invitation->email.'. Elle apparaît plus bas.');
+    }
+
+    public function plusieurs(Request $request): View
+    {
+        return $this->liste($request);
+    }
+
+    public function verifier(InviterPlusieursRequest $request, InviterPlusieurs $inviter): View
+    {
+        $champs = $request->validated();
+        try {
+            $lignes = $inviter->verifier($request->user(), $request->attributes->get('mandat'), $champs['campus_id'], $champs['liste']);
+        } catch (ValidationException $refus) {
+            throw $refus->redirectTo(AdressesEcole::invitationsPlusieurs($request->attributes->get('mandat')));
+        }
+
+        return $this->liste($request, $champs + ['lignes' => $lignes, 'restantes' => $inviter->restantes($request->user())]);
+    }
+
+    public function envoyer(InviterPlusieursRequest $request, InviterPlusieurs $inviter): RedirectResponse
+    {
+        /** @var SchoolMembership $mandat */
+        $mandat = $request->attributes->get('mandat');
+        try {
+            $bilan = $inviter->envoyer($request->user(), $mandat, $request->validated('campus_id'), $request->validated('liste'));
+        } catch (ValidationException $refus) {
+            throw $refus->redirectTo(AdressesEcole::invitationsPlusieurs($mandat));
+        }
+
+        return redirect()->to($this->retour($request, $mandat))->with('refusees', $bilan['refusees'])
+            ->with('status', match ($bilan['envoyees']) {
+                0 => 'Aucune nouvelle invitation envoyée.',
+                1 => '1 invitation envoyée. Elle apparaît plus bas.',
+                default => $bilan['envoyees'].' invitations envoyées. Elles apparaissent plus bas.',
+            });
+    }
+
+    /** @param array<string,mixed> $champs */
+    private function liste(Request $request, array $champs = []): View
+    {
+        /** @var SchoolMembership $mandat */
+        $mandat = $request->attributes->get('mandat');
+
+        return view('ecole.invitations-plusieurs', [
+            'mandat' => $mandat,
+            'sites' => Campus::query()->directedBy($request->user(), $mandat)->with('institution')->get()->sortBy(fn (Campus $site) => $site->displayName())->values(),
+            'lignes' => $champs['lignes'] ?? null, 'restantes' => $champs['restantes'] ?? 0, 'lieu' => $champs['campus_id'] ?? null, 'liste' => $champs['liste'] ?? '',
+        ]);
     }
 
     public function annuler(AnnulerInvitationRequest $request, AnnulerInvitation $annuler): RedirectResponse

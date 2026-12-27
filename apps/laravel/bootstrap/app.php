@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Middleware\ArreterCompteFerme;
 use App\Http\Middleware\ExigerAdministration;
 use App\Http\Middleware\ExigerJetonFormulaire;
 use App\Http\Middleware\LierSession;
@@ -24,7 +25,7 @@ $app = Application::configure(basePath: dirname(__DIR__))
     )
     ->withMiddleware(function (Middleware $middleware): void {
         $middleware->prepend(VerifierHote::class);
-        $middleware->web(append: [LierSession::class, ProtegerSession::class], replace: [
+        $middleware->web(append: [LierSession::class, ProtegerSession::class, ArreterCompteFerme::class], replace: [
             PreventRequestForgery::class => ExigerJetonFormulaire::class,
         ]);
         $middleware->appendToPriorityList(StartSession::class, LierSession::class);

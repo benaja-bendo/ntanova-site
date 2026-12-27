@@ -14,7 +14,7 @@ final class MenuAdministration
     private const ENTREES = [
         'a-traiter' => ['À traiter', 'liste', ['admin']],
         'ecoles' => ['Écoles', 'ecole', ['admin.catalogue.*']],
-        'relais' => ['Relais', 'carte', ['admin.signalements.*', 'admin.relais', 'admin.relais.*', 'admin.missions.*', 'admin.paie.*']],
+        'relais' => ['Relais', 'carte', ['admin.signalements.*', 'admin.relais', 'admin.relais.*', 'admin.paie.*']],
         'messages' => ['Messages', 'message', ['admin.messages.*']],
         'publications' => ['Publications', 'partager', ['admin.rubriques.*', 'admin.formations.*', 'admin.relecture', 'admin.relecture.*', 'admin.accords', 'admin.accords.*', 'admin.publication.*']],
         'acces' => ['Accès', 'acces', ['admin.utilisateurs.*', 'admin.representation.*', 'admin.gouvernance.*', 'admin.invitations.*', 'admin.roles', 'admin.roles.*', 'aide.assistance.*', 'aide.acces.*', 'admin.relire']],

@@ -1,6 +1,7 @@
 <?php
 
 use App\Actions\Ecoles\DiagnostiquerManquesSite;
+use App\Actions\Relais\GererMissions;
 use App\Enums\Role;
 use App\Models\Campus;
 use App\Models\RelayMission;
@@ -66,29 +67,16 @@ it('F05.1 : un relais collecte librement hors secteur conseillé partout au Cong
         ->assertForbidden();
 });
 
-it('F05.2 : une relance à distance prévient un doublon de mission et les règles actuelles de paie restent intactes', function () {
-    $decideur = agentInterne('decideur');
+it('F05.2 : une ancienne visite confiée, restée ouverte, ne retient plus la relance et reste en base', function () {
     $relais = User::factory()->create();
     $relais->assignRole(Role::Relais->value);
     $site = Campus::factory()->publiee()->create(['public_number' => 750201, 'public_slug' => 'ecole-f052', 'city' => 'Pointe-Noire']);
+    $avant = app(DiagnostiquerManquesSite::class)->evaluer($site);
+    expect($avant['recommandation_terrain'])->toContain('relance à distance');
 
-    // Avant toute mission : recommande de vérifier les contacts privés à distance
-    $diag1 = app(DiagnostiquerManquesSite::class)->evaluer($site);
-    expect($diag1['suivis_ouverts']['missions_ouvertes'])->toBe(0)
-        ->and($diag1['recommandation_terrain'])->toContain('relance à distance');
+    app(GererMissions::class)->confier(agentInterne('decideur'), ['relay_id' => $relais->id, 'campus_id' => $site->id, 'city' => 'Pointe-Noire', 'title' => 'Vérifier les horaires', 'amount_xaf' => 500]);
 
-    // Une fois une mission ouverte : alerte anti-doublon explicite
-    $this->actingAs($decideur)->withSession(preuveDeSecondFacteur($decideur))
-        ->post(route('admin.missions.confier'), [
-            'relay_id' => $relais->id,
-            'campus_id' => $site->id,
-            'city' => 'Pointe-Noire',
-            'title' => 'Vérifier les horaires',
-            'amount_xaf' => 500,
-        ])->assertRedirect(route('admin.missions.index'));
-
-    $diag2 = app(DiagnostiquerManquesSite::class)->evaluer($site);
-    expect($diag2['suivis_ouverts']['missions_ouvertes'])->toBe(1)
-        ->and($diag2['recommandation_terrain'])->toContain('Un relais a déjà une visite à faire ici')->not->toContain('mission');
-    expect(RelayMission::query()->where('campus_id', $site->id)->where('status', 'ouverte')->count())->toBe(1);
+    // Plus personne ne peut la clore : elle ne compte plus parmi les suivis à attendre.
+    expect(app(DiagnostiquerManquesSite::class)->evaluer($site))->toBe($avant)
+        ->and(RelayMission::query()->where('campus_id', $site->id)->where('status', 'ouverte')->count())->toBe(1);
 });

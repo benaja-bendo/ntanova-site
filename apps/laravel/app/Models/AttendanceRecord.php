@@ -27,6 +27,18 @@ class AttendanceRecord extends Model
         return $this->belongsTo(TeachingAssignment::class, 'teaching_assignment_id');
     }
 
+    /** @return BelongsTo<AcademicGroup,$this> */
+    public function groupe(): BelongsTo
+    {
+        return $this->belongsTo(AcademicGroup::class, 'academic_group_id');
+    }
+
+    /** Écrit seulement quand l'élève a changé de classe depuis. */
+    public function classeDAvant(Enrollment $inscription): string
+    {
+        return $this->academic_group_id === $inscription->academic_group_id ? '' : ' · classe d’avant : '.$this->groupe->classe();
+    }
+
     /** @return BelongsTo<Enrollment,$this> */
     public function inscription(): BelongsTo
     {

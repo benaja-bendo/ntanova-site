@@ -12,6 +12,7 @@ use App\Http\Controllers\AnciennesEntreesController;
 use App\Http\Controllers\AppareilSecoursController;
 use App\Http\Controllers\ConnexionGoogleController;
 use App\Http\Controllers\DialogueController;
+use App\Http\Controllers\FermetureCompteController;
 use App\Http\Controllers\InvitationRecueController;
 use App\Http\Controllers\MonCompteController;
 use App\Http\Controllers\NavigationCompteController;
@@ -55,6 +56,13 @@ require __DIR__.'/contributions.php';
 // Un compte qui n'a pas encore confirmé sa première adresse peut confirmer la nouvelle.
 Route::get('/mon-compte/adresse/{reference}', [MonCompteController::class, 'confirmerAdresse'])
     ->where('reference', '[A-Za-z0-9]{48}')->middleware(['auth', 'throttle:10,1'])->name('mon-compte.adresse.confirmer');
+
+Route::middleware('auth')->controller(FermetureCompteController::class)->group(function () {
+    Route::get('/mon-compte/fermer', 'preparer')->middleware('verified')->name('mon-compte.fermer');
+    Route::post('/mon-compte/fermer', 'fermer')->middleware(['verified', 'throttle:10,1'])->name('mon-compte.fermer.confirmer');
+    Route::get('/compte-ferme', 'ferme')->name('compte.ferme');
+    Route::post('/compte-ferme/rouvrir', 'rouvrir')->middleware('throttle:10,1')->name('compte.rouvrir');
+});
 
 Route::middleware(['auth', 'verified'])->group(function () {
     Route::get('/mon-compte', [MonCompteController::class, 'show'])->name('mon-compte');

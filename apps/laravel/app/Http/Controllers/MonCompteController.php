@@ -27,6 +27,9 @@ class MonCompteController extends Controller
     public function show(Request $request, AccesEcoles $acces, QuestionEnAttente $questions, ChangerAdresse $adresses): View
     {
         $compte = $request->user();
+        // Les non lues d'abord, puis la plus récente ; les autres se lisent dans « Mes messages aux écoles ».
+        $reponses = SchoolEnquiry::query()->parAuteur($compte)->avecReponseEnAttente()->with('messages')
+            ->orderByDesc('updated_at')->orderByDesc('id')->get()->sortByDesc(fn (SchoolEnquiry $question) => $question->estNonLuPourVisiteur())->values();
 
         return view('mon-compte', [
             'question' => $questions->retenue($request),
@@ -35,8 +38,9 @@ class MonCompteController extends Controller
                 ->whereHas('institution')->with(['institution', 'campus'])->get(),
             'fonctionSuspendue' => $compte->schoolMemberships()->enCours()
                 ->where('status', StatutMandat::Suspendu)->whereHas('institution', fn ($q) => $q->withoutTrashed())->exists(),
-            'reponses' => SchoolEnquiry::query()->parAuteur($compte)->avecReponseEnAttente()->count(),
-            'nonLus' => SchoolEnquiry::query()->parAuteur($compte)->nonLusPourVisiteur()->count(),
+            'reponses' => $reponses,
+            'attentes' => SchoolEnquiry::query()->parAuteur($compte)->aTraiterParEcole()->count(),
+            'accesEnCours' => $compte->schoolMemberships()->enCours()->exists(),
             'administration' => $compte->peutEnInterne('entrer'),
             'relais' => $compte->estRelais(),
             'enseigne' => ServicesScolaires::actif('professeur') && TeachingAssignment::query()->where('user_id', $compte->id)->ouvertes()->exists(),
@@ -53,7 +57,7 @@ class MonCompteController extends Controller
     {
         return $request->hasValidSignature() && $adresses->confirmer($request->user(), $reference)
             ? to_route('mon-compte')->with('status', 'Votre nouvelle adresse est active. L’ancienne n’ouvre plus votre compte.')
-            : to_route('mon-compte')->withErrors(['adresse' => 'Ce lien ne vaut plus, ou il concerne un autre compte. Votre adresse n’a pas changé : refaites la demande dans « Sécurité ».']);
+            : to_route('mon-compte')->withErrors(['adresse' => 'Ce lien ne vaut plus, ou il concerne un autre compte. Votre adresse n’a pas changé : refaites la demande dans « Mes réglages ».']);
     }
 
     public function fermerAutresSessions(Request $request): RedirectResponse

@@ -13,7 +13,6 @@ use App\Models\CampusSectionProposal;
 use App\Models\PageProposal;
 use App\Models\ProgramProposal;
 use App\Models\PublicationAgreement;
-use App\Models\RelayMission;
 use App\Models\SchoolInvitation;
 use App\Models\SchoolMembership;
 use App\Models\SchoolReport;
@@ -36,7 +35,6 @@ final class DiagnostiquerManquesSite
      *     propositions_horaires:int,
      *     propositions_publication:int,
      *     accords_en_attente:int,
-     *     missions_ouvertes:int,
      *     invitations_ouvertes:int,
      *     signalements_ouverts:int,
      *     total:int
@@ -105,7 +103,6 @@ final class DiagnostiquerManquesSite
             'propositions_horaires' => PageProposal::query()->where('campus_id', $site->id)->whereIn('status', PageProposal::OUVERTES)->count(),
             'propositions_publication' => CampusPublicationProposal::query()->where('campus_id', $site->id)->ouvertes()->count(),
             'accords_en_attente' => PublicationAgreement::query()->where('campus_id', $site->id)->whereIn('status', PublicationAgreement::EN_ATTENTE)->count(),
-            'missions_ouvertes' => RelayMission::query()->where('campus_id', $site->id)->where('status', 'ouverte')->count(),
             'invitations_ouvertes' => SchoolInvitation::query()
                 ->where('institution_id', $site->institution_id)
                 ->where('status', StatutInvitation::EnAttente)
@@ -126,7 +123,6 @@ final class DiagnostiquerManquesSite
         $recommandation = match (true) {
             $site->publication === Publication::Retiree => 'La page est retirée : ne relance pas l’école tant que personne n’a décidé de la rouvrir.',
             in_array($blocage['nature'] ?? null, ['desaccord', 'representation'], true) => $blocage['motif'].' Ne relance pas l’école d’ici là.',
-            $suivisOuverts['missions_ouvertes'] > 0 => 'Un relais a déjà une visite à faire ici : attends son relevé avant d’envoyer quelqu’un d’autre.',
             in_array(false, $attentes, true) => 'Une demande est déjà à traiter chez NTanova : décide-la avant de relancer l’école.',
             $attentes !== [] || $suivisOuverts['invitations_ouvertes'] > 0 => 'C’est à l’école de répondre à une demande en cours : attends sa réponse, ou rappelle-la, avant d’en ouvrir une autre.',
             $aDirection => 'L’école a un compte : passe par son espace ou appelle-la, avant d’envoyer quelqu’un.',

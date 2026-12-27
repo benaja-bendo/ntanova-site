@@ -57,7 +57,7 @@
         @elseif ($message->peutSuivreVisiteur() && ! ($bloqueDialogue ?? false))
             <form method="post" action="{{ route('dialogue.suivre', $message) }}" class="dossier" autocomplete="off">
                 @csrf
-                <label for="precision">Poser une précision de suivi</label>
+                <label for="precision">Poser une autre question</label>
                 <p id="aide-precision" class="indication">800 caractères maximum. Évitez les noms, coordonnées et détails personnels.</p>
                 <textarea id="precision" name="precision" rows="4" required maxlength="800" aria-describedby="aide-precision erreur-precision"
                     @isset($erreurPrecision) aria-invalid="true" @endisset>{{ $precision ?? '' }}</textarea>
@@ -66,7 +66,7 @@
                         <p class="erreur" role="alert">{{ $erreurPrecision }}</p>
                     @endisset
                 </div>
-                <button type="submit">Envoyer la précision</button>
+                <button type="submit">Envoyer</button>
             </form>
             <form method="post" action="{{ route('dialogue.clore', $message) }}">
                 @csrf

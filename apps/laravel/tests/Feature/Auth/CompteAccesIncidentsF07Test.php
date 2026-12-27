@@ -14,7 +14,7 @@ it('F07.1 : un compte neuf reste neutre, une adresse réattribuée ne récupère
     $compteNeuf = User::factory()->create();
     $this->actingAs($compteNeuf)->get(route('mon-compte'))
         ->assertOk()
-        ->assertSeeText('Aucun accès actif')
+        ->assertDontSeeText('Mes écoles')
         ->assertSee(route('signalements.index'))
         ->assertSee(route('representation.index'))
         ->assertSee(route('candidature.index'));
@@ -33,7 +33,7 @@ it('F07.1 : un compte neuf reste neutre, une adresse réattribuée ne récupère
 
     $this->actingAs($compteB)->get(route('mon-compte'))
         ->assertOk()
-        ->assertSeeText('Aucun accès actif')
+        ->assertDontSeeText('Mes écoles')
         ->assertDontSeeText($site->institution->name);
     expect($compteB->schoolMemberships()->count())->toBe(0);
 

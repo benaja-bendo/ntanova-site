@@ -69,6 +69,32 @@ class GererInscription
         }, 3);
     }
 
+    /** Seule la classe change : l'inscription, ses notes, ses documents et ses accès restent les mêmes. */
+    public function changerDeClasse(User $acteur, string $mandatId, string $siteId, string $id, string $de, string $vers): void
+    {
+        DB::transaction(function () use ($acteur, $mandatId, $siteId, $id, $de, $vers): void {
+            [$mandat] = $this->perimetre->exiger($acteur, $mandatId, $siteId, PermissionEcole::DeciderLien);
+            $inscription = Enrollment::query()->where('campus_id', $siteId)->lockForUpdate()->findOrFail($id);
+            abort_if($inscription->terminee(), 409);
+            $this->famille->verifierIndependance($acteur, $inscription);
+            $groupe = AcademicGroup::query()->where('campus_id', $siteId)->where('school_year', $inscription->school_year)->findOrFail($vers);
+            // Un double appui ne laisse qu'une trace ; un écran dépassé ne défait pas le choix d'un collègue.
+            if ($inscription->academic_group_id === $groupe->id) {
+                return;
+            }
+            if ($inscription->academic_group_id !== $de) {
+                throw ValidationException::withMessages(['vers' => 'La classe de cet élève vient de changer : '.$inscription->groupe->classe().'. Vérifiez, puis recommencez si besoin.']);
+            }
+            if (Enrollment::query()->where('student_record_id', $inscription->student_record_id)->where('academic_group_id', $groupe->id)->exists()) {
+                throw ValidationException::withMessages(['vers' => 'Ce dossier a déjà eu une autre inscription dans cette classe. Choisissez une autre classe.']);
+            }
+            $inscription->academic_group_id = $groupe->id;
+            $inscription->save();
+            activity('scolarite')->performedOn($inscription)->causedBy($acteur)->event('changer_classe')
+                ->withProperties(['mandat' => $mandat->id, 'de' => $de, 'vers' => $groupe->id])->log('Changement de classe');
+        }, 3);
+    }
+
     public function clore(User $acteur, string $mandatId, string $siteId, string $id): void
     {
         DB::transaction(function () use ($acteur, $mandatId, $siteId, $id): void {

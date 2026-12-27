@@ -23,13 +23,25 @@ class AcademicResult extends Model
     /** @return array<string,string> */
     protected function casts(): array
     {
-        return ['score' => 'encrypted', 'published_at' => 'datetime'];
+        return ['score' => 'encrypted', 'published_at' => 'datetime', 'withdrawn_at' => 'datetime'];
     }
 
     /** @return BelongsTo<Enrollment,$this> */
     public function inscription(): BelongsTo
     {
         return $this->belongsTo(Enrollment::class, 'enrollment_id');
+    }
+
+    /** @return BelongsTo<AcademicGroup,$this> */
+    public function groupe(): BelongsTo
+    {
+        return $this->belongsTo(AcademicGroup::class, 'academic_group_id');
+    }
+
+    /** Écrit seulement quand l'élève a changé de classe depuis. */
+    public function classeDAvant(Enrollment $inscription): string
+    {
+        return $this->academic_group_id === $inscription->academic_group_id ? '' : ' · classe d’avant : '.$this->groupe->classe();
     }
 
     /** @return BelongsTo<TeachingAssignment,$this> */
@@ -55,7 +67,16 @@ class AcademicResult extends Model
     /** @return HasMany<ResultCorrection,$this> */
     public function corrections(): HasMany
     {
-        return $this->hasMany(ResultCorrection::class)->where('status', 'acceptee');
+        return $this->hasMany(ResultCorrection::class)->where('status', 'acceptee')->where('kind', 'note');
+    }
+
+    /** Celle qui vaut aujourd'hui. Une note retirée reste écrite, sans son chiffre, à côté de celle qui la suit.
+     * @param  Builder<AcademicResult>  $query
+     */
+    #[Scope]
+    protected function enVigueur(Builder $query): void
+    {
+        $query->whereNull('withdrawn_at');
     }
 
     /** @param Builder<AcademicResult> $query */
@@ -68,7 +89,7 @@ class AcademicResult extends Model
             return;
         }
         $query->where('enrollment_id', $inscription->id)->whereNotNull('published_at')
-            ->where('published_at', '<=', now())->orderBy('subject');
+            ->where('published_at', '<=', now())->with('groupe')->orderBy('subject')->orderBy('published_at');
     }
 
     public function tracer(User $acteur, TeachingAssignment $cours, string $geste, ?ResultCorrection $correction = null): void

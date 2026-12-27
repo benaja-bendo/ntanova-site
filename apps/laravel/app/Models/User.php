@@ -25,6 +25,8 @@ use Spatie\Permission\Traits\HasRoles;
  * @property Carbon|null $dialogue_blocked_at
  * @property string|null $dialogue_blocked_reason
  * @property string|null $dialogue_blocked_by
+ * @property Carbon|null $closed_at
+ * @property Carbon|null $erased_at
  */
 #[Fillable(['name', 'email', 'password'])]
 #[Hidden(['backup_two_factor_secret', 'google_subject', 'password', 'remember_token', 'two_factor_secret', 'two_factor_recovery_codes'])]
@@ -44,6 +46,8 @@ class User extends Authenticatable implements MustVerifyEmail, PasskeyUser
             'email_verified_at' => 'datetime',
             'dialogue_blocked_at' => 'datetime',
             'password' => 'hashed',
+            'closed_at' => 'datetime',
+            'erased_at' => 'datetime',
         ];
     }
 

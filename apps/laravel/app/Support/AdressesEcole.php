@@ -508,6 +508,17 @@ final class AdressesEcole
         return route('ecole.invitations.index', ['mandat' => $mandat->id]);
     }
 
+    /** Plusieurs invitations d'un coup : la liste, puis « verifier » ou « envoyer ». */
+    public static function invitationsPlusieurs(SchoolMembership $mandat, ?string $geste = null): string
+    {
+        $site = self::siteReference($mandat);
+        $route = 'invitations.plusieurs'.($geste ? '.'.$geste : '');
+
+        return $site && $site->public_number
+            ? route('ecole.page.'.$route, self::parametresSite($site, $mandat))
+            : route('ecole.'.$route, ['mandat' => $mandat->id]);
+    }
+
     public static function invitationsStore(SchoolMembership $mandat, ?Campus $contexte = null): string
     {
         $site = self::siteReference($mandat, $contexte);

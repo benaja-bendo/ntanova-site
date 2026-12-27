@@ -28,7 +28,7 @@ if (config('espaces.hotes')) {
         Route::middleware(['auth', 'verified', 'role:relais'])->group(function () {
             Route::get('/', ApplicationController::class)->name('relais');
             Route::get('/{parcours}', ApplicationController::class)
-                ->where('parcours', '(?:missions|ajouter|fiches|contact|compte|premiers-pas|aide)(?:/[a-zA-Z0-9_-]+)?')->name('relais.parcours');
+                ->where('parcours', '(?:ajouter|fiches|contact|compte|premiers-pas|aide)(?:/[a-zA-Z0-9_-]+)?')->name('relais.parcours');
             Route::get('/compte-personnel', fn () => to_route('mon-compte'))->name('relais.compte');
             Route::get('/annuaire/ecoles/{numero}', fn (string $numero) => redirect(rtrim(route('accueil'), '/').'/ecoles/'.$numero.'/'))
                 ->where('numero', '[a-z0-9-]+')->name('relais.annuaire');
