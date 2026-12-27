@@ -68,6 +68,12 @@ final class InviterPlusieurs
         return RateLimiter::remaining('invitations:'.$acteur->id, InviterDansUneEcole::LIMITE_PAR_HEURE);
     }
 
+    /** L'heure, à Brazzaville, où la limite se relâche. */
+    public function reprise(User $acteur): string
+    {
+        return now()->addSeconds(RateLimiter::availableIn('invitations:'.$acteur->id))->ceilMinute()->timezone('Africa/Brazzaville')->format('H \h i');
+    }
+
     /**
      * La liste est relue ici : ce que l'écran a affiché avant ne fait pas foi.
      *

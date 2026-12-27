@@ -29,6 +29,9 @@ class InvitationController extends Controller
 {
     private const MONTREES = 100;
 
+    /** La liste collée par cette direction, le temps de la vérifier. */
+    private const LISTE = 'invitations-plusieurs.';
+
     public function index(Request $request): View|RedirectResponse
     {
         $directeur = $request->user();
@@ -74,16 +77,33 @@ class InvitationController extends Controller
         return $this->liste($request);
     }
 
-    public function verifier(InviterPlusieursRequest $request, InviterPlusieurs $inviter): View
+    /** La liste attend dans la session : la vérification a sa propre adresse, qui se recharge et se retrouve, sans aucun e-mail dedans. */
+    public function verifier(InviterPlusieursRequest $request, InviterPlusieurs $inviter): RedirectResponse
     {
+        /** @var SchoolMembership $mandat */
+        $mandat = $request->attributes->get('mandat');
         $champs = $request->validated();
         try {
-            $lignes = $inviter->verifier($request->user(), $request->attributes->get('mandat'), $champs['campus_id'], $champs['liste']);
+            $inviter->verifier($request->user(), $mandat, $champs['campus_id'], $champs['liste']);
         } catch (ValidationException $refus) {
-            throw $refus->redirectTo(AdressesEcole::invitationsPlusieurs($request->attributes->get('mandat')));
+            throw $refus->redirectTo(AdressesEcole::invitationsPlusieurs($mandat));
+        }
+        $request->session()->put(self::LISTE.$mandat->id, $champs);
+
+        return redirect()->to(AdressesEcole::invitationsPlusieurs($mandat, 'verifier'));
+    }
+
+    public function verification(Request $request, InviterPlusieurs $inviter): View|RedirectResponse
+    {
+        /** @var SchoolMembership $mandat */
+        $mandat = $request->attributes->get('mandat');
+        $champs = $request->session()->get(self::LISTE.$mandat->id);
+        if (! is_array($champs)) {
+            return redirect()->to(AdressesEcole::invitationsPlusieurs($mandat));
         }
 
-        return $this->liste($request, $champs + ['lignes' => $lignes, 'restantes' => $inviter->restantes($request->user())]);
+        return $this->liste($request, $champs + ['lignes' => $inviter->verifier($request->user(), $mandat, $champs['campus_id'], $champs['liste']),
+            'restantes' => $inviter->restantes($request->user()), 'reprise' => $inviter->reprise($request->user())]);
     }
 
     public function envoyer(InviterPlusieursRequest $request, InviterPlusieurs $inviter): RedirectResponse
@@ -95,6 +115,7 @@ class InvitationController extends Controller
         } catch (ValidationException $refus) {
             throw $refus->redirectTo(AdressesEcole::invitationsPlusieurs($mandat));
         }
+        $request->session()->forget(self::LISTE.$mandat->id);
 
         return redirect()->to($this->retour($request, $mandat))->with('refusees', $bilan['refusees'])
             ->with('status', match ($bilan['envoyees']) {
@@ -113,7 +134,7 @@ class InvitationController extends Controller
         return view('ecole.invitations-plusieurs', [
             'mandat' => $mandat,
             'sites' => Campus::query()->directedBy($request->user(), $mandat)->with('institution')->get()->sortBy(fn (Campus $site) => $site->displayName())->values(),
-            'lignes' => $champs['lignes'] ?? null, 'restantes' => $champs['restantes'] ?? 0, 'lieu' => $champs['campus_id'] ?? null, 'liste' => $champs['liste'] ?? '',
+            'lignes' => $champs['lignes'] ?? null, 'restantes' => $champs['restantes'] ?? 0, 'reprise' => $champs['reprise'] ?? null, 'lieu' => $champs['campus_id'] ?? null, 'liste' => $champs['liste'] ?? '',
         ]);
     }
 

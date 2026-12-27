@@ -10,10 +10,15 @@
         <h2>Vérifiez chaque ligne</h2>
         <ul class="liste-simple">
             @foreach ($lignes as $ligne)
-                <li><strong>{{ $ligne['adresse'] }}</strong> <x-ui.etat :ton="$ligne['etat'] === InviterPlusieurs::PRETE ? 'publie' : 'incomplet'">{{ $ligne['etat'] }}</x-ui.etat></li>
+                @php($prete = $ligne['etat'] === InviterPlusieurs::PRETE)
+                <li><strong>{{ $ligne['adresse'] }}</strong> <x-ui.etat :ton="$prete && $restantes ? 'publie' : 'incomplet'">{{ $prete && ! $restantes ? 'À envoyer plus tard' : $ligne['etat'] }}</x-ui.etat></li>
             @endforeach
         </ul>
-        @if ($pretes > $restantes)<x-ui.message>Vous pouvez encore en envoyer {{ $restantes }} pendant cette heure. Les autres seront à renvoyer plus tard.</x-ui.message>@endif
+        @if ($pretes && ! $restantes)
+            <x-ui.message>La limite de {{ InviterDansUneEcole::LIMITE_PAR_HEURE }} invitations par heure est atteinte. Réessayez à partir de {{ $reprise }}, heure de Brazzaville.</x-ui.message>
+        @elseif ($pretes > $restantes)
+            <x-ui.message>Vous pouvez encore en envoyer {{ $restantes }} pendant cette heure. Les autres pourront partir à partir de {{ $reprise }}, heure de Brazzaville.</x-ui.message>
+        @endif
         @if ($pretes && $restantes)
             <form method="POST" action="{{ AdressesEcole::invitationsPlusieurs($mandat, 'envoyer') }}">
                 @csrf

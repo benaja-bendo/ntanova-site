@@ -22,7 +22,13 @@ beforeEach(function () {
     Notification::fake();
     $this->site = Campus::factory()->publiee()->create(['public_number' => 610310, 'public_slug' => 'les-palmiers']);
     $this->direction = SchoolMembership::factory()->directeurDuSite($this->site)->create();
-    $this->verifier = fn (string $liste, array $champs = []) => $this->actingAs($this->direction->user)
+    // La vérification s'ouvre à sa propre adresse : un refus, lui, laisse sa redirection à lire.
+    $this->verifier = function (string $liste, array $champs = []) {
+        $reponse = ($this->poser)($liste, $champs);
+
+        return $reponse->isRedirect(route('ecole.page.invitations.plusieurs.verifier', 610310)) ? $this->get($reponse->headers->get('Location')) : $reponse;
+    };
+    $this->poser = fn (string $liste, array $champs = []) => $this->actingAs($this->direction->user)
         ->post(route('ecole.page.invitations.plusieurs.verifier', 610310), ['liste' => $liste, 'campus_id' => $this->site->id, ...$champs]);
     $this->envoyer = fn (array|string $liste, array $champs = []) => $this->actingAs($this->direction->user)
         ->post(route('ecole.page.invitations.plusieurs.envoyer', 610310), ['liste' => implode("\n", (array) $liste), 'campus_id' => $this->site->id, ...$champs]);
@@ -54,6 +60,23 @@ test('chaque ligne collée est vérifiée avant l’envoi, et une adresse fausse
     ($this->verifier)($liste)->assertSeeText('Déjà invitée, sans réponse')->assertDontSeeText('Prête')->assertDontSee('value="envoyer"', false);
     expect(SchoolInvitation::count())->toBe(3);
     Notification::assertSentOnDemandTimes(InvitationEcole::class, 3);
+});
+
+test('la vérification se recharge et se retrouve par « Retour », sans adresse e-mail dans le lien ni second envoi', function () {
+    $adresse = route('ecole.page.invitations.plusieurs.verifier', 610310);
+    $formulaire = route('ecole.page.invitations.plusieurs', 610310);
+    ($this->poser)("un@exemple.test\npas une adresse")->assertRedirect($adresse);
+    foreach ([1, 2] as $_) {
+        $this->get($adresse)->assertOk()->assertSeeText('un@exemple.test')->assertSeeText('Adresse mal écrite')->assertSeeText('Envoyer 1 invitation');
+    }
+    // Une autre direction, dans la même session, ne retrouve rien de cette liste.
+    $ailleurs = SchoolMembership::factory()->directeurDuSite(Campus::factory()->publiee()->create(['public_number' => 610311, 'public_slug' => 'ailleurs']))->for($this->direction->user)->create();
+    $this->get(route('ecole.page.invitations.plusieurs.verifier', 610311))->assertRedirect(route('ecole.page.invitations.plusieurs', 610311));
+
+    ($this->envoyer)('un@exemple.test')->assertSessionHasNoErrors();
+    $this->get($adresse)->assertRedirect($formulaire);
+    $this->get($formulaire)->assertOk()->assertDontSeeText('un@exemple.test');
+    expect(SchoolInvitation::count())->toBe(1)->and($ailleurs->exists)->toBeTrue();
 });
 
 test('chacun entre avec sa propre adresse et ne peut que lire ; la direction élargit ensuite', function () {
@@ -92,11 +115,16 @@ test('le nombre d’envois est limité, dans la liste comme dans l’heure, et c
     ($this->verifier)(implode("\n", $noms(InviterDansUneEcole::LIMITE_PAR_HEURE + 1, 'a')))->assertRedirect()->assertSessionHasErrors('liste');
     ($this->envoyer)($noms(InviterDansUneEcole::LIMITE_PAR_HEURE + 1, 'a'))->assertSessionHasErrors('liste');
     expect(SchoolInvitation::count())->toBe(0);
+    $this->freezeTime();
     RateLimiter::increment('invitations:'.$this->direction->user_id, 3600, InviterDansUneEcole::LIMITE_PAR_HEURE - 2);
-    ($this->verifier)(implode("\n", $noms(3, 'b')))->assertOk()->assertSeeText('Vous pouvez encore en envoyer 2');
+    ($this->verifier)(implode("\n", $noms(3, 'b')))->assertOk()->assertSeeText('Vous pouvez encore en envoyer 2 pendant cette heure. Les autres pourront partir à partir de');
     ($this->envoyer)($noms(3, 'b'))->assertSessionHasNoErrors();
     expect(SchoolInvitation::count())->toBe(2);
     $this->get(route('ecole.page.invitations.index', 610310))->assertSeeText('2 invitations envoyées')->assertSeeText('b3@exemple.test')->assertSeeText('Limite d’une heure atteinte');
+    // Plus rien à envoyer pendant l'heure : l'écran dit quand réessayer, au lieu de « 0 » sous des lignes prêtes.
+    $quand = now()->addHour()->ceilMinute()->timezone('Africa/Brazzaville')->format('H \h i');
+    ($this->verifier)('c1@exemple.test')->assertOk()->assertSeeText('La limite de '.InviterDansUneEcole::LIMITE_PAR_HEURE.' invitations par heure est atteinte. Réessayez à partir de '.$quand)
+        ->assertDontSeeText('en envoyer 0')->assertDontSeeText('Prête')->assertDontSee('value="envoyer"', false);
     ($this->verifier)('')->assertSessionHasErrors('liste');
     ($this->verifier)(" \n , ")->assertSessionHasErrors('liste');
 });
@@ -113,7 +141,8 @@ test('une école n’invite pas pour une autre, ni par l’adresse, ni par le li
     User::factory()->create(['email' => 'connu@exemple.test']);
     ($this->envoyer)('connu@exemple.test')->assertSessionHasNoErrors();
     $this->actingAs($ailleurs->user)->post(route('ecole.page.invitations.plusieurs.verifier', 610311), ['liste' => "connu@exemple.test\ninconnu@exemple.test", 'campus_id' => $ailleurs->campus_id])
-        ->assertOk()->assertDontSeeText('Déjà')->assertSeeText('Envoyer 2 invitations');
+        ->assertRedirect($verification = route('ecole.page.invitations.plusieurs.verifier', 610311));
+    $this->get($verification)->assertOk()->assertDontSeeText('Déjà')->assertSeeText('Envoyer 2 invitations');
 });
 
 test('au-delà de cent invitations, l’écran dit qu’il montre seulement les plus récentes', function () {
