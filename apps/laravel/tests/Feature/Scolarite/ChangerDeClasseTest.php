@@ -49,7 +49,8 @@ test('l’élève et son parent gardent la note, l’attestation et leur accès 
     $this->travelTo(now()->addMinute());
     $this->post(route('scolarite.classe', [$dir, $site, $annee]), changement($avant, $apres))->assertRedirect()->assertSessionHasNoErrors();
     $jour = now('Africa/Brazzaville')->isoFormat('Do MMMM YYYY');
-    $this->get($gestion)->assertSeeText('En '.$apres->classe().' depuis le '.$jour)->assertSeeText('Avant : '.$avant->classe());
+    $this->get($gestion)->assertSeeText('En '.$apres->classe().' depuis le '.$jour)->assertSeeText('Avant : '.$avant->classe())
+        ->assertSeeText('Une note communiquée en '.$avant->classe().' ne se corrige plus et ne se retire plus')->assertSeeText('Pour le faire, remettez d’abord l’élève dans cette classe.');
 
     $this->actingAs($eleve)->get(route('scolarite.etudiant', $lien))->assertOk()->assertSeeText($apres->classe())->assertSeeText('Avant : '.$avant->classe())
         ->assertSee('<strong>16/20</strong>', false)->assertSeeText('Attestation fictive')->assertDontSeeText($dir->user->name);
