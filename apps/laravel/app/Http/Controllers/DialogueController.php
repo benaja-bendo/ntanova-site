@@ -136,8 +136,8 @@ class DialogueController extends Controller
         $validation = Validator::make($request->post(), [
             'precision' => 'required|string|max:800',
         ], [
-            'precision.required' => 'Écrivez votre précision.',
-            'precision.max' => 'Votre précision peut contenir 800 caractères au maximum.',
+            'precision.required' => 'Écrivez votre question.',
+            'precision.max' => 'Votre question peut contenir 800 caractères au maximum.',
         ]);
 
         if ($validation->fails()) {
@@ -154,7 +154,7 @@ class DialogueController extends Controller
 
         $this->action->suivreVisiteur($request->user(), $id, $validation->validated()['precision']);
 
-        return to_route('dialogue.lire', $id)->with('status', 'Précision envoyée à l’établissement.');
+        return to_route('dialogue.lire', $id)->with('status', 'Question envoyée à l’établissement.');
     }
 
     public function clore(Request $request, string $id): RedirectResponse

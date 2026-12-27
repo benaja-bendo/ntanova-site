@@ -69,7 +69,7 @@
         @elseif ($message->nombreSuivis() >= SchoolEnquiry::MAX_SUIVIS)
             <p class="indication">Limite d’échanges atteinte pour ce fil.</p>
         @else
-            <p class="indication">Précision transmise · en attente de la réponse de l’établissement.</p>
+            <p class="indication">Question envoyée · en attente de la réponse de l’établissement.</p>
         @endif
         @if (! empty($retourPage['url']))
             <p><a class="lien-compte" href="{{ $retourPage['url'] }}">{{ $retourPage['libelle_lien'] }}</a></p>

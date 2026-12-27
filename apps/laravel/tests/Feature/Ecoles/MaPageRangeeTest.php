@@ -87,6 +87,10 @@ test('« Revoir ma demande » rouvre le formulaire avec ce qui a été refusé, 
     $accord->clore(agentInterne(), 'refuse', 'Ce numéro ne répond pas.');
     $revoir = array_values(array_filter(iterator_to_array(($this->maPage)($this->direction)->querySelectorAll('.demandes-page a.revoir')), fn (Element $a): bool => str_contains($a->getAttribute('href'), 'telephone')));
     expect(($this->lire)($this->direction, $revoir[0]->getAttribute('href'))->querySelector('[name=numero]')->getAttribute('value'))->toBe('+242 06 000 00 44');
+    // L'historique garde la raison à côté du refus. Celle d'un numéro suit le droit qui ouvre ce numéro.
+    $historique = route('ecole.page.historique', $this->site->public_number);
+    expect(($this->texte)(($this->lire)($this->direction, $historique)))->toContain('Refusée Motif du refus : Retirez le nom de l’élève.', 'Motif du refus : Ce numéro ne répond pas.')
+        ->and(($this->texte)(($this->lire)($this->page, $historique)))->toContain('Retirez le nom de l’élève.')->not->toContain('Ce numéro ne répond pas.');
 });
 
 test('la personne qui tient la page lit tout, n’ouvre que ce qui lui est permis, et sait qui peut le reste', function () {

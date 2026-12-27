@@ -1,5 +1,6 @@
 @use('App\Actions\Gouvernance\DesaccordOuvert')
 @use('App\Actions\Formations\ElementFormation')
+@use('App\Actions\Pages\RefusRecus')
 @use('App\Actions\Rubriques\ContenuRubrique')
 @use('App\Models\CampusSectionProposal')
 @use('App\Models\PageProposal')
@@ -15,6 +16,7 @@
                 · {{ ContenuRubrique::detail($item) }}
                 · <x-ui.etat :ton="$item->pastille(true)">{{ DesaccordOuvert::etatPourEcole($item, $desaccord) }}</x-ui.etat>
             </p>
+            @if ($motif = RefusRecus::motif($item, $mandat !== null))<p><strong>Motif du refus :</strong> {{ $motif }}</p>@endif
             <p class="indication">
                 Mis à jour le {{ $item->updated_at?->timezone('Africa/Brazzaville')->format('d/m/Y H:i') }}
             </p>
@@ -30,6 +32,7 @@
                 <strong>{{ ElementFormation::resume($item) }}</strong>
                 · <x-ui.etat :ton="$item->pastille(true)">{{ DesaccordOuvert::etatPourEcole($item, $desaccord) }}</x-ui.etat>
             </p>
+            @if ($motif = RefusRecus::motif($item, $mandat !== null))<p><strong>Motif du refus :</strong> {{ $motif }}</p>@endif
         </article>
     @empty
         <x-ui.vide>Aucune demande sur les formations.</x-ui.vide>
@@ -42,6 +45,7 @@
                 <strong>{{ PageProposal::libelle($item->shifts) }}</strong>
                 · <x-ui.etat :ton="$item->pastille(true)">{{ DesaccordOuvert::etatPourEcole($item, $desaccord) }}</x-ui.etat>
             </p>
+            @if ($motif = RefusRecus::motif($item, $mandat !== null))<p><strong>Motif du refus :</strong> {{ $motif }}</p>@endif
         </article>
     @empty
         <x-ui.vide>Aucune demande sur les horaires.</x-ui.vide>
@@ -66,6 +70,7 @@
                 <strong>{{ $item->section->titre() }}</strong>
                 · <x-ui.etat :ton="$item->pastille(true)">{{ DesaccordOuvert::etatPourEcole($item, $desaccord) }}</x-ui.etat>
             </p>
+            @if (in_array($item->section, $lisibles, true) && $motif = RefusRecus::motif($item, $mandat !== null))<p><strong>Motif du refus :</strong> {{ $motif }}</p>@endif
             @if (in_array($item->section, $lisibles, true))
                 @foreach ($item->lignes() as $ligne)<p>{{ $item->section->affichage($ligne) }}</p>@endforeach
             @endif

@@ -122,6 +122,9 @@ test('fil borne avec suivi alterne anti-spam et cloture', function () {
     $this->actingAs($visiteur)->post(route('dialogue.suivre', $message), ['precision' => ''])
         ->assertUnprocessable()->assertSessionMissing('_old_input');
     $this->post(route('dialogue.suivre', $message), ['precision' => 'Quels documents apporter ?'])->assertRedirect();
+    // Le bouton dit « Poser une autre question » : l'écran et la liste parlent ensuite de la même question.
+    $this->get(route('dialogue.lire', $message))->assertOk()->assertSeeText('Question envoyée à l’établissement.')->assertDontSeeText('Précision');
+    $this->get(route('dialogue.index'))->assertOk()->assertSeeText('Autre question en attente')->assertDontSeeText('Précision');
 
     // Anti-spam : pas deux messages consécutifs du visiteur sans réponse de l'école
     $this->post(route('dialogue.suivre', $message), ['precision' => 'Deuxième rafale'])->assertConflict();

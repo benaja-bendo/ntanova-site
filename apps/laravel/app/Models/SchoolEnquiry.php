@@ -296,7 +296,7 @@ class SchoolEnquiry extends Model
             $this->abuse_reported_at !== null => 'Clos (signalé)',
             $this->closed_at !== null => 'Échange clos',
             $this->answered_at === null => 'En attente de réponse',
-            $this->dernierCote() === 'visiteur' => 'Précision en attente de réponse',
+            $this->dernierCote() === 'visiteur' => 'Autre question en attente de réponse',
             default => 'Réponse reçue',
         };
     }

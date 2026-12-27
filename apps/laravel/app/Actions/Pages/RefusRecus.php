@@ -36,31 +36,40 @@ final class RefusRecus
                 }
             }
         };
-        $raison = fn (?array $dialogue): string => (string) (collect($dialogue)->where('geste', 'refuser')->last()['texte'] ?? '');
-
         // L'école ne lit que le refus de ses propres demandes, mais ce que NTanova a publié depuis le remplace aussi.
         foreach (CampusSectionProposal::query()->where('campus_id', $site->id)->get() as $item) {
             $lisible = $mandat === null || $item->parEcole();
-            $noter($item->section, $this->elements($item), $lisible && $item->status === 'refusee' ? $item->decided_at : null, $raison($item->dialogue),
+            $noter($item->section, $this->elements($item), $lisible && $item->status === 'refusee' ? $item->decided_at : null, (string) self::motif($item, $mandat !== null),
                 [$lisible ? $item->created_at : null, $item->published_at], $item, $mandat && $lisible && $item->status === 'refusee' ? AdressesEcole::reprendre($site, $item, $mandat) : null);
         }
         foreach (ProgramProposal::query()->where('campus_id', $site->id)->whereNotNull('proposed_at')->with('formation')->get() as $item) {
             $lisible = $mandat === null || $item->parEcole();
-            $noter('formations', [$item->program_id.'/'.$item->session_code], $lisible && $item->status === 'refusee' ? $item->decided_at : null, $raison($item->dialogue),
+            $noter('formations', [$item->program_id.'/'.$item->session_code], $lisible && $item->status === 'refusee' ? $item->decided_at : null, (string) self::motif($item, $mandat !== null),
                 [$lisible ? $item->proposed_at : null, $item->published_at], $item, $mandat && $lisible && $item->status === 'refusee' ? AdressesEcole::reprendre($site, $item, $mandat) : null);
         }
         foreach (PageProposal::query()->where('campus_id', $site->id)->get() as $item) {
-            $noter('enseignement', ['horaires'], $item->status === 'refusee' ? $item->decided_at : null, $raison($item->dialogue), [$item->created_at], $item,
+            $noter('enseignement', ['horaires'], $item->status === 'refusee' ? $item->decided_at : null, (string) self::motif($item, $mandat !== null), [$item->created_at], $item,
                 $mandat ? route('horaires.fiche', [$mandat, $site]) : route('admin.publication.index'));
         }
         foreach (PublicationAgreement::query()->where('campus_id', $site->id)->get() as $item) {
-            $noter($item->section->value, [], $item->status === 'refuse' ? $item->closed_at : null, (string) ($mandat ? $item->raisonPourEcole() : $item->answer), [$item->created_at, $item->published_at], $item,
+            $noter($item->section->value, [], $item->status === 'refuse' ? $item->closed_at : null, (string) self::motif($item, $mandat !== null), [$item->created_at, $item->published_at], $item,
                 $mandat && $item->status === 'refuse' ? AdressesEcole::reprendre($site, $item, $mandat) : null);
         }
 
         // Une même demande peut viser plusieurs éléments : elle se lit une fois, tant que l'un d'eux attend une réponse.
         return array_values(collect($refus)->reject(fn (array $dernier, string $cle): bool => (bool) $depuis[$cle]?->gt($dernier['le']))
             ->unique(fn (array $dernier): string => $dernier['item']->getMorphClass().$dernier['item']->getKey())->sortByDesc('le')->all());
+    }
+
+    /** La raison d'un refus, telle que ce lecteur peut la lire : l'école ne lit que la réponse à ses propres demandes. */
+    public static function motif(CampusSectionProposal|ProgramProposal|PageProposal|PublicationAgreement $item, bool $ecole): ?string
+    {
+        return match (true) {
+            ! in_array($item->status, ['refusee', 'refuse'], true) => null,
+            $item instanceof PublicationAgreement => $ecole ? $item->raisonPourEcole() : $item->answer,
+            $ecole && ! $item instanceof PageProposal && ! $item->parEcole() => null,
+            default => collect($item->dialogue)->where('geste', 'refuser')->last()['texte'] ?? null,
+        };
     }
 
     /** Un retrait urgent refusé a rendu quelque chose aux familles : l'école le lit avec la réponse. */

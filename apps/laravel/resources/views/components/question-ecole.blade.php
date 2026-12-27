@@ -5,7 +5,7 @@
             $message->abuse_reported_at !== null => ['Clos · abus signalé', 'pastille-urgent'],
             $message->closed_at !== null => ['Clos', 'pastille-incomplet'],
             $message->answered_at === null => ['À traiter', 'pastille-attente'],
-            $message->dernierCote() === 'visiteur' => ['Précision à traiter', 'pastille-attente'],
+            $message->dernierCote() === 'visiteur' => ['Autre question à traiter', 'pastille-attente'],
             default => ['Réponse envoyée', 'pastille-publie'],
         };
     } else {
@@ -14,7 +14,7 @@
             $message->abuse_reported_at !== null => ['Clos · signalé', 'pastille-urgent'],
             $message->closed_at !== null => ['Clos', 'pastille-incomplet'],
             $message->answered_at === null => ['En attente de réponse', 'pastille-attente'],
-            $message->dernierCote() === 'visiteur' => ['Précision en attente', 'pastille-attente'],
+            $message->dernierCote() === 'visiteur' => ['Autre question en attente', 'pastille-attente'],
             default => ['Réponse reçue', 'pastille-publie'],
         };
     }
