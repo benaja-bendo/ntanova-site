@@ -16,7 +16,11 @@ for (const [cas, motif] of [
   ['aucun fichier n’arrive', TOUT],
 ] as const) {
   test(`${cas} : l'attente se dit, puis « Réessayer » rouvre l'application`, async ({ page }) => {
-    await page.route(motif, (route) => (motif === ENTREE ? route.abort() : jamais()));
+    // Ce qui est retenu le reste : seul « Réessayer » redemande les fichiers.
+    let revenu = false;
+    await page.route(motif, (route) =>
+      revenu ? route.continue() : motif === ENTREE ? route.abort() : jamais(),
+    );
     await page.goto('/', { waitUntil: 'commit' });
     await expect(page.getByText('Ouverture de l’espace relais…')).toBeVisible();
     await expect(reessayer(page)).toBeHidden();
@@ -28,7 +32,7 @@ for (const [cas, motif] of [
       .toBe(1);
     await expect(reessayer(page)).toBeVisible({ timeout: 12_000 });
 
-    await page.unroute(motif);
+    revenu = true;
     await reessayer(page).click();
     await expect(page.getByRole('button', { name: /Continuer avec/ })).toBeVisible();
     await expect(reessayer(page)).toHaveCount(0);

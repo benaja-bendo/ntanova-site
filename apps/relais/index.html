@@ -8,18 +8,28 @@
     <meta name="theme-color" content="#f9f4ec" />
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
-    <!-- Le message d'attente ne dépend d'aucun fichier : ni script, ni feuille de style. L'application le remplace en s'ouvrant. -->
+    <!--
+      Le message d'attente ne dépend d'aucun fichier : ni script, ni feuille de style. L'application le remplace en s'ouvrant.
+      Tant que des fichiers manquent, Safari laisse blanche une page de moins de 200 caractères environ : le premier
+      paragraphe, transparent au début, les lui donne.
+    -->
     <style>
-      #ouverture-longue {
-        visibility: hidden;
+      .ouverture-longue {
         animation: ouverture-longue 0s 8s forwards;
       }
-      #ouverture-longue a {
+      p.ouverture-longue {
+        opacity: 0;
+      }
+      div.ouverture-longue {
+        visibility: hidden;
+      }
+      .ouverture-longue a {
         display: inline-block;
         padding: 0.75rem 0;
       }
       @keyframes ouverture-longue {
         to {
+          opacity: 1;
           visibility: visible;
         }
       }
@@ -29,7 +39,13 @@
     <div id="racine">
       <div class="p-4" role="status">
         <p>Ouverture de l’espace relais…</p>
-        <div id="ouverture-longue">
+        <p class="ouverture-longue">
+          La première ouverture demande du réseau, le temps de charger l’application. Avec un réseau
+          faible, elle peut prendre plusieurs minutes : gardez cette page ouverte. Ensuite,
+          l’application s’ouvre même sans réseau. Les fiches déjà gardées sur ce téléphone y
+          restent.
+        </p>
+        <div class="ouverture-longue">
           <p>Le réseau est lent ou coupé. Vous pouvez attendre, ou réessayer.</p>
           <a href="">Réessayer</a>
         </div>
