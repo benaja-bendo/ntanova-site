@@ -24,8 +24,11 @@ class DemanderRepresentation
             abort_unless(in_array($role, [RoleEcole::GestionnaireDePage, RoleEcole::Directeur], true), 403);
             $declaration = isset($champs['signalement']) ? SchoolReport::query()->where('origin', 'direction')->where('author_id', $acteur->id)
                 ->where('status', 'rattache')->sharedLock()->findOrFail($champs['signalement']) : null;
-            $sites = Campus::query()->active()->lockForUpdate();
+            $sites = Campus::query()->demandables()->lockForUpdate();
             $site = $declaration ? $sites->findOrFail($declaration->campus_id) : $sites->publiques()->where('public_number', $champs['numero'])->firstOrFail();
+            if ($site->private_status !== 'ouvert') {
+                throw ValidationException::withMessages(['role' => 'L’espace de cette école est fermé pour le moment : votre demande n’est pas partie.']);
+            }
             if (SchoolInvitation::query()->pending()->addressedTo($acteur->email, $acteur->id)->where('role', $role)
                 ->where('institution_id', $site->institution_id)->where(fn ($q) => $q->whereNull('campus_id')->orWhere('campus_id', $site->id))->exists()
                 || SchoolMembership::query()->nonEchus()->covering($site)->where('user_id', $acteur->id)->where('role', $role)->exists()) {

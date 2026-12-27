@@ -19,7 +19,8 @@ class RepresentationController extends Controller
         $choix = $request->validate(['numero' => 'nullable|digits:6', 'signalement' => 'nullable|uuid']);
         $compte = $request->user();
         $declaration = isset($choix['signalement']) ? SchoolReport::query()->where('author_id', $compte->id)->where('origin', 'direction')->where('status', 'rattache')->findOrFail($choix['signalement']) : null;
-        $sites = Campus::query()->with('institution')->active();
+        // Un espace privé fermé ne rend pas l'école introuvable : la page le dit, sans formulaire.
+        $sites = Campus::query()->with('institution')->demandables();
         $site = $declaration ? $sites->findOrFail($declaration->campus_id) : (isset($choix['numero']) ? $sites->publiques()->where('public_number', $choix['numero'])->firstOrFail() : null);
         $demandes = RepresentationRequest::query()->where('user_id', $compte->id)->with(['campus.institution', 'invitation.membership.campus'])->latest()->orderBy('id')->paginate(10);
 

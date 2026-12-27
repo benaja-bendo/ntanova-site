@@ -6,7 +6,7 @@
     $actif = $personne->two_factor_secret && $personne->two_factor_confirmed_at;
     $montrerCodes = $enAttente || in_array(session('status'), ['two-factor-authentication-confirmed', 'recovery-codes-generated'], true);
     $rienEnCours = $reponses->isEmpty() && ! $attentes && ! $question && $invitations->isEmpty() && $ecoles->isEmpty() && $titresEnAttente->isEmpty()
-        && ! $accesEnCours && ! $administration && ! $relais && empty($demarches);
+        && ! $accesEnCours && $fermees->isEmpty() && ! $administration && ! $relais && empty($demarches);
 @endphp
 <x-mise-en-page titre="Mon compte">
     @if ($reponses->isNotEmpty())
@@ -25,14 +25,14 @@
         <x-ui.ligne href="{{ $question['url'] }}"><strong>Reprendre votre question pour {{ $question['ecole'] }}</strong>@if ($question['libelle'])<span>{{ $question['libelle'] }}</span>@endif</x-ui.ligne>
     @endif
 
-    @if ($ecoles->isNotEmpty() || $titresEnAttente->isNotEmpty() || $enseigne || $accesEnCours || $administration || $relais)
+    @if ($ecoles->isNotEmpty() || $titresEnAttente->isNotEmpty() || $enseigne || $accesEnCours || $fermees->isNotEmpty() || $administration || $relais)
     <section id="espaces">
     @if ($administration || $relais)
         <h2>Mes espaces NTanova</h2>
         @if ($administration)<x-ui.ligne href="{{ route('admin') }}">Administration</x-ui.ligne>@endif
         @if ($relais)<x-ui.ligne href="{{ route('relais') }}">Espace relais</x-ui.ligne>@endif
     @endif
-    @if ($ecoles->isNotEmpty() || $titresEnAttente->isNotEmpty() || $enseigne || $accesEnCours)
+    @if ($ecoles->isNotEmpty() || $titresEnAttente->isNotEmpty() || $enseigne || $accesEnCours || $fermees->isNotEmpty())
     <h2>Mes écoles</h2>
     @foreach ($titresEnAttente as $titre)
         <form class="dossier" method="post" action="{{ route('promoteur.accepter',$titre) }}">
@@ -50,6 +50,7 @@
             <a class="lien-compte" href="{{ $site->adressePublique() }}/">Voir la page publique · {{ $site->label ?: $site->city }} (nº {{ $site->public_number }})</a>
         @endforeach
     @endforeach
+    <x-ecoles-fermees :sites="$fermees"/>
     @if ($fonctionSuspendue)
         <p>Un ou plusieurs de vos accès sont en pause. Consultez le détail dans « Mes accès et mes départs ».</p>
     @endif

@@ -173,6 +173,35 @@ test('le chemin se lit à chaque étape, et la personne apprend la suite par cou
     $this->get($page)->assertOk()->assertDontSeeText('Étape')->assertDontSeeText('Ouvrir mon école')->assertSeeText('Accès · Retiré')->assertSeeText('Refaire une demande');
 });
 
+test('un espace privé fermé se dit, sur la demande comme dans « Mon compte », sans rien ouvrir', function (string $etat) {
+    $site = Campus::factory()->publiee()->create(['public_slug' => 'demo', 'public_number' => 615932]);
+    $demande = RepresentationRequest::factory()->create(['campus_id' => $site->id, 'role' => 'directeur']);
+    $personne = $demande->user;
+    $compte = route('mon-compte');
+    $agent = agentInterne('gestionnaire_acces');
+    $this->actingAs($agent)->withSession(preuveDeSecondFacteur($agent));
+    relireEtConfirmer(route('admin.representation.decider', $demande), verificationDirection())->assertSessionHasNoErrors();
+    $this->actingAs($personne)->get($compte)->assertSeeText('Acceptée : consultez vos invitations.');
+    $this->post(route('mon-compte.invitations.accepter', SchoolInvitation::sole()))->assertSessionHasNoErrors();
+    $this->get($compte)->assertSeeText('Votre accès est ouvert.')->assertDontSeeText('consultez vos invitations')->assertDontSeeText('fermé pour le moment');
+
+    $site->forceFill(['private_status' => $etat])->save();
+    $nom = $site->institution->name;
+    foreach ([$compte, route('mon-compte.espaces')] as $page) {
+        $this->get($page)->assertOk()->assertSeeText($nom)->assertSeeText('L’espace de cette école est fermé pour le moment. Votre rôle est gardé.')
+            ->assertDontSeeText('Votre accès est ouvert.')->assertDontSeeText('Accéder à mon école')->assertDontSeeText('Aucun accès actif');
+    }
+
+    // Une autre personne suit « Je représente cette école » : une phrase, aucun formulaire. Un envoi parti d'avant ne crée rien.
+    $this->actingAs(User::factory()->create())->get($formulaire = route('representation.index', ['numero' => '615932']))->assertOk()
+        ->assertSeeText($nom)->assertSeeText('aucune demande ne peut partir')->assertDontSeeText('Demander la vérification');
+    $this->from($formulaire)->post(route('representation.envoyer'), ['numero' => '615932', 'role' => 'directeur', 'message' => 'Je dirige cette école'])->assertRedirect($formulaire);
+    expect(RepresentationRequest::count())->toBe(1)->and(SchoolInvitation::count())->toBe(1)->and(SchoolMembership::count())->toBe(1);
+
+    $site->forceFill(['publication' => 'retiree', 'retired_at' => now()])->save();
+    $this->get($formulaire)->assertNotFound();
+})->with(['suspendu', 'a_verifier']);
+
 test('un refus se lit dans le compte et s’annonce par courriel, et la relecture n’envoie rien', function () {
     $demande = RepresentationRequest::factory()->create(['campus_id' => Campus::factory()->publiee()->create(['public_slug' => 'demo', 'public_number' => 615932])->id]);
     $agent = agentInterne('gestionnaire_acces');

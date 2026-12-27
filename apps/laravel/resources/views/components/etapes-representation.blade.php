@@ -1,5 +1,4 @@
 @use('App\Enums\Publication')
-@use('App\Models\SchoolMembership')
 @use('App\Support\AdressesEcole')
 @use('App\Support\Enseignement')
 @props(['item'])
@@ -7,8 +6,7 @@
     $invitation = $item->invitation;
     $acces = $invitation?->membership;
     $actif = $acces?->etatLisible() === 'Actif';
-    // Le rôle peut être actif et l'espace de l'école suspendu : la même règle que la porte d'entrée.
-    $ouvert = $actif && SchoolMembership::query()->disponibles($acces->user)->whereKey($acces->id)->exists();
+    $ouvert = $item->ouvreEncore();
     // Une démarche close n'a plus de chemin : elle dit seulement comment elle s'est terminée.
     $etape = match (true) {
         in_array($item->status, $item::OUVERTES, true) => 2,

@@ -3,6 +3,7 @@
 namespace App\Actions\Ecoles;
 
 use App\Actions\Scolarite\AccesScolaires;
+use App\Models\Campus;
 use App\Models\Institution;
 use App\Models\SchoolMembership;
 use App\Models\SchoolOwnership;
@@ -29,6 +30,19 @@ final class AccesEcoles
         }
 
         return $choix->groupBy('ecole');
+    }
+
+    /**
+     * Les lieux où la personne garde un rôle, mais dont l'espace privé est fermé : plus personne n'y entre.
+     *
+     * @return Collection<int,Campus>
+     */
+    public function fermees(User $compte): Collection
+    {
+        $lieux = SchoolMembership::query()->open()->where('user_id', $compte->id)->pluck('campus_id')
+            ->merge(SchoolOwnership::query()->whereNotNull('accepted_at')->whereNull('revoked_at')->where('user_id', $compte->id)->pluck('campus_id'))->filter()->unique();
+
+        return Campus::query()->whereKey($lieux->all())->where('private_status', '!=', 'ouvert')->whereHas('institution')->with('institution')->orderBy('id')->get();
     }
 
     /** @param Collection<string,Collection<int,array<string,mixed>>> $fonctions

@@ -8,9 +8,12 @@
         </div>
     @empty
         <h2>Mes écoles</h2>
-        <x-ui.vide>Aucun accès actif. Vous pouvez accepter une invitation adressée à votre compte.</x-ui.vide>
-        <p><a class="lien-compte" href="{{ route('mon-compte') }}#invitations">Voir mes invitations</a></p>
+        @if ($fermees->isEmpty())
+            <x-ui.vide>Aucun accès actif. Vous pouvez accepter une invitation adressée à votre compte.</x-ui.vide>
+            <p><a class="lien-compte" href="{{ route('mon-compte') }}#invitations">Voir mes invitations</a></p>
+        @endif
     @endforelse
+    <x-ecoles-fermees :sites="$fermees"/>
     @if ($administration || $relais)
         <h2>NTanova</h2>
         <div class="places">

@@ -29,6 +29,7 @@ class NavigationCompteController extends Controller
         return view('mon-compte.espaces', [
             'fonctions' => $fonctions,
             'ecoles' => $acces->etablissements($fonctions),
+            'fermees' => $acces->fermees($compte),
             'administration' => $compte->peutEnInterne('entrer'),
             'relais' => $compte->estRelais(),
         ]);

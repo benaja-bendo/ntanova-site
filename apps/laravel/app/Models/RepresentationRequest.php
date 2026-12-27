@@ -59,6 +59,14 @@ class RepresentationRequest extends Model
         $query->whereIn('status', self::OUVERTES);
     }
 
+    /** L'accès né de cette demande mène encore à l'école : la même règle que la porte d'entrée, espace fermé compris. */
+    public function ouvreEncore(): bool
+    {
+        $acces = $this->invitation?->membership;
+
+        return $acces !== null && SchoolMembership::query()->disponibles($acces->user)->whereKey($acces->id)->exists();
+    }
+
     public function tracer(User $acteur, string $geste): void
     {
         activity('representation')->performedOn($this)->causedBy($acteur)->event($geste)

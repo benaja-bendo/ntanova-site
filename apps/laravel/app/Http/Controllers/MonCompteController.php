@@ -34,6 +34,7 @@ class MonCompteController extends Controller
         return view('mon-compte', [
             'question' => $questions->retenue($request),
             'ecoles' => $acces->etablissements($acces->fonctions($compte), pagesPubliques: true),
+            'fermees' => $acces->fermees($compte),
             'titresEnAttente' => SchoolOwnership::query()->where('user_id', $compte->id)->whereNull('accepted_at')->whereNull('revoked_at')
                 ->whereHas('institution')->with(['institution', 'campus'])->get(),
             'fonctionSuspendue' => $compte->schoolMemberships()->enCours()
@@ -92,7 +93,7 @@ class MonCompteController extends Controller
     {
         $lignes = [];
 
-        foreach (RepresentationRequest::query()->where('user_id', $compte->id)->with('campus.institution')->latest('updated_at')->limit(10)->get() as $rep) {
+        foreach (RepresentationRequest::query()->where('user_id', $compte->id)->with(['campus.institution', 'invitation.membership'])->latest('updated_at')->limit(10)->get() as $rep) {
             $nom = $rep->campus ? $rep->campus->institution->name : 'Établissement';
             $lignes[] = [
                 'type' => 'Représentation d’école',
@@ -101,7 +102,12 @@ class MonCompteController extends Controller
                 'suite' => match ($rep->status) {
                     'precision' => 'Précision attendue de votre part.',
                     'envoyee' => 'En cours d’examen par NTanova.',
-                    'acceptee' => 'Acceptée : consultez vos invitations.',
+                    'acceptee' => match (true) {
+                        (bool) $rep->invitation?->isPending() => 'Acceptée : consultez vos invitations.',
+                        $rep->ouvreEncore() => 'Votre accès est ouvert.',
+                        $rep->invitation?->membership?->etatLisible() === 'Actif' => 'L’espace de cette école est fermé pour le moment. Votre rôle est gardé.',
+                        default => 'Ouvrez la démarche pour lire où en est votre accès.',
+                    },
                     'refusee' => 'Refusée : ouvrez la démarche pour lire le motif.',
                     default => 'Démarche clôturée.',
                 },

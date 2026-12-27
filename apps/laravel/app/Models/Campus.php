@@ -141,6 +141,17 @@ class Campus extends Model
             ->where($this->qualifyColumn('publication'), '!=', Publication::Retiree->value);
     }
 
+    /**
+     * Les écoles qu'une personne peut dire représenter. Un espace privé fermé y reste : la demande est refusée avec sa raison.
+     *
+     * @param  Builder<Campus>  $query
+     */
+    #[Scope]
+    protected function demandables(Builder $query): void
+    {
+        $query->whereHas('institution')->where($this->qualifyColumn('publication'), '!=', Publication::Retiree->value);
+    }
+
     /** @param Builder<Campus> $query */
     #[Scope]
     protected function publiques(Builder $query): void
