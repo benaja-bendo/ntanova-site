@@ -55,5 +55,5 @@
         </details>
     @endif
     <p><a class="lien-compte" href="{{ route('mon-compte') }}">Garder mon compte</a></p>
-    <p class="indication"><a href="{{ route('confidentialite') }}#compte-et-ecoles">Lire la page Confidentialité</a></p>
+    <p class="indication"><a class="lien-compte" href="{{ route('confidentialite') }}#compte-et-ecoles">Lire la page Confidentialité</a></p>
 </x-mise-en-page>

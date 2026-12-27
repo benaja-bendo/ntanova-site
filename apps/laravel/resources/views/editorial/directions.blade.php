@@ -16,8 +16,8 @@
                 </form>
                 <div class="actions">
                     <a class="lien-icone" href="/demo/fiche-ecole/">Voir un exemple de page</a>
-                    <a href="#referencer">Mon école est absente</a>
-                    <a href="{{ route('contact.liaison') }}/">J’ai un code de liaison</a>
+                    <a class="lien-icone" href="#referencer">Mon école est absente</a>
+                    <a class="lien-icone" href="{{ route('contact.liaison') }}/">J’ai un code de liaison</a>
                 </div>
             </div>
             <img src="/dessins/ecole-directrice.svg" width="370" height="270" alt="">

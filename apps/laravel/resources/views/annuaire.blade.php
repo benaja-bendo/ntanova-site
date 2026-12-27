@@ -76,7 +76,7 @@
         @endif
         <div class="resultats">
             <h2 tabindex="-1" id="resultats">{{ $sites->total() }} {{ $sites->total()>1 ? 'résultats' : 'résultat' }}</h2>
-            @if(Arr::except($criteres->valeurs,['vue','ecole']))<a href="{{ route('annuaire') }}/">Effacer les filtres</a>@endif
+            @if(Arr::except($criteres->valeurs,['vue','ecole']))<a class="lien-icone" href="{{ route('annuaire') }}/">Effacer les filtres</a>@endif
             <a class="bouton secondaire bascule" href="{{ $criteres->lien(['vue'=>$carte?null:'carte','ecole'=>null]) }}"><x-public.icone :nom="$carte?'liste':'carte'"/>{{ $carte?'Voir la liste':'Voir la carte' }}</a>
         </div>
         @if($lus !== $criteres)

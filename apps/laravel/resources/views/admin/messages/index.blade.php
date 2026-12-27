@@ -14,7 +14,7 @@
                 <a href="{{ route('admin.messages.detail', $message) }}"><strong>{{ MotsDesMessages::titre($message->kind, $message->decision) }}</strong></a>
                 @if ($message->closed_at === null && $message->kind === 'retrait' && ! $message->decision)<x-ui.etat ton="urgent">Urgent</x-ui.etat>@endif
                 @if ($message->state !== 'recue')<x-ui.etat :ton="$message->state === 'close' ? 'publie' : 'attente'">{{ Traiter::reste($message) ?? Traiter::ETATS[$message->state] }}</x-ui.etat>@endif
-                @if ($ecole)<p><a href="{{ route('admin.catalogue.site', $ecole) }}">{{ implode(' · ', array_filter([$ecole->institution?->name, $ecole->label, $ecole->city])) }}</a></p>@endif
+                @if ($ecole)<p><a class="lien-compte" href="{{ route('admin.catalogue.site', $ecole) }}">{{ implode(' · ', array_filter([$ecole->institution?->name, $ecole->label, $ecole->city])) }}</a></p>@endif
                 <p class="indication">Reçu le {{ Enseignement::date($message->received_at) }}@if ($message->reply_state === 'a_faire') · Une réponse est attendue @endif @if ($message->notice_error && ! $message->notified_at) · Aucun e-mail ne l’a annoncé @endif<br>Référence {{ $message->id }}</p>
             </li>
         @empty

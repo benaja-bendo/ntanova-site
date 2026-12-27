@@ -114,8 +114,9 @@
     }
     @media (max-width: 22rem) {
         .menu svg { display: none; }
-        .bandeau nav { gap: .6rem; }
-        .marque { font-size: 1.1rem; }
+        /* Un texte agrandi à 200 % arrive ici : la marque reste entière et le reste passe à la ligne. */
+        .bandeau nav { gap: 0 .6rem; flex-wrap: wrap; }
+        .marque { font-size: 1.1rem; white-space: nowrap; }
     }
 }
 

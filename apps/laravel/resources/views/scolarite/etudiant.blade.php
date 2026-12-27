@@ -19,5 +19,5 @@
     @empty
         <x-ui.vide>Aucun document validé pour le moment.</x-ui.vide>
     @endforelse
-    <p><a href="{{ route('scolarite.demandes') }}">Suivre mes demandes et mes accès</a></p>
+    <p><a class="lien-compte" href="{{ route('scolarite.demandes') }}">Suivre mes demandes et mes accès</a></p>
 </x-mise-en-page>

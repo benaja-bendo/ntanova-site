@@ -7,6 +7,6 @@
     @endif
     {{ $slot }}
     @if ($site?->publication === \App\Enums\Publication::Publiee && $site->public_number)
-        <p><a href="{{ $site->adressePublique() }}/">Voir la page publique de cette école</a></p>
+        <p><a class="lien-compte" href="{{ $site->adressePublique() }}/">Voir la page publique de cette école</a></p>
     @endif
 </section>

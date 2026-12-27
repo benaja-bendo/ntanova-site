@@ -278,7 +278,7 @@
     .choix-fil-haut strong { font: 700 1.05rem/1.3 var(--police-titre); color: var(--marque-appuyee); }
     .choix-fil-clos { background: var(--fond); }
     .choix-fil-clos .choix-fil-haut strong { color: var(--texte-doux); }
-    .choix-fil .pastille-etat { font-weight: 700; font-size: .78rem; }
+    .choix-fil .pastille-etat { font-weight: 700; }
     .choix-fil .pastille-publie { color: var(--vert-profond); }
     .choix-fil .pastille-incomplet { color: var(--encre-75); }
     .choix-fil .pastille-attente { color: var(--encre); }
@@ -324,7 +324,7 @@
     /* Comparaison d'une demande : la page aujourd'hui, puis ce qui est proposé */
     .comparaison { margin-block: 1rem; }
     .comparaison section + section { margin-top: 1rem; }
-    .comparaison h4 { font: 700 1rem/1.4 var(--police-interface); margin-block: 0 .35rem; }
+    .comparaison :is(h3, h4) { font: 700 1rem/1.4 var(--police-interface); margin-block: 0 .35rem; }
     .comparaison :is(dl, dt, dd, dd p, ul) { margin: 0; }
     .comparaison dt { font-weight: 400; color: var(--texte-doux); }
     .comparaison dl > div + div { margin-top: .65rem; }
@@ -532,8 +532,13 @@
     }
     @media (max-width: 22rem) {
         .bandeau .menu svg { display: none; }
-        .bandeau nav { gap: .6rem; }
-        .bandeau .marque { font-size: 1.1rem; }
+        /* Un texte agrandi à 200 % arrive ici : la marque reste entière et le reste passe à la ligne. */
+        .bandeau nav { gap: 0 .6rem; flex-wrap: wrap; }
+        .bandeau .marque { font-size: 1.1rem; white-space: nowrap; }
+        .app .photo-en-ligne { grid-template-columns: minmax(0, 1fr); }
+        .app .photo-en-ligne > * { grid-column: 1; grid-row: auto; }
+        .titre-ecole { flex-wrap: wrap; }
+        .titre-ecole h1 { flex: 1 1 9rem; }
     }
     .ecole-publique:active { background: var(--fond-appui); }
     .action:active, .recherche button:active { transform: translateY(1px); }

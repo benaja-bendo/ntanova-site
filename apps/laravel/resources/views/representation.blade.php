@@ -2,7 +2,7 @@
     @if ($site)
         <h2>{{ $site->institution->name }}</h2>
         <p>{{ implode(' · ', array_filter([$site->nomEtVille(), $site->label ? $site->district : null])) }}</p>
-        <p><a href="{{ route('annuaire') }}">Ce n’est pas votre école ? Cherchez la bonne</a></p>
+        <p><a class="lien-compte" href="{{ route('annuaire') }}">Ce n’est pas votre école ? Cherchez la bonne</a></p>
         <p>Une demande ne donne aucun accès. NTanova vérifie chacune auprès de l’école, même quand plusieurs personnes en font une.</p>
         <form class="dossier" method="post" action="{{ route('representation.envoyer') }}">
             @csrf
@@ -50,6 +50,6 @@
     @endforelse
     {{ $demandes->links() }}
     @if (config('espaces.simulation'))
-        <p><a href="{{ route('simulation.courrier') }}">Lire les courriels de démonstration</a></p>
+        <p><a class="lien-compte" href="{{ route('simulation.courrier') }}">Lire les courriels de démonstration</a></p>
     @endif
 </x-mise-en-page>

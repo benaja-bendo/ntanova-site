@@ -44,5 +44,5 @@
         <x-ui.confirmation name="confirmation">Je comprends qu’un retour demandera une nouvelle autorisation.</x-ui.confirmation>
         <button name="geste" value="retirer">{{ $seul ? 'Rendre cet accès' : 'Quitter cet établissement' }}</button>
     </form>
-    <p><a href="{{ route('acces.index') }}">Annuler</a></p>
+    <p><a class="lien-compte" href="{{ route('acces.index') }}">Annuler</a></p>
 </x-mise-en-page>

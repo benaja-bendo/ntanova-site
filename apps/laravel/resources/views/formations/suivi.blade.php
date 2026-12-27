@@ -122,9 +122,9 @@
         </details>
     @endif
     @if ($etat === 'refusee' || $suivi->conflit)
-        <p><a href="{{ $mandat ? AdressesEcole::formations($site, $mandat) : ($relecture ? route('admin.formations.site', $site) : $site->adressePublique().'/') }}">Revoir le catalogue de ce site</a></p>
+        <p><a class="lien-compte" href="{{ $mandat ? AdressesEcole::formations($site, $mandat) : ($relecture ? route('admin.formations.site', $site) : $site->adressePublique().'/') }}">Revoir le catalogue de ce site</a></p>
     @endif
     @if (in_array($etat, [...ProgramProposal::A_VERIFIER, 'constatee'], true))
-        <p><a href="{{ $site->adressePublique() }}/?formation={{ $item->formation->public_code }}">Voir sur la page publique</a></p>
+        <p><a class="lien-compte" href="{{ $site->adressePublique() }}/?formation={{ $item->formation->public_code }}">Voir sur la page publique</a></p>
     @endif
 </x-ui.demande>

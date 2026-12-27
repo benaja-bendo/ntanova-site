@@ -69,7 +69,7 @@
                     <p>{{ $ligne['phrase'] }}</p>
                     @if ($ligne['detail'] !== '')<p>{{ $ligne['detail'] }}</p>@endif
                     @if ($ligne['sansRaison'])<p>Aucune raison n’a été écrite.</p>@elseif ($ligne['pourquoi'] !== '')<p><strong>Pourquoi :</strong> {{ $ligne['pourquoi'] }}</p>@endif
-                    @if ($ligne['ouvrir'])<p><a href="{{ Place::garder($ligne['ouvrir']) }}">Ouvrir pour corriger ou retirer</a></p>@endif
+                    @if ($ligne['ouvrir'])<p><a class="lien-compte" href="{{ Place::garder($ligne['ouvrir']) }}">Ouvrir pour corriger ou retirer</a></p>@endif
                     @if ($ligne['verifier'])
                         <form method="post" action="{{ $ligne['verifier'] }}">
                             @csrf

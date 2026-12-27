@@ -1,12 +1,12 @@
-@props(['comparaison'])
-{{-- Ce qu'une demande change sur la page, champ par champ. Le texte arrive déjà écrit avec des mots, sans rien de privé pour une école. --}}
+@props(['comparaison', 'niveau' => 4])
+{{-- « niveau » : celui du titre au-dessus, plus un. Ce qu'une demande change sur la page, champ par champ. Le texte arrive déjà écrit avec des mots, sans rien de privé pour une école. --}}
 @php(['sens' => $sens, 'titres' => $titres, 'lignes' => $lignes, 'dates' => $dates, 'notes' => $notes] = $comparaison)
 <div class="comparaison">
     @if ($sens === 'changer')
         @foreach ($lignes as $ligne)
             @php($mots = \App\Support\Demandes\MotsChanges::entre($ligne['avant'], $ligne['apres']))
             <section>
-                <h4>{{ $ligne['champ'] }}</h4>
+                <h{{ $niveau }}>{{ $ligne['champ'] }}</h{{ $niveau }}>
                 <dl class="comparaison-cotes">
                     <div><dt>{{ $titres['avant'] }}</dt><dd><x-comparaison.valeur :valeur="$ligne['avant']" :morceaux="$mots[0] ?? null" marque="del" vide="Non renseigné"/></dd></div>
                     <div class="comparaison-propose"><dt>{{ $titres['apres'] }}</dt><dd><x-comparaison.valeur :valeur="$ligne['apres']" :morceaux="$mots[1] ?? null" vide="Ne figurera plus sur la page"/></dd></div>
@@ -22,7 +22,7 @@
             <p><strong>{{ $titres['avant'] }}</strong><br>{{ $titres['vide'] }}</p>
         @endif
         <div @class(['comparaison-propose' => $sens !== 'retirer', 'comparaison-retrait' => $sens === 'retirer'])>
-            <h4>{{ $sens === 'retirer' ? $titres['retrait'] : $titres['apres'] }}</h4>
+            <h{{ $niveau }}>{{ $sens === 'retirer' ? $titres['retrait'] : $titres['apres'] }}</h{{ $niveau }}>
             <dl>
                 @foreach ($lignes as $ligne)
                     <div><dt>{{ $ligne['champ'] }}</dt><dd><x-comparaison.valeur :valeur="$sens === 'retirer' ? $ligne['avant'] : $ligne['apres']"/></dd></div>

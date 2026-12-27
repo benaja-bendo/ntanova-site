@@ -26,7 +26,7 @@
         </ul>
     @endif
     @if (array_intersect(['relire', 'publier'], $gestes))
-        <p><a href="{{ $ici->sur(route('admin.historique', ['site' => $site->id])) }}">Voir tout l’historique de cette école</a></p>
+        <p><a class="lien-compte" href="{{ $ici->sur(route('admin.historique', ['site' => $site->id])) }}">Voir tout l’historique de cette école</a></p>
     @endif
     @if ($autres)
         <h3>Autres renseignements absents</h3>

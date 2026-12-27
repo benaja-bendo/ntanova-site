@@ -25,7 +25,7 @@
     @if (config('espaces.simulation'))
         <p><a class="lien-compte" href="{{ route('google.depart') }}">Simuler la connexion Google</a></p>
     @elseif (config('services.google.enabled'))
-        <p><a href="{{ route('google.depart') }}">Continuer avec Google</a></p>
+        <p><a class="lien-compte" href="{{ route('google.depart') }}">Continuer avec Google</a></p>
     @endif
     <nav>
         <a href="{{ route('password.request') }}">Mot de passe oublié ?</a>

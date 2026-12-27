@@ -31,5 +31,5 @@
         <input type="hidden" name="preuve" value="{{ $preuve }}">
         <button name="geste" value="confirmer">Confirmer cet accès</button>
     </form>
-    <p><a href="{{ AdressesEcole::fonctions($direction, ['fonction' => $fonction->id, 'modele' => $fonction->template]) }}">Annuler</a></p>
+    <p><a class="lien-compte" href="{{ AdressesEcole::fonctions($direction, ['fonction' => $fonction->id, 'modele' => $fonction->template]) }}">Annuler</a></p>
 </x-mise-en-page>

@@ -8,7 +8,7 @@
         <h3>{{ \App\Enums\RubriquePublique::from($section)->titre() }}</h3>
         @foreach ($rubrique['lignes'] as $ligne)<p>{{ \App\Enums\RubriquePublique::from($section)->affichage($ligne) }}</p>@endforeach
     @endforeach
-    <p><a href="{{ $site->adressePublique() }}/">Consulter la page publique</a></p>
+    <p><a class="lien-compte" href="{{ $site->adressePublique() }}/">Consulter la page publique</a></p>
     <p><x-niveau :niveau="$niveau->niveau"/></p>
     @if ($niveau->tenue())
         <p>Page confirmée le {{ \App\Support\Enseignement::date($niveau->oui->confirmed_at) }}. Vos propres changements gardent cette mention. Si NTanova modifie la page sans votre accord, elle attendra une nouvelle confirmation.</p>

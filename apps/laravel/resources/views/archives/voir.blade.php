@@ -23,5 +23,5 @@
             @endif
         </article>
     @endforeach
-    <p><a href="{{ route('archives.suivi') }}">Corrections de mes archives</a></p>
+    <p><a class="lien-compte" href="{{ route('archives.suivi') }}">Corrections de mes archives</a></p>
 </x-mise-en-page>

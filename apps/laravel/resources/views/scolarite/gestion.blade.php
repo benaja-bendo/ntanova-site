@@ -3,7 +3,7 @@
     <h2>{{ $site->displayName() }}</h2>
     <x-essai-scolaire/>
     @if ($affecter)
-        <p><a href="{{ route('enseignement.equipe',[$mandat,$site]) }}">Affectations des professeurs</a></p>
+        <p><a class="lien-compte" href="{{ route('enseignement.equipe',[$mandat,$site]) }}">Affectations des professeurs</a></p>
     @endif
     @if ($preparer)
         <details>

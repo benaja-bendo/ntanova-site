@@ -42,7 +42,7 @@
             </form>
         </search>
     </details>
-    @if ($filtres && ! $urgentSeulement)<p><a href="{{ route('admin.rubriques.index') }}">Enlever les filtres</a></p>@endif
+    @if ($filtres && ! $urgentSeulement)<p><a class="lien-compte" href="{{ route('admin.rubriques.index') }}">Enlever les filtres</a></p>@endif
 
     @if ($urgentSeulement ?? false)
         <x-ui.message role="status">

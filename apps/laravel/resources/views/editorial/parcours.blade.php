@@ -23,7 +23,7 @@
             <div><b>Lycée technique ou professionnel</b><span>Sur concours avec le BEPC, accès direct avec le BET · 3 ans</span></div>
             <p class="ed-diplome">Bac technique ou professionnel</p>
             @if($niveaux['T'])
-                <a href="{{ \App\Support\AdressesPubliques::annuaire(['niveau' => 'T']) }}">Voir la voie technique · {{ $niveaux['T'] }} {{ $niveaux['T'] > 1 ? 'sites' : 'site' }}</a>
+                <a class="lien-icone" href="{{ \App\Support\AdressesPubliques::annuaire(['niveau' => 'T']) }}">Voir la voie technique · {{ $niveaux['T'] }} {{ $niveaux['T'] > 1 ? 'sites' : 'site' }}</a>
             @endif
         </div>
     </div>

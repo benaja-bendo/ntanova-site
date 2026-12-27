@@ -156,6 +156,14 @@ return [
     'url' => 'Le champ :attribute doit être une adresse valide.',
     'ulid' => 'Le champ :attribute doit être un identifiant valide.',
     'uuid' => 'Le champ :attribute doit être un identifiant valide.',
+    'custom' => [
+        // Le nom du champ n'est pas un mot de l'écran : la phrase dit la case, sans le citer.
+        'confirmation' => [
+            'accepted' => 'La case de confirmation n’est pas cochée.',
+            'accepted_if' => 'La case de confirmation n’est pas cochée.',
+        ],
+    ],
+
     'attributes' => [
         'accord' => 'accord',
         'accord_canal' => 'canal d’accord',

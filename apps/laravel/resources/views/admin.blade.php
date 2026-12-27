@@ -3,7 +3,7 @@
 <x-mise-en-page titre="À traiter">
     @if (session('suite'))
         @php([$geste, $adresse] = session('suite'))
-        <p><a href="{{ $adresse }}">{{ $geste }}</a></p>
+        <p><a class="lien-compte" href="{{ $adresse }}">{{ $geste }}</a></p>
     @endif
     @if ($dejaTraitee)
         <x-ui.message role="status">Cette demande n’attend plus ta décision : elle est déjà traitée, ou elle attend l’école.</x-ui.message>
@@ -79,7 +79,7 @@
                 </article>
             @endforeach
             @foreach ($ecoles['attente'] as $etat)
-                <p><a href="{{ $etat['adresse'] }}">{{ $etat['libelle'] }} : {{ $etat['nombre'] }}</a></p>
+                <p><a class="lien-compte" href="{{ $etat['adresse'] }}">{{ $etat['libelle'] }} : {{ $etat['nombre'] }}</a></p>
             @endforeach
         </section>
     @endif

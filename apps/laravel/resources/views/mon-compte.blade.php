@@ -108,10 +108,9 @@
         <ul>
             @foreach ($demarches as $demarche)
                 <li>
-                    <strong>{{ $demarche['type'] }}</strong> · {{ $demarche['objet'] }} —
-                    <em>{{ $demarche['etat'] }}</em> ({{ $demarche['date'] }}).
+                    <a class="lien-compte" href="{{ $demarche['lien'] }}">{{ $demarche['type'] }} · {{ $demarche['objet'] }}</a><br>
+                    <strong>{{ $demarche['etat'] }}</strong> · {{ $demarche['date'] }}<br>
                     {{ $demarche['suite'] }}
-                    <a href="{{ $demarche['lien'] }}">Ouvrir</a>
                 </li>
             @endforeach
         </ul>
@@ -222,5 +221,8 @@
         </form>
     @endif
 
-    <p><a class="lien-compte" href="{{ route('aide.index') }}">Demander de l’aide</a> <a class="lien-compte" href="{{ route('mon-compte.fermer') }}">Fermer mon compte</a></p>
+    <nav aria-label="Aide et fermeture">
+        <a href="{{ route('aide.index') }}">Demander de l’aide</a>
+        <a href="{{ route('mon-compte.fermer') }}">Fermer mon compte</a>
+    </nav>
 </x-mise-en-page>

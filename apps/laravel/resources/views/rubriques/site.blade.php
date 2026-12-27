@@ -627,7 +627,7 @@
             @csrf
             @if ($dossierModifie)
                 <input type="hidden" name="target_key" value="{{ $dossierModifie['school_year'] }}">
-                <p><a href="{{ AdressesEcole::rubrique($site, 'admissions', $mandat) }}#formulaire-rubrique">Ajouter plutôt une autre année</a></p>
+                <p><a class="lien-compte" href="{{ AdressesEcole::rubrique($site, 'admissions', $mandat) }}#formulaire-rubrique">Ajouter plutôt une autre année</a></p>
             @endif
             @php
                 $etapes = collect($dossierDepart['steps'] ?? []);
@@ -802,7 +802,7 @@
                 <strong>Horaires</strong> · {{ PageProposal::libelle($horairesEnCours->shifts) }}
                 · <x-ui.etat ton="attente">{{ $horairesEnCours->etat((bool) $mandat) }}</x-ui.etat>
             </p>
-            <p><a href="{{ $mandat ? route('horaires.fiche', [$mandat, $site]) : route('admin.relecture') }}">Ouvrir le suivi</a></p>
+            <p><a class="lien-compte" href="{{ $mandat ? route('horaires.fiche', [$mandat, $site]) : route('admin.relecture') }}">Ouvrir le suivi</a></p>
         </article>
     @endif
     @foreach ($propositions as $item)

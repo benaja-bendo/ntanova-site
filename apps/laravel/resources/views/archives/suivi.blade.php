@@ -11,5 +11,5 @@
         <x-ui.vide>Vous n’avez aucune demande de correction.</x-ui.vide>
     @endforelse
     {{ $demandes->links() }}
-    <p><a href="{{ route('mon-compte') }}">Choisir un établissement</a></p>
+    <p><a class="lien-compte" href="{{ route('mon-compte') }}">Choisir un établissement</a></p>
 </x-mise-en-page>

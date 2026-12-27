@@ -33,7 +33,7 @@
             @endif
             @if ($comparaison)
                 <h3>Ce qui change</h3>
-                <x-comparaison :comparaison="$comparaison"/>
+                <x-comparaison :comparaison="$comparaison" :niveau="3"/>
             @endif
             <p class="indication">Gardé en privé : {{ CampusPublicationProposal::ORIGINES[$apercu['provenance']['source_origin']] }}, le {{ Enseignement::date($apercu['provenance']['source_date']) }} · {{ $apercu['provenance']['source_reference'] }}</p>
             @if ($ecoleConfirme)
@@ -61,7 +61,7 @@
             @include('formations.saisir')
         </x-ui.bloc>
         @unless ($demande)
-            <p><a href="{{ Place::garder(request()->url().'?question=1') }}">Il manque ce renseignement ? Préparer une question pour l’école</a></p>
+            <p><a class="lien-compte" href="{{ Place::garder(request()->url().'?question=1') }}">Il manque ce renseignement ? Préparer une question pour l’école</a></p>
         @endunless
     @endif
 </x-mise-en-page>

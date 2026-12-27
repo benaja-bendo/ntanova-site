@@ -18,6 +18,7 @@
     h1 { font-size: clamp(1.8rem,5vw,2.4rem); color: var(--marque-appuyee); }
     h2 { font-size: 1.45rem; margin-top: 2rem; }
     h3 { font-size: 1.15rem; margin-top: 1.5rem; }
+    h4 { font: 700 1rem/1.4 var(--police-interface); margin: 1.25rem 0 .35rem; }
     p, ul, ol, dl, details { margin-block: .75rem; }
     li + li { border-top: 1px solid var(--trait); margin-top: 1rem; padding-top: 1rem; }
     a { color: var(--marque); text-decoration: underline; text-underline-offset: .18em; font-weight: 700; }
@@ -40,6 +41,9 @@
     ::-webkit-date-and-time-value { text-align: start; min-height: 1.5em; }
     input:is([type=checkbox],[type=radio]) { width: 1.2rem; height: 1.2rem; vertical-align: middle; accent-color: var(--marque); }
     label:has(input:is([type=checkbox],[type=radio])) { min-height: 2.75rem; padding-block: .6rem; }
+    /* La case se tient à gauche : la phrase garde son bord, même sur trois lignes. */
+    label:has(> input:is([type=checkbox],[type=radio]):first-child) { position: relative; padding-left: 1.9rem; }
+    label > input:is([type=checkbox],[type=radio]):first-child { position: absolute; left: 0; top: .78rem; margin: 0; }
     button { font: 700 1rem/1.35 var(--police-interface); padding: .65rem 1rem; margin: .85rem .25rem 0 0;
         border-radius: var(--rayon-s); min-height: 2.875rem; cursor: pointer; background: var(--marque); color: var(--texte-sur-marque); }
     button:hover { background: var(--marque-appuyee); }

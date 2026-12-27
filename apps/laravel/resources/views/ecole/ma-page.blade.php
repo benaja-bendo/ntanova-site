@@ -36,7 +36,7 @@
             @endforeach
             <p>NTanova traite {{ $mandat ? 'votre' : 'la' }} demande de retrait urgent en priorité.</p>
             @if ($estPubliee)
-                <p><a href="{{ $site->adressePublique() }}/">Vérifier sur la page publique</a></p>
+                <p><a class="lien-compte" href="{{ $site->adressePublique() }}/">Vérifier sur la page publique</a></p>
             @endif
         </div>
     @endif

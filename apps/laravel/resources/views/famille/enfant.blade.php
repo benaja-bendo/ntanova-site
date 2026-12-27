@@ -12,5 +12,5 @@
     @empty
         <x-ui.vide>Aucune information disponible.</x-ui.vide>
     @endforelse
-    <p><a href="{{ route('famille.demandes') }}">Suivre mes demandes et mes accès</a></p>
+    <p><a class="lien-compte" href="{{ route('famille.demandes') }}">Suivre mes demandes et mes accès</a></p>
 </x-mise-en-page>

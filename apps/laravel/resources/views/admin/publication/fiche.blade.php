@@ -4,5 +4,5 @@
     @endforeach
 </dl>
 @if ($formationsAConfirmer)
-    <p><a href="{{ route('admin.formations.site', $site) }}">Formations vues, à confirmer avec l’école</a></p>
+    <p><a class="lien-compte" href="{{ route('admin.formations.site', $site) }}">Formations vues, à confirmer avec l’école</a></p>
 @endif

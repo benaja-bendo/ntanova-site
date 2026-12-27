@@ -4,7 +4,7 @@
         <details>
             <summary>Avant de demander la fermeture du compte</summary>
             @foreach ($impacts as $info)<p>{{ $info }}</p>@endforeach
-            <p><a href="{{ route('mon-compte.fermer') }}">Fermer mon compte moi-même</a></p>
+            <p><a class="lien-compte" href="{{ route('mon-compte.fermer') }}">Fermer mon compte moi-même</a></p>
         </details>
         <p>Si vous avez perdu un téléphone, utilisez votre appareil de secours puis renouvelez vos moyens de connexion depuis Mon compte.</p>
     @else

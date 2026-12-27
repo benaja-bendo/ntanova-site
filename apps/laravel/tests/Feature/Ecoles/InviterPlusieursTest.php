@@ -10,6 +10,7 @@ use App\Models\SchoolInvitation;
 use App\Models\SchoolMembership;
 use App\Models\User;
 use App\Notifications\InvitationEcole;
+use Dom\HTMLDocument;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\RateLimiter;
 
@@ -39,8 +40,10 @@ test('chaque ligne collée est vérifiée avant l’envoi, et une adresse fausse
     Notification::assertNothingSent();
 
     ($this->envoyer)($liste)->assertRedirect(route('ecole.page.invitations.index', 610310))->assertSessionHasNoErrors();
-    $this->get(route('ecole.page.invitations.index', 610310))->assertSeeText('3 invitations envoyées')->assertSeeText('3 sans réponse')
-        ->assertSeeText('Pas une adresse <script>')->assertSeeText('Adresse mal écrite');
+    $page = $this->get(route('ecole.page.invitations.index', 610310))->assertSeeText('3 invitations envoyées')->assertSeeText('3 sans réponse');
+    // Les lignes refusées se lisent dans le bandeau : un bloc écrit dedans le refermait, et il paraissait vide.
+    expect(HTMLDocument::createFromString($page->getContent(), LIBXML_NOERROR)->querySelector('main .attention')->textContent)
+        ->toContain('Ces lignes ne sont pas parties', 'Pas une adresse <script>', 'Adresse mal écrite');
     expect(SchoolInvitation::query()->pluck('email')->sort()->values()->all())->toBe(['deux@exemple.test', 'trois@exemple.test', 'un@exemple.test'])
         ->and(SchoolFunction::sole()->permissions)->toBe(['page.consulter'])
         ->and(SchoolInvitation::query()->get()->every(fn (SchoolInvitation $i) => $i->role === RoleEcole::Personnel && $i->campus_id === $this->site->id && $i->invited_by === $this->direction->user_id))->toBeTrue();

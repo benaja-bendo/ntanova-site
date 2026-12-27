@@ -25,7 +25,7 @@
     <x-slot:alerte>
         @if ($mandat && $desaccord && DesaccordOuvert::gardePourEcole($item))<p>{{ DesaccordOuvert::POUR_ECOLE }}</p>@endif
         @if (! $mandat && $depuisFile && array_key_exists($item->section, CampusSectionProposal::RUBRIQUES))
-            <p><a href="{{ route('admin.rubriques.site', [$site, $item->section]) }}">Voir la rubrique</a></p>
+            <p><a class="lien-compte" href="{{ route('admin.rubriques.site', [$site, $item->section]) }}">Voir la rubrique</a></p>
         @endif
         @if (! $mandat && $suivi->assistee && $item->status === 'a_confirmer')
             <p class="indication">L’école peut répondre jusqu’au {{ Enseignement::date($item->confirmation_due_at) }}. Rien ne paraît avant sa réponse.</p>

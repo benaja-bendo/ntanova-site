@@ -100,7 +100,8 @@ function repondre(alias) {
     if (!/^\/(?![\\/])/.test(req.url)) return erreur(400);
     const chemin = req.url.split('?')[0];
     if (
-      hote !== entrees[2] &&
+      // Le relais sert ses propres fichiers ; seule sa page d'erreur emprunte un dessin au site.
+      (hote !== entrees[2] || chemin.startsWith('/dessins/')) &&
       /^\/(?:guide-relais\/captures\/[\w-]+\.webp|dessins\/[\w-]+\.svg|polices\/carte\/NotoSans-Regular\/[0-9-]+\.pbf|polices\/[\w-]+\.woff2|(?:favicon-48|apple-touch-icon)\.png|(?:icone|favicon)\.svg)$/.test(
         chemin,
       )

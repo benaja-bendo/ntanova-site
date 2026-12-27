@@ -46,5 +46,5 @@
     <p>Invitation · {{ $invitation->effectiveStatus()->libelle() }}. Aucun accès n’a été ouvert par cette demande.</p>
 @endif
 @if (! $etape && ! $actif && ! $acces?->starts_at?->isFuture() && $item->campus->publication === Publication::Publiee && $item->campus->public_number && $item->campus->institution && ! $item->campus->trashed())
-    <p><a href="{{ route('representation.index', ['numero' => $item->campus->public_number]) }}">Refaire une demande pour cette école</a></p>
+    <p><a class="lien-compte" href="{{ route('representation.index', ['numero' => $item->campus->public_number]) }}">Refaire une demande pour cette école</a></p>
 @endif

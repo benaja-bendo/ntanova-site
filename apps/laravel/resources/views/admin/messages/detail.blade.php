@@ -37,7 +37,7 @@
                 </details>
             @endforeach
             @foreach (['redirected_from' => 'Voir le premier message', 'redirected_to' => 'Voir le message qui a pris la suite'] as $cle => $libelle)
-                @if (! empty($message->handling[$cle]))<p><a href="{{ route('admin.messages.detail', $message->handling[$cle]) }}">{{ $libelle }}</a></p>@endif
+                @if (! empty($message->handling[$cle]))<p><a class="lien-compte" href="{{ route('admin.messages.detail', $message->handling[$cle]) }}">{{ $libelle }}</a></p>@endif
             @endforeach
             @if ($message->decision)
                 <p><strong>{{ Traiter::LIBELLES[$message->decision] ?? Traiter::DECISIONS[$message->kind][$message->decision] ?? 'Décision prise' }}</strong>@if (! empty($message->handling['decision_note']))<br>{{ $message->handling['decision_note'] }}@endif</p>

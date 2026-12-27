@@ -54,7 +54,7 @@
     @if ($versions->count()>1)
         <h2>Revenir à un réglage d’avant</h2>
         @foreach ($versions->skip(1) as $v)
-            <p><a href="{{ AdressesEcole::fonctions($direction, ['fonction' => $fonction->id, 'version' => $v->revision]) }}">{{ $v->name }} · {{ $moment($v) }}</a></p>
+            <p><a class="lien-compte" href="{{ AdressesEcole::fonctions($direction, ['fonction' => $fonction->id, 'version' => $v->revision]) }}">{{ $v->name }} · {{ $moment($v) }}</a></p>
         @endforeach
     @endif
 </x-mise-en-page>

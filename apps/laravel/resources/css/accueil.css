@@ -3,6 +3,7 @@
 .promesse { padding-block: clamp(2.5rem,4vw,4rem) 2rem; }
 .promesse h1 { font-size: clamp(2.5rem,4.2vw,3.8rem); line-height: 1.08; letter-spacing: -.025em; max-width: 22ch; text-wrap: pretty; }
 .promesse em { color: var(--accent); font-style: normal; white-space: nowrap; }
+@media (max-width: 22rem) { .promesse em { white-space: normal; } }
 .promesse p { font-size: clamp(1.05rem,1.5vw,1.25rem); max-width: 36ch; margin-block: 1rem 1.75rem; line-height: 1.4; }
 .promesse .champs-annuaire { grid-template-columns: minmax(0,1.2fr) minmax(0,1fr); max-width: 35rem; gap: .9rem; }
 .promesse .champ-icone input { border-color: transparent; }

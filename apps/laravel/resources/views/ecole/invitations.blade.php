@@ -8,10 +8,7 @@
 <x-mise-en-page :mandat="$mandat" titre="Inviter une personne">
     <x-contexte :mandat="$mandat"/>
     @if (session('refusees'))
-        <x-ui.message>
-            <p>Ces lignes ne sont pas parties&nbsp;:</p>
-            <ul>@foreach (session('refusees') as $ligne)<li><strong>{{ $ligne['adresse'] }}</strong> · {{ $ligne['etat'] }}</li>@endforeach</ul>
-        </x-ui.message>
+        <x-ui.message>Ces lignes ne sont pas parties&nbsp;:@foreach (session('refusees') as $ligne)<br><strong>{{ $ligne['adresse'] }}</strong> · {{ $ligne['etat'] }}@endforeach</x-ui.message>
     @endif
     <p><a class="lien-compte" href="{{ AdressesEcole::invitationsPlusieurs($mandat) }}">Inviter plusieurs personnes d’un coup</a></p>
     <x-erreur champ="invitation" viser/>

@@ -29,7 +29,7 @@
         <article>
             <h3>{{ $site->institution->name }} · {{ $site->displayName() }}</h3>
             @if ($site->public_number && $site->publication->value === 'publiee')
-                <p><a href="{{ $site->adressePublique() }}/">Voir la fiche nº {{ $site->public_number }}</a></p>
+                <p><a class="lien-compte" href="{{ $site->adressePublique() }}/">Voir la fiche nº {{ $site->public_number }}</a></p>
             @elseif ($site->publication->value === 'brouillon')
                 <p>Brouillon</p>
             @elseif ($site->publication->value === 'publiee')

@@ -13,7 +13,7 @@
         @csrf
         <button type="submit" class="secondaire">Se déconnecter</button>
     </form>
-    <p><a href="{{ route('aide.index') }}">Je n’arrive pas à confirmer mon compte</a></p>
+    <p><a class="lien-compte" href="{{ route('aide.index') }}">Je n’arrive pas à confirmer mon compte</a></p>
     @if (config('espaces.simulation'))
         <p><x-ui.ligne target="_blank" rel="noopener" href="{{ route('simulation.courrier') }}">Ouvrir le courrier local <span>Simulation sur ce Mac, dans un nouvel onglet</span></x-ui.ligne></p>
     @endif

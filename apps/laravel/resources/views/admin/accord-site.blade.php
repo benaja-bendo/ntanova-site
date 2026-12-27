@@ -34,14 +34,14 @@
         <x-ui.bloc>
             <h2>Un accord donné par l’école attend déjà</h2>
             <x-version-accord :item="$attente" :desaccord="$desaccord"/>
-            <p><a href="{{ route('admin.accords') }}">Le traiter dans les accords de publication</a></p>
+            <p><a class="lien-compte" href="{{ route('admin.accords') }}">Le traiter dans les accords de publication</a></p>
         </x-ui.bloc>
     @elseif ($notee)
         <x-ui.bloc aria-labelledby="titre-apercu">
             <h2 id="titre-apercu">Ce que verront les familles</h2>
             <p><x-ui.etat :ton="$notee->pastille()">{{ ! $desaccord && $aUnCompte && $notee->attendEcole() ? \App\Support\Demandes\MotsDEtat::mot('a_confirmer', false) : DesaccordOuvert::etatPourNtanova($notee, $desaccord) }}</x-ui.etat></p>
             @if ($comparaison)
-                <x-comparaison :comparaison="$comparaison"/>
+                <x-comparaison :comparaison="$comparaison" :niveau="3"/>
             @endif
             @if ($obstaclePublication)
                 <x-ui.message><x-raison :phrase="$obstaclePublication" :ecole="$site->institution_id"/></x-ui.message>

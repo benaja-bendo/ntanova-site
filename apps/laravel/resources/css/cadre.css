@@ -47,7 +47,7 @@
     .app h1 { font-size: 2.125rem; }
     .app h2 { font-size: 1.375rem; }
     .app h3 { font-size: 1.125rem; }
-    .app :is(.dossier, .carte-ecole-hub) > :is(h2, h3):first-child { margin-top: 0; }
+    .app :is(.dossier, .carte-ecole-hub) > :is(h2, h3, h4, p, dl, form, label):first-child, .app .dossier > form:first-child > :is(h2, h3, h4, p, label):first-of-type { margin-top: 0; }
     .app .dossier { border-radius: 1.0625rem; padding: 1.125rem; }
     .app main :is(button, .action, .action-secondaire) { min-height: 3rem; border-radius: .625rem; }
     .app .menu-local h2 { font-size: .875rem; }
@@ -140,6 +140,11 @@
     .demande-ouverte { padding: 1rem 1.25rem 1.25rem; border: 1px solid var(--trait); border-radius: 1.0625rem; background: var(--fond-releve); }
     .demande-ouverte > .dossier { margin-block: 0; padding: 0; border: 0; background: none; }
     .demande-ouverte .action, .demande-ouverte button { width: 100%; text-align: center; }
+    /* Un réglage fermé tient sur une ligne ; ouvert, son contenu retrouve de l'air. */
+    .app details.dossier { padding-block: .35rem; }
+    .app details.dossier[open] { padding-bottom: 1rem; }
+    /* Une liste vide dans un cadre : un seul bord suffit. */
+    .app .dossier > .vide:only-child { margin: 0; padding: 0; border: 0; }
     /* Qui agit, et sur quel lieu : une ligne calme sous le titre. Le vert reste à ce qui vient de réussir. */
     .app .contexte { margin: 0 0 .75rem; padding: 0; background: none; color: var(--texte-doux); }
     .app .contexte strong { color: var(--texte); }
@@ -500,6 +505,13 @@
         .menu-local a { flex-direction: column; justify-content: center; gap: .2rem; min-height: 3.625rem; border-radius: 0; padding: .25rem .1rem; font-size: min(.875rem, 4cqi); text-align: center; color: var(--texte); overflow-wrap: normal; }
         .menu-local [aria-current] { background: none; box-shadow: inset 0 3px var(--marque); color: var(--marque-appuyee); }
         .place { padding-inline: 1rem; }
+    }
+    @media (max-width: 22rem) {
+        .app { grid-template: auto auto auto minmax(0, 1fr) / minmax(0, 1fr); }
+        .app .cote > .marque { font-size: 1.1rem; white-space: nowrap; }
+        .app .haut { grid-area: 2 / 1; justify-content: flex-start; padding: 0 1rem; }
+        .app .droite { grid-area: 4 / 1; }
+        .champs-paires { grid-template-columns: minmax(0, 1fr); }
     }
     @media (max-width: 47.99rem) {
         .haut-recherche > a { display: none; }

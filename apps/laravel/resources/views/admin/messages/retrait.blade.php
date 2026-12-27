@@ -22,7 +22,7 @@
     @elseif ($etape === 'confirmer')
         <h2 id="titre-retrait">2. Confirmer le retrait</h2>
         <p>Les familles ne voient déjà plus cette information. <strong>Une autre personne doit confirmer ce retrait.</strong> Ce message avancera alors tout seul.</p>
-        @if ($site)<p><a href="{{ route('admin.catalogue.site', $site) }}">Voir la demande dans le dossier de l’école</a></p>@endif
+        @if ($site)<p><a class="lien-compte" href="{{ route('admin.catalogue.site', $site) }}">Voir la demande dans le dossier de l’école</a></p>@endif
     @else
         <h2 id="titre-retrait">2. Retirer l’information</h2>
         @if (! $site)
