@@ -21,6 +21,11 @@ class AcademicGroup extends Model
 
     public function libelle(): string
     {
-        return $this->school_year.' · '.$this->program.' · '.$this->label;
+        return $this->school_year.' · '.$this->classe();
+    }
+
+    public function classe(): string
+    {
+        return $this->program.' · '.$this->label;
     }
 }

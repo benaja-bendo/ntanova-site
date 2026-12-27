@@ -32,6 +32,18 @@ class AcademicResult extends Model
         return $this->belongsTo(Enrollment::class, 'enrollment_id');
     }
 
+    /** @return BelongsTo<AcademicGroup,$this> */
+    public function groupe(): BelongsTo
+    {
+        return $this->belongsTo(AcademicGroup::class, 'academic_group_id');
+    }
+
+    /** Écrit seulement quand l'élève a changé de classe depuis. */
+    public function classeDAvant(Enrollment $inscription): string
+    {
+        return $this->academic_group_id === $inscription->academic_group_id ? '' : ' · classe d’avant : '.$this->groupe->classe();
+    }
+
     /** @return BelongsTo<TeachingAssignment,$this> */
     public function auteur(): BelongsTo
     {
@@ -68,7 +80,7 @@ class AcademicResult extends Model
             return;
         }
         $query->where('enrollment_id', $inscription->id)->whereNotNull('published_at')
-            ->where('published_at', '<=', now())->orderBy('subject');
+            ->where('published_at', '<=', now())->with('groupe')->orderBy('subject')->orderBy('published_at');
     }
 
     public function tracer(User $acteur, TeachingAssignment $cours, string $geste, ?ResultCorrection $correction = null): void

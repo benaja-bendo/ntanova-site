@@ -35,12 +35,12 @@ class InformationsFamille
         }
         if ($droits->permet('resultats')) {
             foreach (AcademicResult::query()->communiques($lien->inscription)->withExists('corrections')->get() as $resultat) {
-                $messages[] = $this->message($lien, 'resultats', $resultat->id, $resultat->subject, $resultat->getAttribute('corrections_exists') ? 'Une note a été corrigée' : null);
+                $messages[] = $this->message($lien, 'resultats', $resultat->id, $resultat->subject.$resultat->classeDAvant($lien->inscription), $resultat->getAttribute('corrections_exists') ? 'Une note a été corrigée' : null);
             }
         }
         if ($droits->permet('presences')) {
-            foreach (AttendanceRecord::query()->where('enrollment_id', $lien->enrollment_id)->orderByDesc('lesson_on')->get(['id', 'lesson_on', 'subject']) as $appel) {
-                $messages[] = $this->message($lien, 'presences', $appel->id, $appel->subject.' · '.$appel->lesson_on->isoFormat('Do MMMM YYYY'));
+            foreach (AttendanceRecord::query()->where('enrollment_id', $lien->enrollment_id)->with('groupe')->orderByDesc('lesson_on')->get(['id', 'lesson_on', 'subject', 'academic_group_id']) as $appel) {
+                $messages[] = $this->message($lien, 'presences', $appel->id, $appel->subject.' · '.$appel->lesson_on->isoFormat('Do MMMM YYYY').$appel->classeDAvant($lien->inscription));
             }
         }
 

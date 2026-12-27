@@ -4,13 +4,14 @@
     <p>Étudiant · {{ $lien->campus->institution->name }} · {{ $lien->campus->displayName() }}</p>
     <h2>{{ $lien->inscription->dossier->alias }}</h2>
     <p>{{ $lien->inscription->groupe->libelle() }}</p>
+    @include('scolarite.changement')
     @if ($matieres->isNotEmpty())
         <h2>Mes cours</h2>
         <ul>@foreach ($matieres as $matiere)<li>{{ $matiere }}</li>@endforeach</ul>
     @endif
     @if ($resultats->isNotEmpty())
         <h2>Mes résultats</h2>
-        @include('scolarite.notes')
+        @include('scolarite.notes',['inscription'=>$lien->inscription])
     @endif
     <h2>Mes documents</h2>
     @forelse ($documents as $document)

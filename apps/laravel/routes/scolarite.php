@@ -19,6 +19,7 @@ Route::domain(config('espaces.hotes.ecole'))->middleware([ExigerEssaiScolaire::c
         ->whereUuid(['mandat', 'site'])->group(function () {
             Route::get('/', 'gestion')->name('gestion');
             Route::post('/', 'inscrire')->name('inscrire');
+            Route::post('/{inscription}/classe', 'changerDeClasse')->whereUuid('inscription')->name('classe');
             Route::post('/{inscription}/clore', 'clore')->whereUuid('inscription')->name('clore');
             Route::post('/{inscription}/inviter', 'inviter')->whereUuid('inscription')->name('inviter');
             Route::post('/{inscription}/documents', 'document')->whereUuid('inscription')->name('valider');

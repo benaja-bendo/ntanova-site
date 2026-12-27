@@ -60,7 +60,7 @@ class ActeurConcurrent
      */
     public function jouer(string $geste, array $a): array
     {
-        if (in_array($geste, ['demander-lien', 'inviter-lien', 'traiter-lien', 'clore-inscription', 'corriger-note'], true)) {
+        if (in_array($geste, ['demander-lien', 'inviter-lien', 'traiter-lien', 'clore-inscription', 'changer-classe', 'corriger-note'], true)) {
             config(['scolarite.fictif' => true, 'scolarite.etudiant' => true, 'scolarite.professeur' => $geste === 'corriger-note']);
         }
 
@@ -71,6 +71,7 @@ class ActeurConcurrent
             'corriger-note' => ['id' => app(TraiterResultat::class)->handle(User::findOrFail($a['compte']), $a['cours'], $a['inscription'], $a)->id],
             'traiter-lien' => ['fait' => app(InstruireRattachement::class)->traiter(User::findOrFail($a['acteur']), $a['mandat'], $a['site'], $a['lien'], $a)],
             'clore-inscription' => ['fait' => app(GererInscription::class)->clore(User::findOrFail($a['acteur']), $a['mandat'], $a['site'], $a['inscription'])],
+            'changer-classe' => ['fait' => app(GererInscription::class)->changerDeClasse(User::findOrFail($a['acteur']), $a['mandat'], $a['site'], $a['inscription'], $a['de'], $a['vers'])],
             'demander-lien' => ['id' => app(InstruireRattachement::class)->demander(User::findOrFail($a['compte']), $a)->id],
             'inviter-lien' => ['id' => app(InstruireRattachement::class)->inviter(User::findOrFail($a['acteur']), $a['mandat'], $a['site'], $a['inscription'], $a)->id],
             'accepter' => $this->mandat(app(AccepterInvitation::class)->handle($a['invitation'], User::findOrFail($a['compte']))),

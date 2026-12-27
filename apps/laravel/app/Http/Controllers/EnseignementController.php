@@ -49,7 +49,7 @@ class EnseignementController extends Controller
         $choix = TeachingAssignment::query()->where('user_id', $request->user()->id)->enCours()->with('groupe.campus.institution')->findOrFail($cours);
         $liste = $cadre->liste($choix, $request->user())->with('dossier')->orderBy('id')->paginate(self::CLASSE_MAX);
         $jour = now('Africa/Brazzaville')->toDateString();
-        $appels = $choix->permet('appel') ? AttendanceRecord::query()->whereIn('enrollment_id', $liste->pluck('id'))->where('subject', $choix->subject)
+        $appels = $choix->permet('appel') ? AttendanceRecord::query()->whereIn('enrollment_id', $liste->pluck('id'))->where('academic_group_id', $choix->academic_group_id)->where('subject', $choix->subject)
             ->where('lesson_on', $jour)->get()->keyBy('enrollment_id') : collect();
 
         $lecteurs = $choix->permet('publier') ? $resultats->lecteurs($liste->pluck('id')) : collect();

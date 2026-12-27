@@ -30,7 +30,8 @@ class CadreDuCours
     /** Combien d'élèves de ce cours n'ont ni présence ni absence aujourd'hui. */
     public function aPointer(TeachingAssignment $cours, User $professeur): int
     {
-        return $this->liste($cours, $professeur)->whereNotIn('id', AttendanceRecord::query()->where('subject', $cours->subject)
+        return $this->liste($cours, $professeur)->whereNotIn('id', AttendanceRecord::query()
+            ->where('academic_group_id', $cours->academic_group_id)->where('subject', $cours->subject)
             ->where('lesson_on', now('Africa/Brazzaville')->toDateString())->select('enrollment_id'))->count();
     }
 

@@ -4,6 +4,7 @@
     <p>Représentant · {{ $lien->campus->institution->name }} · {{ $lien->campus->displayName() }}</p>
     <h2>{{ $lien->inscription->dossier->alias }}</h2>
     <p>{{ $lien->school_year }} · {{ $lien->reference }}</p>
+    @include('scolarite.changement')
     @include('famille.perimetre',['autorisation'=>$lien->autorisationFamiliale])
     <h2>Nouvelles</h2>
     @forelse ($avis as $message)

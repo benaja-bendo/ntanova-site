@@ -25,7 +25,7 @@ class TraiterResultat
                 default => abort(422),
             };
             [$cours,$inscription] = $this->cadre->verifier($acteur, $affectation, $id, $droit);
-            $resultat = AcademicResult::query()->where('enrollment_id', $id)->where('subject', $cours->subject)->lockForUpdate()->first();
+            $resultat = AcademicResult::query()->where('enrollment_id', $id)->where('academic_group_id', $cours->academic_group_id)->where('subject', $cours->subject)->lockForUpdate()->first();
             abort_unless(($resultat->revision ?? 0) === (int) $champs['revision'], 409);
             if ($geste === 'saisir') {
                 return $this->brouillon($acteur, $cours, $inscription, $resultat, (int) $champs['note']);
