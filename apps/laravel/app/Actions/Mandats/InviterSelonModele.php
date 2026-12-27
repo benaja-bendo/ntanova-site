@@ -27,10 +27,14 @@ final class InviterSelonModele
         'page_questions' => ['nom' => 'Tenir la page et répondre aux parents', 'peut' => 'Les deux à la fois.', 'limite' => null],
     ];
 
+    /** L'accès d'une invitation en liste : lire, rien d'autre. La direction élargit ensuite, personne par personne. */
+    public const LIMITE = 'lecture';
+
     public function __construct(private InviterDansUneEcole $inviter, private AdapterFonction $adapter, private DeleguerFonction $deleguer) {}
 
     /** @param array{modele: string, email: string, campus_id: string, debut?: ?string, fin?: ?string} $champs
      * @throws InvitationImpossible
+     * @throws ValidationException
      */
     public function handle(User $acteur, SchoolMembership $direction, array $champs): SchoolInvitation
     {
@@ -54,7 +58,7 @@ final class InviterSelonModele
     /** @return array{SchoolFunction, int} La version lue par la direction : si elle a bougé depuis, l'envoi est refusé. */
     private function choisie(User $acteur, SchoolMembership $direction, Campus $site, string $modele): array
     {
-        if (isset(self::MODELES[$modele])) {
+        if (isset(self::MODELES[$modele]) || $modele === self::LIMITE) {
             $fonction = $this->fonction($acteur, $direction, $site, $modele);
 
             return [$fonction, $fonction->revision];
@@ -74,7 +78,7 @@ final class InviterSelonModele
         $base = SchoolFunction::MODELES[$modele];
         $droits = $base['permissions'];
         $existante = SchoolFunction::query()->pourSite($site)->where('campus_id', $site->id)->where('template', $modele)
-            ->orderBy('id')->get()->first(fn (SchoolFunction $fonction): bool => $fonction->estLeModele());
+            ->orderBy('id')->get()->first(fn (SchoolFunction $fonction): bool => $fonction->intacte());
         if ($existante) {
             return $existante;
         }

@@ -312,12 +312,12 @@ test('toutes les pages des espaces sont à deux clics du menu, ou s’ouvrent de
         'mon-compte.adresse.confirmer' => 'mon-compte', 'ecole.choisir' => 'mon-compte', 'archives.document' => 'mon-compte.espaces', 'archives.voir' => 'mon-compte.espaces',
         'famille.enfant' => 'mon-compte.espaces', 'famille.avis' => 'mon-compte.espaces', 'scolarite.document' => 'mon-compte.espaces', 'promoteur.voir' => 'mon-compte.espaces',
         'ecole.page.equipe.historique' => 'ecole.page.equipe.index', 'ecole.page.questions.lire' => 'ecole.page.questions.index',
-        'ecole.page.lieux' => 'ecole.page.hub', 'ecole.page.formations.preparer' => 'ecole.page.formations', 'ecole.page.rubrique.apercu' => 'ecole.page.hub', 'ecole.page.proposee.photo' => 'ecole.page.hub',
+        'ecole.page.lieux' => 'ecole.page.hub', 'ecole.page.invitations.plusieurs' => 'ecole.page.invitations.index', 'ecole.page.formations.preparer' => 'ecole.page.formations', 'ecole.page.rubrique.apercu' => 'ecole.page.hub', 'ecole.page.proposee.photo' => 'ecole.page.hub',
     ];
     // Les mêmes pages pour une école sans numéro public : elles suivent le même menu, vérifié plus bas.
     $sansNumero = ['ecole.espace', 'ecole.plus', 'aide.direction.index', 'equipe.index', 'equipe.historique', 'fonctions.index', 'ecole.dialogue.index', 'ecole.dialogue.lire',
         'accords.index', 'accords.confirmer', 'ecole.formations.site', 'ecole.formations.preparer', 'horaires.fiche', 'ecole.ma-page', 'ecole.ma-page.apercu',
-        'ecole.ma-page.historique', 'ecole.ma-page.proposee.photo', 'ecole.rubriques.apercu', 'ecole.rubriques.site', 'ecole.invitations.index'];
+        'ecole.ma-page.historique', 'ecole.ma-page.proposee.photo', 'ecole.rubriques.apercu', 'ecole.rubriques.site', 'ecole.invitations.index', 'ecole.invitations.plusieurs'];
 
     $manquantes = [];
     foreach (Route::getRoutes()->getRoutesByMethod()['GET'] as $route) {

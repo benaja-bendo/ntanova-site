@@ -1,10 +1,19 @@
 @use('App\Actions\Mandats\InviterSelonModele')
 @use('App\Enums\RoleEcole')
+@use('App\Enums\StatutInvitation')
 @use('App\Models\SchoolInvitation')
 @use('App\Support\AccesEnPhrases')
 @use('App\Support\AdressesEcole')
+@use('App\Support\Enseignement')
 <x-mise-en-page :mandat="$mandat" titre="Inviter une personne">
     <x-contexte :mandat="$mandat"/>
+    @if (session('refusees'))
+        <x-ui.message>
+            <p>Ces lignes ne sont pas parties&nbsp;:</p>
+            <ul>@foreach (session('refusees') as $ligne)<li><strong>{{ $ligne['adresse'] }}</strong> · {{ $ligne['etat'] }}</li>@endforeach</ul>
+        </x-ui.message>
+    @endif
+    <p><a class="lien-compte" href="{{ AdressesEcole::invitationsPlusieurs($mandat) }}">Inviter plusieurs personnes d’un coup</a></p>
     <x-erreur champ="invitation" viser/>
     <x-erreur champ="fonction" viser/>
     <form method="POST" action="{{ AdressesEcole::invitationsStore($mandat) }}">
@@ -61,10 +70,34 @@
     </form>
 
     <h2>Invitations envoyées</h2>
-    @forelse ($invitations as $invitation)
-        @include('ecole.equipe.invitation')
-    @empty
+    @php
+        // D'abord celles qui attendent quelque chose ; le reste se replie, compté.
+        $parEtat = $invitations->groupBy(fn ($invitation) => $invitation->effectiveStatus()->value);
+        $groupe = fn (StatutInvitation $etat) => $parEtat->get($etat->value, collect());
+        $compte = collect([
+            [$groupe(StatutInvitation::EnAttente)->count(), 'sans réponse', 'sans réponse'],
+            [$groupe(StatutInvitation::Expiree)->count(), 'expirée', 'expirées'],
+            [$groupe(StatutInvitation::Acceptee)->count(), 'acceptée', 'acceptées'],
+            [$groupe(StatutInvitation::Annulee)->count(), 'annulée', 'annulées'],
+        ])->filter(fn (array $ligne) => $ligne[0] > 0)->map(fn (array $ligne) => Enseignement::nombre(...$ligne))->implode(' · ');
+    @endphp
+    @if ($invitations->isEmpty())
         <x-ui.vide>Vous n’avez encore invité personne.</x-ui.vide>
-    @endforelse
+    @else
+        <p><strong>{{ $compte }}</strong></p>
+        @foreach ($groupe(StatutInvitation::EnAttente)->concat($groupe(StatutInvitation::Expiree)) as $invitation)
+            @include('ecole.equipe.invitation')
+        @endforeach
+        @foreach ([[StatutInvitation::Acceptee, 'Invitations acceptées'], [StatutInvitation::Annulee, 'Invitations annulées']] as [$etatReplie, $titre])
+            @if ($groupe($etatReplie)->isNotEmpty())
+                <details>
+                    <summary>{{ $titre }} ({{ $groupe($etatReplie)->count() }})</summary>
+                    @foreach ($groupe($etatReplie) as $invitation)
+                        @include('ecole.equipe.invitation')
+                    @endforeach
+                </details>
+            @endif
+        @endforeach
+    @endif
     <p><a class="lien-compte" href="{{ AdressesEcole::equipe($mandat) }}">Voir mon équipe</a></p>
 </x-mise-en-page>
