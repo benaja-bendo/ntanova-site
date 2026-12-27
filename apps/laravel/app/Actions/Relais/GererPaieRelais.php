@@ -109,6 +109,10 @@ final class GererPaieRelais
         if ($sourceId !== null && RelayPayoutCredit::query()->actifs()->where('kind', $kind)->where('source_id', $sourceId)->exists()) {
             throw ValidationException::withMessages(['source_id' => 'Ce gain a déjà été crédité.']);
         }
+        // Annulé ou non, le gain calculé par l'ancien site reste le seul de son relevé.
+        if ($kind === 'releve' && $sourceId !== null && RelayPayoutCredit::query()->where('origin', RelayPayoutCredit::CALCUL_ANCIEN)->where('source_id', $sourceId)->exists()) {
+            throw ValidationException::withMessages(['source_id' => 'Ce relevé a déjà été compté sur l’ancien site.']);
+        }
         $credit = new RelayPayoutCredit;
         if ($envoi !== null) {
             $credit->id = $envoi;

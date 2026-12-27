@@ -1,4 +1,5 @@
 @use('App\Actions\Pages\FraisPublics')
+@use('App\Models\RelayPayoutCredit')
 @use('App\Support\Enseignement')
 {{-- Une écriture annulée reste là, barrée, avec sa raison. --}}
 <section aria-labelledby="historique">
@@ -9,10 +10,16 @@
         <ul class="ecritures">
             @foreach ($historique as $ligne)
                 @php($gain = $ligne->sorte === 'gain')
+                {{-- Le calcul, la relecture et la reprise sont trois faits : un relecteur inconnu se dit, il ne se remplace pas. --}}
+                @php($texte = match ($ligne->origin) {
+                    RelayPayoutCredit::CALCUL_ANCIEN => 'Calcul automatique avant migration · '.($ligne->relu_par ? 'relevé relu par '.$ligne->relu_par.' le '.Enseignement::date($ligne->jour) : 'relecteur inconnu'),
+                    RelayPayoutCredit::MANUEL_ANCIEN => $ligne->texte.' · noté à la main avant migration',
+                    default => $ligne->texte,
+                })
                 <li id="ecriture-{{ $ligne->id }}" @class(['annulee' => $ligne->cancelled_at])>
                     <span><strong>{{ $gain ? 'Gagné' : 'Versé' }}</strong> · {{ Enseignement::date($ligne->jour) }}</span>
                     <b>@if ($ligne->cancelled_at)<s>{{ $gain ? '+' : '−' }}&nbsp;{{ FraisPublics::argent($ligne->amount_xaf) }}</s>@else{{ $gain ? '+' : '−' }}&nbsp;{{ FraisPublics::argent($ligne->amount_xaf) }}@endif</b>
-                    @if ($ligne->texte || $ligne->reference)<p class="indication">{{ implode(' · ', array_filter([$ligne->texte, $ligne->reference ? 'Réf. '.$ligne->reference : null])) }}</p>@endif
+                    @if ($texte || $ligne->reference)<p class="indication">{{ implode(' · ', array_filter([$texte, $ligne->reference ? 'Réf. '.$ligne->reference : null])) }}</p>@endif
                     @if ($ligne->cancelled_at)
                         <p><strong>Annulé le {{ Enseignement::date($ligne->cancelled_at) }}</strong> · {{ $ligne->cancel_reason }}</p>
                     @else
