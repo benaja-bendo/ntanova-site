@@ -1,6 +1,7 @@
 <?php
 
 use App\Models\Campus;
+use App\Models\CampusFee;
 use App\Models\CampusProgram;
 use App\Models\SchoolEnquiry;
 use App\Models\SchoolMembership;
@@ -92,4 +93,17 @@ test('le lien vers la page suit ce que demande vraiment la famille, et l’écra
     'un livre' => ['inscription', 'Faut-il acheter un livre pour le cours d’espagnol ?', '/mon-ecole/524310/ma-page'],
     'une inscription' => ['inscription', 'Quand commencent les INSCRIPTIONS ?', '/mon-ecole/524310/ma-page/admissions'],
     'autre chose' => ['autre', 'Y a-t-il une cantine ?', '/mon-ecole/524310/ma-page'],
+]);
+
+test('le bouton vers la page dit « Ajouter » tant que la rubrique est vide, « Corriger » ensuite', function (string $sujet, string $rubrique, Closure $remplir) {
+    $this->programme->delete();
+    $question = ($this->poser)(['topic' => $sujet, 'question' => 'Quand commencent les inscriptions ?']);
+    $bouton = fn (): string => ($this->mots)(($this->page)(route('ecole.page.questions.lire', [524310, $question]))->querySelector('.corriger-page a'));
+    expect($bouton())->toBe('Ajouter « '.$rubrique.' »');
+    $remplir($this->site);
+    expect($bouton())->toBe('Corriger « '.$rubrique.' »');
+})->with([
+    'frais' => ['frais', 'Frais de scolarité', fn (Campus $site) => CampusFee::factory()->create(['campus_id' => $site->id, 'cycle' => 'autre_formation'])],
+    'horaires' => ['horaires', 'Cycles, langues et horaires', fn (Campus $site) => $site->forceFill(['shifts' => ['matin']])->save()],
+    'formations' => ['formation', 'Formations et groupes de cours', fn (Campus $site) => CampusProgram::query()->whereKey(CampusProgram::factory()->for($site)->create(['cycle' => 'autre_formation', 'title' => 'Couture', 'public_code' => 'couture'])->id)->exists()],
 ]);

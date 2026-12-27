@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Ecole;
 use App\Actions\Dialogue\ResoudreContexteQuestion;
 use App\Actions\Dialogue\TraiterQuestion;
 use App\Actions\Ecoles\ResoudreMandatSite;
+use App\Actions\Pages\LignesDeMaPage;
 use App\Enums\PermissionEcole;
 use App\Enums\RubriquePublique;
 use App\Http\Controllers\Controller;
@@ -24,6 +25,7 @@ class QuestionController extends Controller
     public function __construct(
         private ResoudreMandatSite $resolution,
         private ResoudreContexteQuestion $contexte,
+        private LignesDeMaPage $lignes,
     ) {}
 
     public function index(Request $request): View|RedirectResponse
@@ -150,7 +152,7 @@ class QuestionController extends Controller
     /**
      * Où corriger la page : le groupe demandé s'il y est encore, sinon le sujet de la question.
      *
-     * @return list<array{url:string,libelle:string}>
+     * @return list<array{url:string,geste:string,libelle:string}>
      */
     private function liensMaPage(Request $request, SchoolMembership $habilite, SchoolEnquiry $message): array
     {
@@ -162,7 +164,7 @@ class QuestionController extends Controller
             $formation = $site->programs()->whereKey($message->program_id)->first();
             $present = collect($formation->sessions ?? [])->contains(fn (array $groupe): bool => ($groupe['code'] ?? null) === $message->group_code);
             if ($formation && $present && $this->peutProposer($request, $habilite, $site)) {
-                return [['url' => AdressesEcole::formationsPreparer($site, 'modifier_groupe', $formation, $message->group_code, $habilite), 'libelle' => (string) $message->context_label]];
+                return [['url' => AdressesEcole::formationsPreparer($site, 'modifier_groupe', $formation, $message->group_code, $habilite), 'geste' => 'Corriger', 'libelle' => (string) $message->context_label]];
             }
         }
         $lien = $this->lienDuSujet($request, $habilite, $message, $site);
@@ -175,16 +177,17 @@ class QuestionController extends Controller
         return Campus::query()->publiques()->visiblesPar($request->user(), $habilite, PermissionEcole::ProposerSite)->whereKey($site->id)->exists();
     }
 
-    /** @return array{url:string,libelle:string}|null */
+    /** @return array{url:string,geste:string,libelle:string}|null */
     private function lienDuSujet(Request $request, SchoolMembership $habilite, SchoolEnquiry $message, Campus $site): ?array
     {
         $cible = $message->rubriqueMaPage();
+        $geste = fn (): string => $this->lignes->estVide($site, $cible['cle']) ? 'Ajouter' : 'Corriger';
         if ($cible['cle'] === 'frais') {
             $autoriseFrais = Campus::query()->visiblesPar($request->user(), $habilite, PermissionEcole::AutoriserFrais)
                 ->whereKey($site->id)->exists();
 
             return $autoriseFrais
-                ? ['url' => AdressesEcole::accords($site, RubriquePublique::Frais, $habilite), 'libelle' => $cible['libelle']]
+                ? ['url' => AdressesEcole::accords($site, RubriquePublique::Frais, $habilite), 'geste' => $geste(), 'libelle' => $cible['libelle']]
                 : null;
         }
 
@@ -198,6 +201,6 @@ class QuestionController extends Controller
             default => AdressesEcole::rubrique($site, $cible['cle'], $habilite),
         };
 
-        return ['url' => $url, 'libelle' => $cible['libelle']];
+        return ['url' => $url, 'geste' => $cible['cle'] === 'ma-page' ? 'Ouvrir' : $geste(), 'libelle' => $cible['libelle']];
     }
 }

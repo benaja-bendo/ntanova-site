@@ -24,7 +24,7 @@
         <li data-mesure="retard">
             <h3>Travail en retard</h3>
             <p>@if ($retard['nombre'])<a href="{{ route('admin', ['filtre' => DemandesATraiter::RETARD]) }}"><strong>{{ $retard['nombre'] }}</strong> sur {{ Enseignement::nombre($nombres['tout'], 'demande', 'demandes') }}</a>@else<strong>0</strong> sur {{ Enseignement::nombre($nombres['tout'], 'demande', 'demandes') }}@endif</p>
-            <p class="indication">Attendent NTanova depuis plus de {{ DemandesATraiter::JOURS_DE_RETARD }} jours.@if ($retard['nombre']) {{ $retard['recentes'] ? 'Nouvelles cette semaine : '.$retard['recentes'].'.' : 'Aucune nouvelle cette semaine.' }}@endif</p>
+            <p class="indication">Attendent NTanova depuis plus de {{ DemandesATraiter::JOURS_DE_RETARD }} jours.@if ($retard['nombre']) {{ $retard['recentes'] ? Enseignement::nombre($retard['recentes'], 'devenue', 'devenues').' en retard cette semaine.' : 'Aucune n’est devenue en retard cette semaine.' }}@endif</p>
         </li>
         @if ($mesures)
             <li data-mesure="releves">

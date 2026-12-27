@@ -54,15 +54,7 @@ final class LignesDeMaPage
     public function pour(Campus $site, bool $desaccord, bool $ecole, bool $estPubliee, Collection $enCours, Collection $publiees, array $aConfirmer, array $refusees, array $gestes): array
     {
         $publique = $this->presenter->handle($site, []);
-        $valeurs = $this->rubriques->valeurs($site, $publique);
-        // Ici, le nom et la ville se lisent aussi ; « Pas sur la carte » tout seul n'apprend rien à personne.
-        $valeurs['Identité et lieu']['identite'] = implode(' · ', array_filter([$site->institution->name, $site->label, $valeurs['Identité et lieu']['identite']]));
-        $valeurs['Identité et lieu']['localisation'] = filled($site->landmark) || $site->latitude !== null
-            ? implode(' · ', array_filter([implode(', ', array_unique(array_filter([$site->neighbourhood ?? $site->district, $site->city]))), $valeurs['Identité et lieu']['localisation']])) : null;
-        // Un centre n'a pas de « cycle » : « Autre formation » se lirait comme un horaire.
-        $valeurs['Offre et pédagogie']['enseignement'] = implode(' · ', array_diff(explode(' · ', (string) $valeurs['Offre et pédagogie']['enseignement']), [Enseignement::CYCLES['autre_formation'], ''])) ?: null;
-        // « 2 renseignements » ne dit rien : la ligne nomme les classes.
-        $valeurs['Offre et pédagogie']['places_effectifs'] = implode(', ', array_unique(array_column($publique['capacites'], 'classe'))) ?: null;
+        $valeurs = $this->valeurs($site, $publique);
         $enCours = $enCours->groupBy(self::rubrique(...));
         $publiees = $publiees->groupBy(self::rubrique(...));
         // Ce que l'école a donné sans le montrer n'est pas « à ajouter ».
@@ -84,6 +76,31 @@ final class LignesDeMaPage
                 'motif' => $ecole ? null : (implode(' ', array_filter($refus[$cle] ?? [])) ?: null),
             ] + $gestes[$cle];
         }, array_keys($rubriques), $rubriques))), $valeurs));
+    }
+
+    /** Vrai quand « Ma page » montre cette rubrique vide : on y ajoute, on n'y corrige rien. */
+    public function estVide(Campus $site, string $cle): bool
+    {
+        return array_merge(...array_values($this->valeurs($site, $this->presenter->handle($site, []))))[$cle] === null;
+    }
+
+    /**
+     * @param  array<string, mixed>  $publique
+     * @return array<string, array<string, ?string>>
+     */
+    private function valeurs(Campus $site, array $publique): array
+    {
+        $valeurs = $this->rubriques->valeurs($site, $publique);
+        // Ici, le nom et la ville se lisent aussi ; « Pas sur la carte » tout seul n'apprend rien à personne.
+        $valeurs['Identité et lieu']['identite'] = implode(' · ', array_filter([$site->institution->name, $site->label, $valeurs['Identité et lieu']['identite']]));
+        $valeurs['Identité et lieu']['localisation'] = filled($site->landmark) || $site->latitude !== null
+            ? implode(' · ', array_filter([implode(', ', array_unique(array_filter([$site->neighbourhood ?? $site->district, $site->city]))), $valeurs['Identité et lieu']['localisation']])) : null;
+        // Un centre n'a pas de « cycle » : « Autre formation » se lirait comme un horaire.
+        $valeurs['Offre et pédagogie']['enseignement'] = implode(' · ', array_diff(explode(' · ', (string) $valeurs['Offre et pédagogie']['enseignement']), [Enseignement::CYCLES['autre_formation'], ''])) ?: null;
+        // « 2 renseignements » ne dit rien : la ligne nomme les classes.
+        $valeurs['Offre et pédagogie']['places_effectifs'] = implode(', ', array_unique(array_column($publique['capacites'], 'classe'))) ?: null;
+
+        return $valeurs;
     }
 
     /** @param Demande $item */

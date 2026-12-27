@@ -153,12 +153,14 @@ test('travail en retard : plus de 7 jours d’attente, sans ce qui est mis en at
     GovernanceCase::factory()->create(['institution_id' => $retenue->institution_id, 'campus_id' => null]);
     $agent = agentInterne('fondateur');
     $page = accueil($agent);
-    expect(mesure($page, 'retard'))->toContain('2 sur 5 demandes', 'plus de 7 jours', 'Nouvelles cette semaine : 1.');
+    expect(mesure($page, 'retard'))->toContain('2 sur 5 demandes', 'plus de 7 jours', '1 devenue en retard cette semaine.');
     $liste = accueil($agent, ['filtre' => 'retard']);
     expect($liste->querySelectorAll('main [data-demande]')->length)->toBe(2)
         ->and(texteDe($liste))->toContain('École B', 'École C', 'Voir toute la liste')->not->toContain('École A')
         // Une décision prise depuis cette liste y ramène.
         ->and(Place::lire(['filtre' => 'retard'])->filtre)->toBe('retard')->and(Place::lire(['filtre' => 'ailleurs'])->filtre)->toBeNull();
+    SchoolReport::query()->where('school_name', 'École B')->delete();
+    expect(mesure(accueil($agent), 'retard'))->toContain('Aucune n’est devenue en retard cette semaine.');
     SchoolReport::query()->delete();
     expect(texteDe(accueil($agent, ['filtre' => 'retard'])))->toContain('Aucune demande en retard')
         ->and(mesure(accueil($agent), 'retard'))->toStartWith('Travail en retard 0 sur');
