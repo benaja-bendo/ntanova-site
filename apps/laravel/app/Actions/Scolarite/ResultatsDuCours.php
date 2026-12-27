@@ -7,6 +7,7 @@ use App\Models\AcademicResult;
 use App\Models\Enrollment;
 use App\Models\TeachingAssignment;
 use App\Support\ServicesScolaires;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 
 class ResultatsDuCours
@@ -22,11 +23,27 @@ class ResultatsDuCours
         $brouillons = $cours->permet('saisir') || $cours->permet('publier');
         $corrections = $cours->permet('corriger') || $cours->permet('valider');
 
-        return AcademicResult::query()->where('academic_group_id', $cours->academic_group_id)->where('subject', $cours->subject)
+        return AcademicResult::query()->enVigueur()->with('auteur')->where('academic_group_id', $cours->academic_group_id)->where('subject', $cours->subject)
             ->whereIn('enrollment_id', $inscriptions)
             ->when(! $brouillons, fn ($q) => $q->whereNotNull('published_at'))
             ->when($corrections, fn ($q) => $q->with('attente'))
             ->get()->keyBy('enrollment_id');
+    }
+
+    /**
+     * Le jour du dernier retrait, pour les professeurs de ce cours : jamais le chiffre.
+     *
+     * @param  Collection<int,string>  $inscriptions
+     * @return Collection<string,Carbon>
+     */
+    public function retraits(TeachingAssignment $cours, Collection $inscriptions): Collection
+    {
+        if (! array_intersect(['saisir', 'publier', 'corriger', 'valider'], $cours->permissions)) {
+            return collect();
+        }
+
+        return AcademicResult::query()->whereNotNull('withdrawn_at')->where('academic_group_id', $cours->academic_group_id)
+            ->where('subject', $cours->subject)->whereIn('enrollment_id', $inscriptions)->orderBy('withdrawn_at')->pluck('withdrawn_at', 'enrollment_id');
     }
 
     /** Qui lira la note, sans nommer personne : le professeur connaît déjà l'élève, pas ses parents.

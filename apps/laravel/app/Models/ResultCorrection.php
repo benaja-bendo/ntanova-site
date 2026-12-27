@@ -39,7 +39,12 @@ class ResultCorrection extends Model
         return $this->belongsTo(TeachingAssignment::class, 'reviewer_assignment_id');
     }
 
-    protected $attributes = ['status' => 'attente'];
+    protected $attributes = ['status' => 'attente', 'kind' => 'note'];
+
+    public function retrait(): bool
+    {
+        return $this->kind === 'retrait';
+    }
 
     public function recevable(): bool
     {

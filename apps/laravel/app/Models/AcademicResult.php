@@ -23,7 +23,7 @@ class AcademicResult extends Model
     /** @return array<string,string> */
     protected function casts(): array
     {
-        return ['score' => 'encrypted', 'published_at' => 'datetime'];
+        return ['score' => 'encrypted', 'published_at' => 'datetime', 'withdrawn_at' => 'datetime'];
     }
 
     /** @return BelongsTo<Enrollment,$this> */
@@ -67,7 +67,16 @@ class AcademicResult extends Model
     /** @return HasMany<ResultCorrection,$this> */
     public function corrections(): HasMany
     {
-        return $this->hasMany(ResultCorrection::class)->where('status', 'acceptee');
+        return $this->hasMany(ResultCorrection::class)->where('status', 'acceptee')->where('kind', 'note');
+    }
+
+    /** Celle qui vaut aujourd'hui. Une note retirée reste écrite, sans son chiffre, à côté de celle qui la suit.
+     * @param  Builder<AcademicResult>  $query
+     */
+    #[Scope]
+    protected function enVigueur(Builder $query): void
+    {
+        $query->whereNull('withdrawn_at');
     }
 
     /** @param Builder<AcademicResult> $query */

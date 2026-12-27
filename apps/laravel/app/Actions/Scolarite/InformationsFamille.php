@@ -35,7 +35,11 @@ class InformationsFamille
         }
         if ($droits->permet('resultats')) {
             foreach (AcademicResult::query()->communiques($lien->inscription)->withExists('corrections')->get() as $resultat) {
-                $messages[] = $this->message($lien, 'resultats', $resultat->id, $resultat->subject.$resultat->classeDAvant($lien->inscription), $resultat->getAttribute('corrections_exists') ? 'Une note a été corrigée' : null);
+                $messages[] = $this->message($lien, 'resultats', $resultat->id, $resultat->subject.$resultat->classeDAvant($lien->inscription), match (true) {
+                    $resultat->withdrawn_at !== null => 'Une note a été retirée',
+                    (bool) $resultat->getAttribute('corrections_exists') => 'Une note a été corrigée',
+                    default => null,
+                });
             }
         }
         if ($droits->permet('presences')) {

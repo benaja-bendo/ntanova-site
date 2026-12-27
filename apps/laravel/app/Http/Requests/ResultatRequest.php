@@ -10,12 +10,12 @@ class ResultatRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'geste' => 'required|in:saisir,publier,corriger,accepter,refuser',
+            'geste' => 'required|in:saisir,effacer,publier,corriger,retirer,accepter,refuser',
             'revision' => 'required|integer|min:0',
             'note' => 'required_if:geste,saisir,corriger|nullable|integer|min:0|max:20',
-            'motif' => 'required_if:geste,corriger|nullable|string|max:300',
+            'motif' => 'required_if:geste,corriger,retirer|nullable|string|max:300',
             'correction' => 'required_if:geste,accepter,refuser|nullable|uuid',
-            'confirmation' => 'accepted_if:geste,publier,accepter',
+            'confirmation' => 'accepted_if:geste,effacer,publier,accepter',
         ];
     }
 
