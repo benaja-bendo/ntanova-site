@@ -9,8 +9,8 @@ const { JSDOM } = createRequire(new URL('../../../relais/package.json', import.m
 
 const attendre = () => new Promise((suite) => setTimeout(suite, 5));
 
-function monter(html) {
-    const { window } = new JSDOM(`<main>${html}</main>`);
+function monter(html, corps = '<body data-tutoie>') {
+    const { window } = new JSDOM(`${corps}<main>${html}</main>`);
     const page = window.document;
     const vues = [];
     window.HTMLElement.prototype.scrollIntoView = function () { vues.push(this.id || this.className); };
@@ -65,4 +65,14 @@ test('un autre formulaire de la page ne dit rien', async () => {
     await attendre();
     assert.equal(page.querySelector('.manques'), null);
     assert.deepEqual(vues, ['envoyé']);
+});
+
+test('hors de l’administration, on vouvoie', async () => {
+    const { page, lignes } = monter(`<form>
+        <fieldset><legend>Sujet</legend><label><input type="radio" name="sujet" value="a" required> Frais</label></fieldset>
+        <label><input type="checkbox" required> Je confirme</label><label for="m">Motif</label><textarea id="m" required></textarea>
+        <label for="e">Adresse</label><input id="e" type="email" value="pas-une-adresse"><button id="envoyer">Envoyer</button></form>`, '<body>');
+    page.querySelector('#envoyer').click();
+    await attendre();
+    assert.deepEqual(lignes(), ['Choisissez « Sujet »', 'Cochez « Je confirme »', 'Remplissez « Motif »', 'Corrigez « Adresse »']);
 });

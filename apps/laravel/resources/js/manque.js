@@ -4,11 +4,14 @@ const texte = (noeud) => noeud?.textContent.replace(/\s+/g, ' ').trim() ?? '';
 /** Le nom du champ tel qu'il se lit à l'écran : son étiquette, ou la question d'un groupe de choix. */
 const nom = (champ) => (champ.type === 'radio' && texte(champ.closest('fieldset')?.querySelector('legend')))
     || texte(champ.labels?.[0]) || champ.getAttribute('aria-label') || 'ce champ';
-const verbe = (champ) => {
-    if (champ.type === 'radio' || champ.options) return 'Choisis';
-    if (champ.type === 'checkbox') return 'Coche';
-    return champ.validity.valueMissing ? 'Remplis' : 'Corrige';
+const VERBES = { choisir: ['Choisissez', 'Choisis'], cocher: ['Cochez', 'Coche'], remplir: ['Remplissez', 'Remplis'], corriger: ['Corrigez', 'Corrige'] };
+const geste = (champ) => {
+    if (champ.type === 'radio' || champ.options) return 'choisir';
+    if (champ.type === 'checkbox') return 'cocher';
+    return champ.validity.valueMissing ? 'remplir' : 'corriger';
 };
+/** L'administration tutoie, et sa page le dit ; partout ailleurs, on vouvoie. */
+const verbe = (champ) => VERBES[geste(champ)][champ.ownerDocument.body.hasAttribute('data-tutoie') ? 1 : 0];
 const mener = (champ) => {
     for (let bloc = champ.closest('details'); bloc; bloc = bloc.parentElement?.closest('details')) bloc.open = true;
     champ.scrollIntoView({ block: 'center' });

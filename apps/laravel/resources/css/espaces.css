@@ -440,7 +440,7 @@
     .manques { flex: 1 0 100%; grid-column: 1 / -1; margin-block: 1rem .5rem; padding: .6rem 1rem; border-left: 3px solid var(--erreur); background: var(--fond-releve); scroll-margin-block: 5rem 9rem; }
     .manques > p { margin: 0; color: var(--erreur); font-weight: 700; }
     .manques ul { margin: 0; padding: 0; list-style: none; }
-    .manques li { margin: 0; }
+    .manques li { margin: 0; padding: 0; border: 0; }
     .manques button { min-height: 2.75rem; margin: 0; padding: .35rem 0; border: 0; background: none; color: var(--marque); font-weight: 700; text-align: left; text-decoration: underline; white-space: normal; }
     /* Ce qu'un relevé accepté fait gagner : le montant ne se montre que s'il sert. */
     .gain-releve { margin-block: 1.25rem .5rem; padding: .85rem 1rem; border: 1px solid var(--trait-fort); border-radius: var(--rayon-s); background: var(--fond-releve); }

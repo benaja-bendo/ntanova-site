@@ -6,6 +6,7 @@ use App\Enums\RoleEcole;
 use App\Models\Campus;
 use App\Models\SchoolFunction;
 use App\Models\SchoolMembership;
+use App\Models\SchoolOwnership;
 use App\Models\TeachingAssignment;
 use App\Models\User;
 use App\Support\AdressesEcole;
@@ -331,6 +332,16 @@ test('toutes les pages des espaces sont à deux clics du menu, ou s’ouvrent de
         }
     }
     expect($manquantes)->toBe([]);
+});
+
+test('seule l’administration est tutoyée par les scripts de la page', function () {
+    $site = Campus::factory()->publiee()->create(['public_number' => 710211, 'public_slug' => 'rive']);
+    $directeur = SchoolMembership::factory()->directeurDuSite($site)->create()->user;
+    $titre = SchoolOwnership::factory()->create(['institution_id' => $site->institution_id, 'user_id' => $directeur->id]);
+    foreach ([route('ecole.page.hub', 710211), route('promoteur.voir', $titre), route('mon-compte')] as $adresse) {
+        expect(documentDuCadre($this->actingAs($directeur)->get($adresse))->body->hasAttribute('data-tutoie'))->toBeFalse($adresse);
+    }
+    expect(documentDuCadre(ouvrirEnInterne(agentInterne(), route('admin.relais')))->body->hasAttribute('data-tutoie'))->toBeTrue();
 });
 
 test('une école sans numéro public garde un menu dont chaque entrée s’ouvre', function () {

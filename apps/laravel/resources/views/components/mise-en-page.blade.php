@@ -23,11 +23,11 @@
             <meta name="csrf-token" content="{{ csrf_token() }}">
             @vite('resources/js/app.js')
         @endif
-        {{-- Ses phrases tutoient : pour l'administration seulement. --}}
-        @if (request()->is('admin', 'admin/*'))@vite('resources/js/manque.js')@endif
+        {{-- Ce qui manque se dit près du bouton, et la ligne quittée se retrouve : dans tous les espaces connectés. --}}
+        @if ($cadre)@vite(['resources/js/manque.js', 'resources/js/revenir.js'])@endif
         @if ($errors->any())@vite('resources/js/erreur-visible.js')@endif
     </head>
-    <body @class(['app' => $cadre, 'annuaire' => $public, 'personnel' => request()->routeIs('mon-compte')])>
+    <body @class(['app' => $cadre, 'annuaire' => $public, 'personnel' => request()->routeIs('mon-compte')]) @if ($cadre?->espace === 'admin') data-tutoie @endif>
         <a class="evitement" href="#contenu">Aller au contenu</a>
         @if ($cadre)
             <x-ui.cadre :cadre="$cadre">
