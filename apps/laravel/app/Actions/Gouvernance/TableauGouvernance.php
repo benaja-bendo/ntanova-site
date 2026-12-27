@@ -35,7 +35,7 @@ class TableauGouvernance
             $suivant = $actuels->first(fn ($d) => $d->starts_at?->isFuture());
             $proprietaires = $titres->filter(fn ($t) => ! $t->campus_id || $t->campus_id === $id);
             $gel = $dossiers->contains(fn ($d) => ! $d->campus_id || $d->campus_id === $id);
-            $attente = $invitations->contains(fn ($i) => $i->campus_id === $id);
+            $attente = $invitations->first(fn ($i) => $i->campus_id === $id);
             $expiree = $attente || $suivant ? null : $expirees->first(fn ($i) => $i->campus_id === $id);
             $vacance = ! $sortant && $ici->contains(fn ($d) => ! $d->starts_at || ! $d->starts_at->isFuture());
             $mode = match (true) {
@@ -48,7 +48,9 @@ class TableauGouvernance
             };
             $peutNommer = ! $suivant && ! $attente && (! $sortant?->ends_at || $expiree?->directionSurLeDepart()?->is($sortant)) && (! $site || $site->private_status === 'ouvert')
                 && ($titre ? $mode === 'promoteur' : in_array($mode, ['public', 'collectif', 'absence'], true));
-            $portees[] = compact('site', 'sortant', 'suivant', 'mode', 'peutNommer', 'vacance', 'attente', 'expiree');
+            // Le promoteur relit l'adresse qu'il a écrite, jamais celle d'une invitation partie de NTanova ou d'un autre promoteur.
+            $sienne = $titre && $attente && ! $attente->from_administration && $attente->invited_by === $titre->user_id ? $attente : null;
+            $portees[] = compact('site', 'sortant', 'suivant', 'mode', 'peutNommer', 'vacance', 'attente', 'sienne', 'expiree');
         }
 
         // Ce qui est pourvu d'abord, puis ce qui attend une réponse ; l'ordre des lieux ne change pas dans chaque groupe.
@@ -61,7 +63,7 @@ class TableauGouvernance
     private static function rang(array $portee): int
     {
         return match (true) {
-            $portee['sortant'] !== null => 0, $portee['suivant'] !== null, $portee['attente'] => 1, default => 2
+            $portee['sortant'] !== null => 0, $portee['suivant'] !== null, $portee['attente'] !== null => 1, default => 2
         };
     }
 }

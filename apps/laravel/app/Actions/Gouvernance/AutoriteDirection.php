@@ -48,7 +48,7 @@ class AutoriteDirection
             throw new InvitationImpossible('La personne désignée occupe déjà ce poste.');
         }
         if (SchoolInvitation::query()->pending()->where('role', RoleEcole::Directeur)->where('institution_id', $ecole->id)->where('campus_id', $site)->exists()) {
-            throw InvitationImpossible::dejaEnAttente();
+            throw InvitationImpossible::directionDejaInvitee();
         }
         if ($sortant && $invitation->takes_office_at) {
             $sortant->ends_at = $invitation->takes_office_at;

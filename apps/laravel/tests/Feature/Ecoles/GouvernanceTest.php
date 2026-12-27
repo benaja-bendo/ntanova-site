@@ -283,6 +283,29 @@ test('pour une autorité publique ou plusieurs promoteurs la preuve d’accord e
     expect(SchoolMembership::sole()->role)->toBe(RoleEcole::Directeur);
 })->with(['public', 'collectif']);
 
+test('le promoteur relit la personne qu’il a invitée, et une seconde adresse lui dit que le lieu attend déjà une réponse', function () {
+    $titre = SchoolOwnership::factory()->create();
+    [$premiere, $seconde] = User::factory()->count(2)->create();
+    $voir = route('promoteur.voir', $titre);
+    $this->actingAs($titre->user)->get($voir)->assertOk()->assertSeeText('C’est à vous de choisir la direction.');
+    relireEtConfirmer(route('promoteur.nommer', $titre), designation($premiere))->assertSessionHasNoErrors();
+
+    // Un second onglet, resté ouvert, tente une autre adresse.
+    $this->post(route('promoteur.nommer', $titre), designation($seconde))->assertSessionHasErrors('nomination');
+    expect(session('errors')->first('nomination'))->toContain('déjà invitée à diriger ce lieu')->not->toContain('pour cette adresse');
+
+    $invitation = SchoolInvitation::sole();
+    $limite = $invitation->expires_at->copy()->timezone('Africa/Brazzaville')->format('d/m/Y à H:i');
+    $this->get($voir)->assertOk()->assertSeeText('Vous avez invité '.$premiere->email.' à diriger')->assertSeeText($limite)
+        ->assertSeeText('Demandez à NTanova d’annuler cette invitation')->assertDontSeeText('C’est à vous de choisir la direction.')
+        ->assertDontSeeText('Annuler l’invitation')->assertDontSeeText($seconde->email);
+
+    // Partie de NTanova, l'adresse ne se montre pas.
+    $invitation->forceFill(['from_administration' => true, 'invited_by' => agentInterne('gestionnaire_acces')->id])->save();
+    $this->get($voir)->assertOk()->assertSeeText('NTanova a déjà invité une personne à diriger')->assertSeeText($limite)
+        ->assertDontSeeText($premiere->email)->assertDontSeeText('C’est à vous de choisir la direction.');
+});
+
 test('une fin de titre annule une nomination en attente, sans pouvoir nommer sur le site voisin', function () {
     $site = Campus::factory()->create();
     $autre = Campus::factory()->for($site->institution)->create();

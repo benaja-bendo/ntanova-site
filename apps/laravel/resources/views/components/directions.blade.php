@@ -28,8 +28,14 @@
         @endif
         @if ($p['suivant'])
             <p><strong>{{ $p['suivant']->user->name }}</strong> dirigera à partir du {{ $jour($p['suivant']->starts_at) }}.</p>
+        @elseif ($p['sienne'])
+            <p>Vous avez invité <strong>{{ $p['sienne']->email }}</strong> à diriger. Cette personne peut accepter jusqu’au {{ $jour($p['sienne']->expires_at) }}, heure de Brazzaville.</p>
+            <p class="indication">Une erreur dans l’adresse&nbsp;? <a href="{{ route('contact', ['sujet' => 'ecole']) }}">Demandez à NTanova d’annuler cette invitation</a>, en donnant le nom de l’école et cette adresse. Vous pourrez ensuite inviter quelqu’un d’autre.</p>
+        @elseif ($p['attente'] && $titre)
+            <p>NTanova a déjà invité une personne à diriger. Elle peut accepter jusqu’au {{ $jour($p['attente']->expires_at) }}, heure de Brazzaville.</p>
+            <p class="indication">Ce n’est pas votre choix&nbsp;? <a href="{{ route('contact', ['sujet' => 'ecole']) }}">Écrivez à NTanova</a>, en donnant le nom de l’école.</p>
         @elseif ($p['attente'])
-            <p>Une invitation à diriger attend une réponse.@unless ($titre) <a href="{{ route('admin.invitations.index') }}">Voir les invitations</a>@endunless</p>
+            <p>Une invitation à diriger attend une réponse. <a href="{{ route('admin.invitations.index') }}">Voir les invitations</a></p>
         @elseif ($expiree)
             <x-ui.message>L’invitation a expiré le {{ $jour($expiree->expires_at) }} : personne ne l’a acceptée. {{ $titre ? 'Vous pouvez inviter' : 'Tu peux inviter' }} de nouveau, à la même date ou à une autre.</x-ui.message>
         @endif
@@ -38,7 +44,13 @@
             @case('confirmation') <p class="indication">Un promoteur doit d’abord confirmer sa fonction.</p> @break
             @case('collectif') <p class="indication">Plusieurs promoteurs : NTanova vérifie qu’ils sont d’accord avant de nommer.</p> @break
             @case('public') <p class="indication">École publique : NTanova vérifie la décision de l’autorité compétente avant de nommer.</p> @break
-            @case('promoteur') <p class="indication">{{ $titre ? 'C’est à vous de choisir la direction.' : 'C’est au promoteur de choisir la direction, depuis son compte.' }}</p> @break
+            @case('promoteur')
+                @if (! $titre)
+                    <p class="indication">C’est au promoteur de choisir la direction, depuis son compte.</p>
+                @elseif (! $p['attente'])
+                    <p class="indication">C’est à vous de choisir la direction.</p>
+                @endif
+                @break
             @default <p class="indication">Pas de promoteur vérifié : NTanova examine la nomination.</p>
         @endswitch
         @if ($p['site'] && $p['site']->private_status !== 'ouvert')

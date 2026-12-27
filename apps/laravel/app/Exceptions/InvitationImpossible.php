@@ -24,6 +24,12 @@ class InvitationImpossible extends DomainException
         return new self('Une invitation est déjà en attente pour cette adresse, ce site et ce rôle.');
     }
 
+    /** L'autre adresse n'est pas dite : elle peut venir de quelqu'un d'autre. */
+    public static function directionDejaInvitee(): self
+    {
+        return new self('Une autre personne est déjà invitée à diriger ce lieu. Il faut attendre sa réponse, la fin de cette invitation ou son annulation.');
+    }
+
     public static function verificationManquante(): self
     {
         return new self('Indiquez le canal, la date et une note sur la vérification auprès de l’école.');
