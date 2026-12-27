@@ -243,6 +243,12 @@ class SchoolEnquiry extends Model
         return $this->visitor_read_at === null || $dateActivite->greaterThan($this->visitor_read_at);
     }
 
+    /** Le début de ce que l'école a écrit en dernier, sur une seule ligne. */
+    public function debutDeLaReponse(): string
+    {
+        return Str::limit(Str::squish((string) ($this->messages->where('sender_side', 'ecole')->last()->body ?? $this->answer)), 140);
+    }
+
     public function estClos(): bool
     {
         return $this->closed_at !== null || $this->withdrawn_at !== null;
