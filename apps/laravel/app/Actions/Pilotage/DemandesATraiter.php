@@ -34,7 +34,12 @@ final class DemandesATraiter
 {
     public const FILTRES = ['relire' => 'À relire', 'publier' => 'À publier', 'verifier' => 'À vérifier', 'messages' => 'Messages'];
 
-    public const RIEN = ['relire' => 'Rien à relire', 'publier' => 'Rien à publier', 'verifier' => 'Rien à vérifier', 'messages' => 'Aucun message'];
+    public const RIEN = ['relire' => 'Rien à relire', 'publier' => 'Rien à publier', 'verifier' => 'Rien à vérifier', 'messages' => 'Aucun message', self::RETARD => 'Aucune demande en retard'];
+
+    /** À travers tous les filtres : ce qui attend depuis trop longtemps. Une demande mise en attente ou retenue par un désaccord n'est pas en retard. */
+    public const RETARD = 'retard';
+
+    public const JOURS_DE_RETARD = 7;
 
     /** L'état d'une demande qui n'en a pas de plus précis. */
     public const ETATS = ['relire' => 'À relire', 'publier' => 'À publier', 'verifier' => 'À vérifier', 'messages' => 'À lire'];
@@ -64,27 +69,39 @@ final class DemandesATraiter
     public function __construct(private LignesATraiter $lignes, private NumeroEnseigne $enseigne) {}
 
     /**
-     * @param  key-of<self::FILTRES>|null  $filtre
+     * @param  key-of<self::FILTRES>|'retard'|null  $filtre
      * @param  list<string>  $gestes
-     * @return array{nombres: array<string,int>, lignes: LengthAwarePaginator<int,LigneATraiter>, premierRetrait: ?string, enAttente: Collection<int,PublicationAgreement>, gardees: list<LigneATraiter>, nombreGardees: int}
+     * @return array{retard: array{nombre:int, recentes:int}, nombres: array<string,int>, lignes: LengthAwarePaginator<int,LigneATraiter>, premierRetrait: ?string, enAttente: Collection<int,PublicationAgreement>, gardees: list<LigneATraiter>, nombreGardees: int}
      */
     public function lire(User $acteur, array $gestes, ?string $filtre = null, int $page = 1, ?Campus $site = null): array
     {
         $file = $this->file($acteur, $gestes, $site);
         $nombres = array_fill_keys(array_keys(self::FILTRES), 0);
-        foreach (DB::query()->fromSub($file, 'file')->selectRaw('filtre, count(*) as nombre')->groupBy('filtre')->get() as $compte) {
+        $retard = ['nombre' => 0, 'recentes' => 0];
+        $limite = now()->subDays(self::JOURS_DE_RETARD);
+        foreach (DB::query()->fromSub($file, 'file')->groupBy('filtre')->selectRaw('filtre, count(*) as nombre, count(*) filter (where depuis < ? and not pause) as retard, count(*) filter (where depuis < ? and depuis >= ? and not pause) as recentes',
+            [$limite, $limite, $limite->copy()->subDays(self::JOURS_DE_RETARD)])->get() as $compte) {
             $nombres[(string) $compte->filtre] = (int) $compte->nombre;
+            if ($compte->filtre !== self::GARDEE) {
+                $retard['nombre'] += (int) $compte->retard;
+                $retard['recentes'] += (int) $compte->recentes;
+            }
         }
         $gardees = $nombres[self::GARDEE] ?? 0;
         unset($nombres[self::GARDEE]);
-        $total = $filtre === null ? array_sum($nombres) : $nombres[$filtre];
+        $total = match ($filtre) {
+            null => array_sum($nombres),
+            self::RETARD => $retard['nombre'],
+            default => $nombres[$filtre],
+        };
         // La dernière demande d'une page vient d'être décidée : la page d'avant, pas une page vide.
         $page = max(1, min($page, (int) ceil($total / self::PAR_PAGE)));
         $ordonnee = fn (): Requete => $this->ranger(DB::query()->fromSub($file, 'file')->where('filtre', '<>', self::GARDEE));
-        $lignes = $ordonnee()->when($filtre, fn (Requete $q) => $q->where('filtre', $filtre))->forPage($page, self::PAR_PAGE)->get();
+        $lignes = $ordonnee()->tap(fn (Requete $q) => $this->filtrer($q, $filtre))->forPage($page, self::PAR_PAGE)->get();
         $premier = $ordonnee()->where('rang', self::RETRAIT)->first();
 
         return [
+            'retard' => $retard,
             'nombres' => ['tout' => array_sum($nombres)] + $nombres,
             'lignes' => new LengthAwarePaginator($this->lignes->charger($lignes, $acteur, $gestes), $total, self::PAR_PAGE, $page, [
                 'path' => $site ? route('admin.catalogue.site', $site) : route('admin'), 'query' => array_filter(['filtre' => $filtre]),
@@ -113,7 +130,7 @@ final class DemandesATraiter
      * Où la liste reprend après cette demande : celle qui prendra sa place, même sur la page suivante, sinon celle d'avant.
      * Le calcul part de son rang, pas de l'écran : acceptée, elle a parfois déjà quitté le filtre.
      *
-     * @param  key-of<self::FILTRES>|null  $filtre
+     * @param  key-of<self::FILTRES>|'retard'|null  $filtre
      * @param  list<string>  $gestes
      */
     public function voisine(User $acteur, array $gestes, ?string $filtre, string $cle, ?Campus $site = null): ?string
@@ -122,7 +139,7 @@ final class DemandesATraiter
         $file = $this->file($acteur, $gestes, $site);
         foreach (['>' => 'asc', '<' => 'desc'] as $cote => $sens) {
             $ici = DB::query()->fromSub($file, 'ici')->select(self::ORDRE)->where('source', $source)->where('id', $id);
-            $voisine = $this->ranger(DB::query()->fromSub($file, 'file')->where('filtre', '<>', self::GARDEE)->when($filtre, fn (Requete $q) => $q->where('filtre', $filtre))
+            $voisine = $this->ranger(DB::query()->fromSub($file, 'file')->where('filtre', '<>', self::GARDEE)->tap(fn (Requete $q) => $this->filtrer($q, $filtre))
                 ->whereRaw('('.implode(', ', self::ORDRE).") {$cote} ({$ici->toRawSql()})"), $sens)->first();
             if ($voisine !== null) {
                 return $voisine->source.'.'.$voisine->id;
@@ -130,6 +147,21 @@ final class DemandesATraiter
         }
 
         return null;
+    }
+
+    /** Un filtre lu dans une adresse, s'il existe. */
+    public static function filtre(mixed $filtre): ?string
+    {
+        return is_string($filtre) && ($filtre === self::RETARD || isset(self::FILTRES[$filtre])) ? $filtre : null;
+    }
+
+    private function filtrer(Requete $file, ?string $filtre): void
+    {
+        match ($filtre) {
+            null => $file,
+            self::RETARD => $file->where('depuis', '<', now()->subDays(self::JOURS_DE_RETARD))->where('pause', false),
+            default => $file->where('filtre', $filtre),
+        };
     }
 
     /** @param 'asc'|'desc' $sens */

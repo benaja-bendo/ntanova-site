@@ -11,6 +11,7 @@ use App\Models\CampusMedia;
 use App\Models\CampusProgram;
 use App\Models\PageConfirmation;
 use App\Models\PublicationAgreement;
+use App\Models\SchoolEnquiry;
 use App\Models\SchoolMembership;
 use Illuminate\Database\Eloquent\Builder;
 
@@ -20,6 +21,7 @@ final class ListesDuCatalogue
     public const LISTES = [
         'en_ligne' => 'Pages en ligne',
         'horaires' => 'Pages en ligne sans horaires', 'prix' => 'Pages en ligne sans prix', 'position' => 'Pages en ligne absentes de la carte',
+        'utiles' => 'Pages en ligne avec des horaires et un prix', 'a_completer' => 'Pages en ligne sans horaires ou sans prix', 'questions' => 'Écoles avec une question sans réponse',
         'cycle' => 'Écoles sans niveau d’enseignement', 'confirmees' => 'Pages confirmées par l’école', 'compte' => 'Écoles sans compte',
     ];
 
@@ -36,17 +38,14 @@ final class ListesDuCatalogue
     ];
 
     /** Ce que ces listes cherchent, et que « Il manque » ne dit pas ailleurs. */
-    public const CHERCHE = ['position' => 'position sur la carte', 'cycle' => 'niveau d’enseignement', 'compte' => 'compte'];
+    public const CHERCHE = ['position' => 'position sur la carte', 'cycle' => 'niveau d’enseignement', 'compte' => 'compte', 'questions' => 'réponse à une famille'];
 
     public function __construct(private NiveauDePage $niveaux) {}
 
-    /** Les quatre nombres de l'annuaire, chacun compté comme la liste qu'il ouvre.
-     * @return array{en_ligne:int, confirmees:int, horaires:int, prix:int} */
-    public function reperes(): array
+    /** Le nombre de lieux de cette liste, compté comme elle. */
+    public function compter(string $liste): int
     {
-        $compter = fn (string $liste): int => $this->garder(Campus::query(), $liste)->count();
-
-        return ['en_ligne' => $compter('en_ligne'), 'confirmees' => $compter('confirmees'), 'horaires' => $compter('horaires'), 'prix' => $compter('prix')];
+        return $this->garder(Campus::query(), $liste)->count();
     }
 
     /**
@@ -56,7 +55,12 @@ final class ListesDuCatalogue
     public function garder(Builder $sites, string $liste): Builder
     {
         // Un brouillon peut manquer de tout : seules les pages en ligne comptent, sauf pour le niveau et le compte, utiles avant.
-        in_array($liste, ['cycle', 'compte'], true) ? $sites->active() : $sites->publiques()->ouvert();
+        // Une école répond encore aux familles quand sa page n'est plus en ligne.
+        match ($liste) {
+            'cycle', 'compte' => $sites->active(),
+            'questions' => $sites->ouvert(),
+            default => $sites->publiques()->ouvert(),
+        };
 
         return $this->selon($sites, $liste);
     }
@@ -84,6 +88,10 @@ final class ListesDuCatalogue
             'horaires' => $sites->whereJsonLength('shifts', 0)->whereDoesntHave('programs', fn (Builder $q) => $q->whereIn('id', $this->avecGroupeHoraire())),
             'prix' => $sites->whereDoesntHave('fees', fn (Builder $q) => $q->whereIn('id', CampusFee::query()->actifs()->select('campus_fees.id')))
                 ->whereNotIn('campuses.id', $this->prixAccordes($ids)),
+            'a_completer' => $sites->where(fn (Builder $q) => $q->where(fn (Builder $r) => $this->selon($r, 'horaires', $ids))->orWhere(fn (Builder $r) => $this->selon($r, 'prix', $ids))),
+            'utiles' => $sites->whereNotIn('campuses.id', $this->selon(Campus::query(), 'a_completer', $ids)->select('campuses.id')),
+            // L'école seulement : ni le sujet, ni la date, ni le nombre de questions.
+            'questions' => $sites->whereIn('campuses.id', SchoolEnquiry::query()->whereNull(['answered_at', 'withdrawn_at', 'closed_at'])->select('campus_id')),
             'position' => $sites->where(fn (Builder $q) => $q->whereNull('latitude')->orWhereNull('longitude')),
             'cycle' => $sites->whereDoesntHave('cycles', fn (Builder $q) => $q->whereNull('retired_at')),
             'compte' => $sites->whereNotExists(SchoolMembership::query()->ouvrentUnCompte()->couvrantLeSiteLu()),

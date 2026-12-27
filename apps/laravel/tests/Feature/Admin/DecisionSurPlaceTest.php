@@ -340,7 +340,7 @@ test('quand une autre personne doit décider, la demande s’ouvre sans bouton d
     expect(texteDe($page))->toContain('Une autre personne doit décider')->not->toContain('Accepter')->not->toContain('Refuser');
 });
 
-test('l’annuaire en bas de page : chaque nombre est celui de la liste qu’il ouvre', function () {
+test('les mesures en bas de page : chaque nombre du catalogue est celui de la liste qu’il ouvre', function () {
     $pleine = ecoleATraiter(['shifts' => ['matin']]);
     CampusCycle::factory()->create(['campus_id' => $pleine->id, 'cycle' => 'primaire']);
     CampusFee::factory()->create(['campus_id' => $pleine->id, 'cycle' => 'primaire']);
@@ -350,13 +350,15 @@ test('l’annuaire en bas de page : chaque nombre est celui de la liste qu’il 
     $agent = agentInterne('decideur');
     $page = accueil($agent);
     $lus = [];
-    foreach ($page->querySelectorAll('main .reperes a') as $repere) {
-        $nombre = (int) $repere->querySelector('strong')->textContent;
+    foreach ($page->querySelectorAll('main .reperes a[href*="catalogue"]') as $repere) {
+        preg_match('/\d+/', $repere->textContent, $trouve);
+        $nombre = (int) $trouve[0];
         ouvrirEnInterne($agent, $repere->getAttribute('href'))->assertOk()->assertSeeText($nombre.($nombre > 1 ? ' lieux' : ' lieu'));
         $lus[] = $nombre;
     }
-    expect($lus)->toBe([3, 0, 1, 2])->and(texteDe($page))->toContain('1 école n’a aucun horaire', '2 n’ont aucun prix');
-    expect(accueil(agentInterne('assistance'))->querySelector('main .reperes'))->toBeNull();
+    expect($lus)->toBe([1, 2])->and($page->querySelectorAll('main .reperes [data-mesure]')->length)->toBe(4);
+    // L'assistance n'ouvre pas les écoles : il ne lui reste que son propre retard.
+    expect(accueil(agentInterne('assistance'))->querySelectorAll('main .reperes [data-mesure]')->length)->toBe(1);
 });
 
 test('décider sur place ne coûte pas une requête de plus quand la file s’allonge', function () {

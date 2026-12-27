@@ -35,10 +35,9 @@ final readonly class Place
     public static function lire(array $valeurs): self
     {
         $cle = fn (string $nom): ?string => is_string($valeur = $valeurs[$nom] ?? null) && preg_match(DemandesATraiter::CLE, $valeur) ? $valeur : null;
-        $filtre = $valeurs['filtre'] ?? null;
 
         return new self(
-            is_string($filtre) && isset(DemandesATraiter::FILTRES[$filtre]) ? $filtre : null,
+            DemandesATraiter::filtre($valeurs['filtre'] ?? null),
             max(0, (int) filter_var($valeurs['page'] ?? null, FILTER_VALIDATE_INT)) ?: null,
             $cle('demande'),
             $cle('suite'),

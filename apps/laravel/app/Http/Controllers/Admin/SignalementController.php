@@ -9,6 +9,7 @@ use App\Actions\Ecoles\RapprocherReleve;
 use App\Actions\Ecoles\RecevoirSignalement;
 use App\Actions\Ecoles\ReconnaitreEcole;
 use App\Actions\Ecoles\VerifierRepresentationSite;
+use App\Actions\Pilotage\MesuresDePilotage;
 use App\Actions\Recherche\TexteRecherche;
 use App\Actions\Relais\GainDuReleve;
 use App\Actions\Rubriques\ProposerRubrique;
@@ -32,8 +33,14 @@ class SignalementController extends Controller
 {
     private const PAR_PAGE = 15;
 
-    public function index(AlertesReleve $alertes): View
+    public function index(Request $request, AlertesReleve $alertes): View
     {
+        if ($request->query('liste') === 'acceptes') {
+            return view('admin.releves-acceptes', ['releves' => MesuresDePilotage::acceptes(MesuresDePilotage::debut())
+                ->select(['school_reports.id', 'school_name', 'campus_id', 'geste', 'accepte_le'])->with('campus.institution')
+                ->orderByDesc('accepte_le')->orderBy('school_reports.id')->paginate(self::PAR_PAGE)->withQueryString()]);
+        }
+
         // Ce qui attend une réponse du relais passe après ce qui attend NTanova.
         $signalements = SchoolReport::query()->whereIn('status', ['soumis', 'examen', 'precision'])->with('photos')
             ->orderByRaw("status = 'precision'")->oldest()->orderBy('id')->paginate(self::PAR_PAGE);

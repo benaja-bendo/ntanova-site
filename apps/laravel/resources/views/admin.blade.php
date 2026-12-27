@@ -8,6 +8,9 @@
     @if ($dejaTraitee)
         <x-ui.message role="status">Cette demande n’attend plus ta décision : elle est déjà traitée, ou elle attend l’école.</x-ui.message>
     @endif
+    @if ($filtre === DemandesATraiter::RETARD)
+        <p>Seulement ce qui attend NTanova depuis plus de {{ DemandesATraiter::JOURS_DE_RETARD }} jours. <a href="{{ route('admin') }}">Voir toute la liste</a></p>
+    @endif
     @if ($ouverte)
         <div class="a-traiter" @if ($choisie) data-choisie @elseif ($reprise) data-reprise @endif>
             <x-ui.filtres :choix="DemandesATraiter::FILTRES" :nombres="$nombres" :actif="$filtre"/>
@@ -43,12 +46,13 @@
         @if ($nombres['tout'] === 0)
             <x-ui.bloc :titre="$nombreGardees ? 'Rien à traiter pour l’instant' : 'Tout est à jour'" class="tout-fait">
                 <p>{{ $nombreGardees ? 'Ce qui reste attend la fin d’un désaccord.' : 'Aucune demande n’attend ta réponse.' }}</p>
-                @if ($reperes)
-                    @php([$sansHoraires, $sansPrix] = [$reperes['horaires'], $reperes['prix']])
-                    @if ($sansHoraires + $sansPrix > 0)
-                        <p>Si tu as un moment, complète une page : {{ $sansHoraires < 2 ? $sansHoraires.' école n’a' : $sansHoraires.' écoles n’ont' }} aucun horaire et {{ $sansPrix < 2 ? $sansPrix.' n’a' : $sansPrix.' n’ont' }} aucun prix.</p>
+                @if ($mesures)
+                    @if ($mesures['a_completer'])
+                        <p>Si tu as un moment : {{ $mesures['a_completer'] === 1 ? '1 page en ligne n’a pas d’horaires ou pas de prix' : $mesures['a_completer'].' pages en ligne n’ont pas d’horaires ou pas de prix' }}.</p>
+                        <p><x-ui.bouton :href="route('admin.catalogue.index', ['liste' => 'a_completer'])">Compléter une page</x-ui.bouton></p>
+                    @else
+                        <p><x-ui.bouton :href="route('admin.catalogue.index')">Voir les écoles</x-ui.bouton></p>
                     @endif
-                    <p><x-ui.bouton :href="route('admin.catalogue.index')">Voir les écoles</x-ui.bouton></p>
                 @endif
             </x-ui.bloc>
         @else
@@ -80,14 +84,5 @@
         </section>
     @endif
 
-    @if ($reperes)
-        <section class="reperes" aria-labelledby="titre-reperes">
-            <h2 id="titre-reperes">L’annuaire aujourd’hui</h2>
-            <ul>
-                @foreach (['en_ligne' => 'en ligne', 'confirmees' => 'confirmées par l’école', 'horaires' => 'sans horaires', 'prix' => 'sans prix'] as $cle => $libelle)
-                    <li><a href="{{ route('admin.catalogue.index', ['liste' => $cle]) }}"><strong>{{ $reperes[$cle] }}</strong> {{ $libelle }}</a></li>
-                @endforeach
-            </ul>
-        </section>
-    @endif
+    @include('admin.a-traiter.mesures')
 </x-mise-en-page>
