@@ -1,7 +1,7 @@
+@use('App\Support\Demandes\Place')
 @use('App\Models\SchoolReportPhoto')
 @use('App\Support\Enseignement')
-<x-mise-en-page titre="Relevés et signalements">
-    <p><x-ui.vers-a-traiter/></p>
+<x-mise-en-page titre="Relevés et signalements" :retour="Place::versATraiter()">
     @include('admin.signalement.suite')
     <div class="tete-liste"><h2>À examiner</h2></div>
     @if ($signalements->isEmpty())

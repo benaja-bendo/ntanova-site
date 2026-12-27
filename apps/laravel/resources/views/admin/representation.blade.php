@@ -3,8 +3,7 @@
 @use('App\Support\DatesScolaires')
 @use('App\Support\Demandes\Place')
 @use('App\Support\Enseignement')
-<x-mise-en-page titre="Demandes pour représenter une école">
-    <x-ui.vers-a-traiter/>
+<x-mise-en-page titre="Demandes pour représenter une école" :retour="Place::versATraiter()">
     <p class="indication">Une personne dit agir pour une école. Vérifie-le par un numéro que tu connais déjà, ou sur place.</p>
     @forelse ($demandes as $item)
         @php

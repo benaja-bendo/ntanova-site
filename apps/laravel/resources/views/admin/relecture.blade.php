@@ -1,8 +1,8 @@
+@use('App\Support\Demandes\Place')
 @use('App\Actions\Gouvernance\DesaccordOuvert')
 @use('App\Support\Demandes\SuiviHoraires')
 @php($enDesaccord = DesaccordOuvert::parmi($propositions->pluck('campus')->push($traitee?->campus)->filter()))
-<x-mise-en-page titre="Relire les horaires">
-    <p><x-ui.vers-a-traiter/></p>
+<x-mise-en-page titre="Relire les horaires" :retour="Place::versATraiter()">
     @if ($traitee)
         <x-ui.demande-traitee :reste="$reste" :site="$traitee->campus">@include('admin.a-traiter.horaires', ['item' => $traitee, 'suivi' => SuiviHoraires::pour($traitee, $traitee->campus, auth()->user(), $droits + ['desaccord' => in_array($traitee->campus->institution_id, $enDesaccord, true)])])</x-ui.demande-traitee>
     @endif

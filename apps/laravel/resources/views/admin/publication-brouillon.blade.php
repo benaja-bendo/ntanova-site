@@ -24,11 +24,11 @@
     $ferme = $diagnostic['blocage_representation'] === VerifierRepresentationSite::RELECTURE ? null : $diagnostic['blocage_representation'];
     $refus = $reponse?->raisonDuRefus();
 @endphp
-<x-mise-en-page :titre="($site->public_number ? 'Retour en ligne · ' : 'Première publication · ').$site->institution->name">
-    <p>
-        <a class="lien-compte" href="{{ route('admin.catalogue.index') }}">Écoles</a> ·
+<x-mise-en-page :titre="($site->public_number ? 'Retour en ligne · ' : 'Première publication · ').$site->institution->name" :retour="Place::retour(route('admin.catalogue.site', $site), 'Dossier de l’école')">
+    <nav aria-label="Autour de cette page">
         <a href="{{ Place::garder(route('admin.rubriques.ma-page', $site)) }}">Compléter cette page</a>
-    </p>
+        <a href="{{ route('admin.catalogue.index') }}">Toutes les écoles</a>
+    </nav>
 
     <p class="contexte">
         <strong>{{ $site->institution->name }}</strong>

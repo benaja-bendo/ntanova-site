@@ -12,6 +12,7 @@ use App\Models\User;
 use App\Support\AdressesEcole;
 use App\Support\Navigation\Cadre;
 use Dom\HTMLDocument;
+use Dom\Node;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Route;
@@ -342,6 +343,28 @@ test('seule l’administration est tutoyée par les scripts de la page', functio
         expect(documentDuCadre($this->actingAs($directeur)->get($adresse))->body->hasAttribute('data-tutoie'))->toBeFalse($adresse);
     }
     expect(documentDuCadre(ouvrirEnInterne(agentInterne(), route('admin.relais')))->body->hasAttribute('data-tutoie'))->toBeTrue();
+});
+
+test('un écran ouvert depuis un autre porte un seul chemin de retour, au-dessus de son titre', function () {
+    $site = Campus::factory()->publiee()->create(['public_number' => 710212, 'public_slug' => 'colline']);
+    $mandat = SchoolMembership::factory()->directeurDuSite($site)->create();
+    $ecrans = [
+        [$mandat->user, route('ecole.page.rubrique', [710212, 'equipements']), 'Ma page'], [$mandat->user, route('ecole.page.formations', 710212), 'Ma page'],
+        [$mandat->user, route('ecole.page.historique', 710212), 'Ma page'], [$mandat->user, route('ecole.page.accords.index', [710212, 'rubrique' => 'telephone']), 'Ma page'],
+        [$mandat->user, route('horaires.fiche', [$mandat, $site]), 'Mon espace école'],
+    ];
+    foreach (['admin.relais', 'admin.accords', 'admin.roles', 'admin.messages.index', 'admin.publication.index'] as $nom) {
+        $ecrans[] = [null, route($nom), 'À traiter'];
+    }
+    $ecrans[] = [null, route('admin.accords.site', [$site, 'telephone']), 'Accords de publication'];
+    foreach ($ecrans as [$compte, $adresse, $libelle]) {
+        $page = documentDuCadre($compte ? $this->actingAs($compte)->get($adresse) : ouvrirEnInterne(agentInterne(), $adresse));
+        $retours = $page->querySelectorAll('main .retour-a-traiter a');
+        expect($retours->length)->toBe(1, $adresse)->and(trim($retours[0]->textContent))->toBe($libelle)
+            ->and($retours[0]->compareDocumentPosition($page->querySelector('main h1')) & Node::DOCUMENT_POSITION_FOLLOWING)->toBeGreaterThan(0, $adresse)
+            // Un point ne sépare plus deux liens : au téléphone, il ouvrait la ligne suivante.
+            ->and($page->querySelector('main')->textContent)->not->toContain('←')->not->toMatch('/\n\s*·\s*\n/u');
+    }
 });
 
 test('une école sans numéro public garde un menu dont chaque entrée s’ouvre', function () {

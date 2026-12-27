@@ -1,5 +1,5 @@
-<x-mise-en-page titre="Directions et promoteurs">
-    <x-ui.vers-a-traiter/>
+@use('App\Support\Demandes\Place')
+<x-mise-en-page titre="Directions et promoteurs" :retour="Place::versATraiter()">
     <p class="indication">Qui dirige chaque école. Le promoteur est la personne à qui l’école appartient : il choisit la direction.</p>
     <search>
         <form method="get" aria-label="Chercher une école">

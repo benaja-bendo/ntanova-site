@@ -2,8 +2,7 @@
 @use('App\Models\PageProposal')
 @use('App\Support\AdressesEcole')
 @php($desaccord = DesaccordOuvert::sur($site))
-<x-mise-en-page :mandat="$mandat" :titre="'Horaires · '.$site->displayName()">
-    <a href="{{ AdressesEcole::espace($mandat) }}">{{ $mandat->institution->name }}</a>
+<x-mise-en-page :mandat="$mandat" :titre="'Horaires · '.$site->displayName()" :retour="['adresse' => AdressesEcole::espace($mandat), 'libelle' => 'Mon espace école']">
     <x-contexte :mandat="$mandat" :site="$site"/>
     @unless ($apercu && $peutEnvoyer)
         <h2>{{ $site->publication === \App\Enums\Publication::Publiee ? 'Aujourd’hui sur la page' : 'Aujourd’hui dans le brouillon' }}</h2>

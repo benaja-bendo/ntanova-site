@@ -1,8 +1,7 @@
+@use('App\Support\Demandes\Place')
 @use('App\Enums\StatutInvitation')
 @use('App\Support\DatesScolaires')
-<x-mise-en-page titre="Invitations d’école">
-    <p><x-ui.vers-a-traiter/></p>
-
+<x-mise-en-page titre="Invitations d’école" :retour="Place::versATraiter()">
     <h2 id="inviter">Inviter</h2>
     <p>Vérifie d’abord la désignation auprès de l’école. Quand une direction existe, elle seule invite son équipe. En son absence, vérifie le premier gestionnaire par appel indépendant ou sur place. Ne joins aucun justificatif.</p>
 

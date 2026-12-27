@@ -1,6 +1,5 @@
 @use('App\Support\AdressesEcole')
-<x-mise-en-page :mandat="$direction" titre="Historique de l’accès">
-    <a href="{{ AdressesEcole::equipe($direction) }}">Mon équipe</a>
+<x-mise-en-page :mandat="$direction" titre="Historique de l’accès" :retour="['adresse' => AdressesEcole::equipe($direction), 'libelle' => 'Mon équipe']">
     <h2>{{ $personne->user->name }}</h2>
     <p>{{ \App\Support\AccesEnPhrases::membre($personne) }}</p>
     <p class="indication">{{ $personne->campus?->displayName() ?? 'Tous les lieux de l’école' }}</p>

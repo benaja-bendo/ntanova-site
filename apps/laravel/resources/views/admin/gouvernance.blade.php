@@ -8,8 +8,7 @@
     $etat = fn ($acces) => $acces->etatLisible() === 'Actif' && $ferme($acces->campus_id) ? 'Accès gardé, n’entre pas pour le moment : espace privé fermé' : $acces->etatLisible();
     $lieu = fn (?string $id) => $id ? ($sites->firstWhere('id', $id)?->nomEtVille($sites) ?? 'Un lieu fermé') : 'Toute l’école';
 @endphp
-<x-mise-en-page :titre="$ecole->name">
-    @unless (Place::portee(request()))<p class="retour-a-traiter"><a href="{{ route('admin.gouvernance.index') }}"><x-public.icone nom="retour"/>Directions et promoteurs</a></p>@endunless
+<x-mise-en-page :titre="$ecole->name" :retour="Place::retour(route('admin.gouvernance.index'), 'Directions et promoteurs')">
     <p class="indication">{{ $sites->map(fn ($un) => $un->nomEtVille($sites))->take(4)->implode(' · ') }}{{ $sites->count() > 4 ? ' et '.($sites->count() - 4).' de plus' : '' }}</p>
     @foreach ($dossiers as $cas)
         @php($ici = $repris === 'clore-'.$cas->id)

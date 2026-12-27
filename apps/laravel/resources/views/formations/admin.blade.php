@@ -1,7 +1,7 @@
+@use('App\Support\Demandes\Place')
 @use('App\Actions\Gouvernance\DesaccordOuvert')
 @php($enDesaccord = DesaccordOuvert::parmi($propositions->pluck('campus')->push($traitee?->campus)->filter()))
-<x-mise-en-page titre="Formations et groupes de cours">
-    <x-ui.vers-a-traiter/>
+<x-mise-en-page titre="Formations et groupes de cours" :retour="Place::versATraiter()">
     @php($suivi = fn ($item): array => ['item' => $item, 'site' => $item->campus, 'desaccord' => in_array($item->campus->institution_id, $enDesaccord, true), 'ecoleConfirme' => $representation->ecoleConfirme($item->campus), 'blocage' => $representation->blocage($item->campus)['motif'] ?? null])
     @if ($traitee)
         <x-ui.demande-traitee :reste="$reste">@include('formations.suivi', $suivi($traitee))</x-ui.demande-traitee>

@@ -1,7 +1,8 @@
+@use('App\Support\Demandes\Place')
 @use('App\Actions\Gouvernance\DesaccordOuvert')
 @use('App\Actions\Pages\ChangerPublication')
 @php($enDesaccord = DesaccordOuvert::parmi($propositions->pluck('campus')->concat($sites)))
-<x-mise-en-page titre="Publication des fiches">
+<x-mise-en-page titre="Publication des fiches" :retour="Place::versATraiter()">
     <h2>Horaires à publier</h2>
     @forelse ($propositions as $p)
         <article>
@@ -55,5 +56,4 @@
         </article>
     @endforeach
     {{ $sites->links() }}
-    <p><x-ui.vers-a-traiter/></p>
 </x-mise-en-page>

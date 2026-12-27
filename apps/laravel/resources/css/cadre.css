@@ -140,6 +140,10 @@
     .demande-ouverte { padding: 1rem 1.25rem 1.25rem; border: 1px solid var(--trait); border-radius: 1.0625rem; background: var(--fond-releve); }
     .demande-ouverte > .dossier { margin-block: 0; padding: 0; border: 0; background: none; }
     .demande-ouverte .action, .demande-ouverte button { width: 100%; text-align: center; }
+    /* Qui agit, et sur quel lieu : une ligne calme sous le titre. Le vert reste à ce qui vient de réussir. */
+    .app .contexte { margin: 0 0 .75rem; padding: 0; background: none; color: var(--texte-doux); }
+    .app .contexte strong { color: var(--texte); }
+    .app .contexte:has(+ nav) { margin-bottom: 0; }
     .retour-a-traiter { margin: 0; }
     .retour-a-traiter a { display: inline-flex; gap: .5rem; align-items: center; min-height: 2.75rem; }
     .dossier-vise { box-shadow: inset 3px 0 var(--marque); }

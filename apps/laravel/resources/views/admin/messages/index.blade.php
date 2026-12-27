@@ -1,8 +1,8 @@
+@use('App\Support\Demandes\Place')
 @use('App\Actions\Messages\MotsDesMessages')
 @use('App\Actions\Messages\Traiter')
 @use('App\Support\Enseignement')
-<x-mise-en-page titre="Messages">
-    <x-ui.vers-a-traiter/>
+<x-mise-en-page titre="Messages" :retour="Place::versATraiter()">
     @php($garde = array_filter(['etat' => $etat === 'a_traiter' ? null : $etat]))
     <x-ui.filtres :choix="MotsDesMessages::FILTRES" :nombres="$nombres" :actif="$reference !== '' ? '' : ($nature ?: null)" nom="Filtrer les messages"
         :adresses="['tout' => route('admin.messages.index', $garde)] + array_map(fn (string $cle): string => route('admin.messages.index', ['nature' => $cle] + $garde), array_combine(array_keys(MotsDesMessages::FILTRES), array_keys(MotsDesMessages::FILTRES)))"/>

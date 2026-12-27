@@ -833,7 +833,8 @@ test('l’écran d’une rubrique et celui des formations ramènent au dossier, 
     foreach ([[$enLigne, true], [$brouillon, false]] as [$site, $publique]) {
         $page = HTMLDocument::createFromString(ouvrirEnInterne($agent, route($ecran, [$site, ...$reste]))->assertOk()->assertDontSeeText('Ma page')->getContent(), LIBXML_NOERROR);
         $liens = collect($page->querySelectorAll('main a'))->mapWithKeys(fn ($a) => [trim($a->textContent) => $a->getAttribute('href')]);
-        expect($liens->get('← Dossier de l’école'))->toBe(route('admin.catalogue.site', $site))
+        expect($liens->get('Dossier de l’école'))->toBe(route('admin.catalogue.site', $site))
+            ->and(trim($page->querySelector('.retour-a-traiter a')->textContent))->toBe('Dossier de l’école')
             ->and($liens->has('Voir la page publique'))->toBe($publique);
     }
 })->with([

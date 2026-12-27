@@ -3,9 +3,10 @@
 @use('App\Models\ProgramProposal')
 @use('App\Support\Enseignement')
 {{-- NTanova saisit avec sa source et relit la page telle qu'elle sera. Sans compte d'école, le fondateur publie ; sinon, l'école confirme d'abord. --}}
-<x-mise-en-page :titre="ProgramProposal::OPERATIONS[$operation]">
-    <a class="lien-compte" href="{{ $retour }}">Formations et groupes de cours</a>
-    <p class="contexte"><strong>{{ $site->institution->name }}</strong><br>@include('formations.lieu')</p>
+@php($haut = Place::retour($retour, 'Formations et groupes de cours'))
+<x-mise-en-page :titre="ProgramProposal::OPERATIONS[$operation]" :retour="$haut">
+    @unless ($haut)<a class="lien-compte" href="{{ $retour }}">Formations et groupes de cours</a>@endunless
+    <p class="contexte"><strong>{{ $site->institution->name }}</strong> · @include('formations.lieu')</p>
     @if ($formation)
         <p><strong>{{ $formation->title }}</strong>@if ($session) · {{ $session['title'] }}@endif</p>
     @endif

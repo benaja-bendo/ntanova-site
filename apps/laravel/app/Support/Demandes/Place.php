@@ -77,6 +77,22 @@ final readonly class Place
         return $place?->demande === null && $place?->dossier === null ? null : $place;
     }
 
+    /**
+     * Le lien du haut d'un écran : d'où il s'ouvre d'habitude. Rien si la personne vient de la liste ou d'un dossier, dont le lien passe devant.
+     *
+     * @return array{adresse: string, libelle: string}|null
+     */
+    public static function retour(string $adresse, string $libelle): ?array
+    {
+        return self::portee(request()) === null ? ['adresse' => $adresse, 'libelle' => $libelle] : null;
+    }
+
+    /** Une liste ouverte par le menu : le chemin vers « À traiter ». @return array{adresse: string, libelle: string}|null */
+    public static function versATraiter(): ?array
+    {
+        return self::retour(route('admin'), 'À traiter');
+    }
+
     /** Pour les liens et les formulaires d'un écran : la place continue avec eux, s'il y en a une. */
     public static function garder(string $adresse): string
     {

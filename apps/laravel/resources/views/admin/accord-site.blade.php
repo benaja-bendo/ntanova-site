@@ -14,14 +14,13 @@
     $revient = old('preuve') !== null;
     $desaccord = DesaccordOuvert::estLaRaison($obstacle);
 @endphp
-<x-mise-en-page :titre="'Accord de l’école · '.($frais ? 'Prix' : 'Numéro public')">
-    <p>
-        <a class="lien-compte" href="{{ route('admin.accords') }}">Accords de publication</a>
-        · <a href="{{ Place::garder(route('admin.accords.site', [$site, $autre])) }}">{{ $frais ? 'Numéro public' : 'Prix' }} de cette école</a>
+<x-mise-en-page :titre="'Accord de l’école · '.($frais ? 'Prix' : 'Numéro public')" :retour="Place::retour(route('admin.accords'), 'Accords de publication')">
+    <nav aria-label="Autour de cet accord">
+        <a href="{{ Place::garder(route('admin.accords.site', [$site, $autre])) }}">{{ $frais ? 'Numéro public' : 'Prix' }} de cette école</a>
         @if ($site->publication === \App\Enums\Publication::Publiee && $site->public_number)
-            · <a href="{{ $site->adressePublique() }}/">Page publique</a>
+            <a href="{{ $site->adressePublique() }}/">Voir la page publique</a>
         @endif
-    </p>
+    </nav>
     <p class="contexte">
         <strong>{{ $site->institution->name }}</strong> · {{ $site->nomEtVille() }}
         · {{ $site->public_number ? 'nº '.$site->public_number : 'Brouillon (non publié)' }}

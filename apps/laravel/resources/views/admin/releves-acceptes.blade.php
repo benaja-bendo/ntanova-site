@@ -1,8 +1,8 @@
+@use('App\Support\Demandes\Place')
 @use('App\Actions\Ecoles\FusionnerBrouillons')
 @use('App\Actions\Pilotage\MesuresDePilotage')
 @use('App\Support\Enseignement')
-<x-mise-en-page titre="Relevés acceptés">
-    <p><x-ui.vers-a-traiter/></p>
+<x-mise-en-page titre="Relevés acceptés" :retour="Place::versATraiter()">
     <div class="tete-liste"><h2>{{ Enseignement::nombre($releves->total(), 'relevé', 'relevés') }} depuis le {{ Enseignement::date(MesuresDePilotage::debut()) }}</h2></div>
     @if ($releves->isEmpty())
         <x-ui.vide>Aucun relevé accepté ces 7 derniers jours.</x-ui.vide>

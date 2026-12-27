@@ -1,14 +1,18 @@
+@use('App\Support\Demandes\Place')
 @use('App\Actions\Gouvernance\DesaccordOuvert')
 @use('App\Models\ProgramProposal')
 @use('App\Support\Enseignement')
 @php
     $initial = request()->isMethod('get') && ! $reprise;
+    // Venue de « À traiter » ou d'un dossier, la personne garde ce retour en haut ; la liste des formations reste à portée.
+    $formations = 'Formations et groupes de cours';
+    $haut = $mandat ? ['adresse' => $retour, 'libelle' => $formations] : Place::retour($retour, $formations);
     $titre = $manque ? 'Préparer une question' : ProgramProposal::OPERATIONS[$operation];
 @endphp
-<x-mise-en-page :mandat="$mandat" :titre="$titre" :ecole="$mandat ? $site->institution : null">
+<x-mise-en-page :mandat="$mandat" :titre="$titre" :ecole="$mandat ? $site->institution : null" :retour="$haut">
     @if ($mandat)<x-contexte :mandat="$mandat" :site="$site"/>@endif
-    <a class="lien-compte" href="{{ $retour }}">Formations et groupes de cours</a>
-    <p class="contexte"><strong>{{ $site->institution->name }}</strong><br>@include('formations.lieu')</p>
+    @unless ($haut)<a class="lien-compte" href="{{ $retour }}">{{ $formations }}</a>@endunless
+    @unless ($mandat)<p class="contexte"><strong>{{ $site->institution->name }}</strong> · @include('formations.lieu')</p>@endunless
     @if ($formation)
         <p><strong>{{ $formation->title }}</strong>@if ($session) · {{ $session['title'] }}@endif</p>
     @endif

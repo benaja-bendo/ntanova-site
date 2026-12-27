@@ -1,8 +1,7 @@
 @use('App\Actions\Pages\FraisPublics')
 @use('App\Support\Demandes\Place')
 @use('App\Support\Enseignement')
-<x-mise-en-page titre="Relais">
-    <x-ui.vers-a-traiter/>
+<x-mise-en-page titre="Relais" :retour="Place::versATraiter()">
     @if ($acces)
         <h2 id="candidatures">Candidatures à décider</h2>
         @forelse ($candidatures as $demande)

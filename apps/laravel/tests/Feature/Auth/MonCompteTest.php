@@ -87,7 +87,6 @@ test('la messagerie visiteur garde « Messages » actif, affiche un fil d’Aria
     ]);
 
     $listeHtml = $this->actingAs($visiteur)->get(route('dialogue.index'))->assertOk()
-        ->assertSee('class="fil-ariane"', false)
         ->assertSee(route('mon-compte'))
         ->assertSee('pastille-etat', false)
         ->assertSeeText('Clos')
@@ -98,19 +97,19 @@ test('la messagerie visiteur garde « Messages » actif, affiche un fil d’Aria
         ->and(trim($docListe->querySelector('nav.menu-local [aria-current=page]')->textContent))->toBe('Messages');
 
     $ecrireHtml = $this->actingAs($visiteur)->get(route('dialogue.ecrire', '710102'))->assertOk()
-        ->assertSee('class="fil-ariane"', false)
         ->assertSee(route('mon-compte'))
         ->getContent();
     $docEcrire = HTMLDocument::createFromString($ecrireHtml, LIBXML_NOERROR);
-    expect($docEcrire->querySelectorAll('nav.menu-local [aria-current]')->length)->toBe(1)
+    expect($docEcrire->querySelector('.retour-a-traiter a')->getAttribute('href'))->toBe(route('dialogue.index'))
+        ->and($docEcrire->querySelectorAll('nav.menu-local [aria-current]')->length)->toBe(1)
         ->and(trim($docEcrire->querySelector('nav.menu-local [aria-current=true]')->textContent))->toBe('Messages');
 
     $filHtml = $this->actingAs($visiteur)->get(route('dialogue.lire', $filClos))->assertOk()
-        ->assertSee('class="fil-ariane"', false)
         ->assertSee(route('mon-compte'))
         ->getContent();
     $docFil = HTMLDocument::createFromString($filHtml, LIBXML_NOERROR);
-    expect($docFil->querySelectorAll('nav.menu-local [aria-current]')->length)->toBe(1)
+    expect($docFil->querySelector('.retour-a-traiter a')->getAttribute('href'))->toBe(route('dialogue.index'))
+        ->and($docFil->querySelectorAll('nav.menu-local [aria-current]')->length)->toBe(1)
         ->and(trim($docFil->querySelector('nav.menu-local [aria-current=true]')->textContent))->toBe('Messages');
 
     expect($filRetire->estClos())->toBeTrue();

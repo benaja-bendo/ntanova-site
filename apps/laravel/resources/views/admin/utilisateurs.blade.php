@@ -1,8 +1,8 @@
+@use('App\Support\Demandes\Place')
 @use('App\Actions\Acces\ChercherPersonnes')
 @use('App\Enums\Role')
 @use('App\Support\Enseignement')
-<x-mise-en-page titre="Personnes">
-    <x-ui.vers-a-traiter/>
+<x-mise-en-page titre="Personnes" :retour="Place::versATraiter()">
     <p class="indication">Une personne, et tous ses accès sur une page.</p>
     @if ($perdue)<x-ui.message>Cette recherche a expiré. Recommence-la.</x-ui.message>@endif
 

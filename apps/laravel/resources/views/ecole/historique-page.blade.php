@@ -6,9 +6,7 @@
 @use('App\Support\Demandes\MotsDEtat')
 @use('Illuminate\Support\Carbon')
 @php($desaccord = DesaccordOuvert::sur($site))
-<x-mise-en-page :mandat="$mandat" :titre="'Historique de Ma page · '.$site->displayName()" :ecole="$site->institution">
-    <p><a class="lien-compte" href="{{ $retourMaPage }}">← Retour à Ma page</a></p>
-
+<x-mise-en-page :mandat="$mandat" :titre="'Historique de Ma page · '.$site->displayName()" :ecole="$site->institution" :retour="['adresse' => $retourMaPage, 'libelle' => 'Ma page']">
     <h2>Rubriques ({{ $rubriques->count() }})</h2>
     @forelse ($rubriques as $item)
         <article class="dossier">

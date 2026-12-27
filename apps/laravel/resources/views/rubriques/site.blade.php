@@ -57,38 +57,39 @@
     // Le logo a son écran court : un fichier, une case, un bouton.
     $ecranLogo = $mandat && $peutCommun && $rubrique === 'photos' && ($repris ? old('kind') === 'logo' : request()->query('envoi') === 'logo');
 @endphp
-<x-mise-en-page :mandat="$mandat" :titre="$titre" :ecole="$site->institution">
+<x-mise-en-page :mandat="$mandat" :titre="$titre" :ecole="$site->institution"
+    :retour="$mandat ? ['adresse' => $routeMaPage, 'libelle' => 'Ma page'] : Place::retour(route('admin.catalogue.site', $site), 'Dossier de l’école')">
     @if ($mandat)
         <x-contexte :mandat="$mandat" :site="$site"/>
     @else
-        <p><a class="lien-compte" href="{{ route('admin.rubriques.index') }}">Toutes les rubriques</a></p>
+        <p class="contexte"><strong>{{ $ecole->name }}</strong>@if ($site->label) · {{ $site->label }}@endif · {{ $site->public_number ? 'nº '.$site->public_number : 'Brouillon (non publié)' }}</p>
     @endif
-    <p class="contexte"><strong>{{ $ecole->name }}</strong>@if ($site->label) · {{ $site->label }}@endif @if ($site->public_number) · nº {{ $site->public_number }} @else · Brouillon (non publié) @endif</p>
-    <p>
-        @if ($mandat)
-            <a href="{{ $routeMaPage }}">← Retour à Ma page</a> ·
-        @elseif (Place::portee(request())?->dossier === null)
-            <a href="{{ Place::garder(route('admin.catalogue.site', $site)) }}">← Dossier de l’école</a> ·
-        @endif
+    <nav aria-label="Autour de cette rubrique">
         @if ($enLigne)
-            <a href="{{ $site->adressePublique() }}/">Voir la page publique</a> ·
+            <a href="{{ $site->adressePublique() }}/">Voir la page publique</a>
         @elseif (! $mandat)
-            <a href="{{ $garder(route('admin.catalogue.publier.voir', $site)) }}">Préparer {{ $site->miseEnLigne() }}</a> ·
+            <a href="{{ $garder(route('admin.catalogue.publier.voir', $site)) }}">Préparer {{ $site->miseEnLigne() }}</a>
         @endif
         <a href="#suivi">{{ $mandat ? 'Vos demandes' : 'Suivi des propositions' }}</a>
-    </p>
+        @unless ($mandat)
+            @if (($venue = Place::portee(request())) && $venue->dossier === null)<a href="{{ Place::garder(route('admin.catalogue.site', $site)) }}">Dossier de l’école</a>@endif
+            <a href="{{ route('admin.rubriques.index') }}">Toutes les rubriques</a>
+        @endunless
+    </nav>
 
     @unless ($mandat)
-    <nav aria-label="Toutes les rubriques de ce site">
+    <details class="detail-fiche">
+    <summary>Changer de rubrique</summary>
+    <nav class="filtres" aria-label="Toutes les rubriques de ce site">
         @foreach (array_diff_key(CampusSectionProposal::RUBRIQUES, $motFerme && $rubrique !== 'mot_direction' && blank($site->statement_body) ? ['mot_direction' => true] : []) as $cle => $libelle)
             @if ($cle === $rubrique)
-                <strong>{{ $libelle }}</strong>
+                <strong aria-current="page">{{ $libelle }}</strong>
             @else
                 <a href="{{ $garder(AdressesEcole::rubrique($site, $cle, $mandat)) }}">{{ $libelle }}</a>
             @endif
-            @unless($loop->last) · @endunless
         @endforeach
     </nav>
+    </details>
     @endunless
 
     @if (! $mandat && $ecoleConfirme)<x-avant-correction :site="$site" attend/>@endif

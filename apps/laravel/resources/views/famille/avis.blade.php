@@ -1,5 +1,4 @@
-<x-mise-en-page :titre="$type==='resultats'?'Résultat communiqué':'Appel du cours'">
-    <p><a href="{{ route('famille.enfant',$lien) }}">Revenir aux avis de cet enfant</a></p>
+<x-mise-en-page :titre="$type==='resultats'?'Résultat communiqué':'Appel du cours'" :retour="['adresse' => route('famille.enfant', $lien), 'libelle' => 'Avis de cet enfant']">
     <x-essai-scolaire/>
     <h2>{{ $lien->inscription->dossier->alias }}</h2>
     <p>{{ $lien->campus->institution->name }} · {{ $lien->campus->displayName() }} · {{ $lien->school_year }}</p>

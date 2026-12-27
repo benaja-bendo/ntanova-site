@@ -1,6 +1,5 @@
 @use('App\Support\Demandes\Place')
-<x-mise-en-page titre="Demande d’aide">
-    <p><a href="{{ route('aide.'.$file.'.index') }}">Toutes les demandes d’aide</a></p>
+<x-mise-en-page titre="Demande d’aide" :retour="Place::retour(route('aide.'.$file.'.index'), 'Demandes d’aide')">
     <h2>{{ \App\Models\AccessCase::MOTIFS[$cas->topic] }}</h2>
     @if ($personne)
         <p><strong>{{ $personne->name }}</strong> · <a href="{{ route('admin.utilisateurs.voir', $personne) }}">Voir la personne et tous ses accès</a></p>

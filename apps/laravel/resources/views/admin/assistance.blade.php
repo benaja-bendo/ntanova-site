@@ -1,10 +1,9 @@
+@use('App\Support\Demandes\Place')
 @use('App\Support\AdressesEcole')
-<x-mise-en-page :mandat="$direction" :titre="$direction ? 'Difficultés d’accès' : ($file === 'acces' ? 'Demandes d’aide transmises' : 'Demandes d’aide')">
+<x-mise-en-page :mandat="$direction" :titre="$direction ? 'Difficultés d’accès' : ($file === 'acces' ? 'Demandes d’aide transmises' : 'Demandes d’aide')"
+    :retour="$direction ? ['adresse' => AdressesEcole::espace($direction), 'libelle' => 'Mon espace école'] : Place::versATraiter()">
     @if ($direction)
         <x-contexte :mandat="$direction"/>
-        <p><a class="lien-compte" href="{{ AdressesEcole::espace($direction) }}">Retour à mon espace école</a></p>
-    @else
-        <x-ui.vers-a-traiter/>
     @endif
     <p class="indication">{{ ['direction' => 'Les personnes de l’école qui n’arrivent pas à entrer.', 'acces' => 'Ce que l’aide aux comptes ne peut pas régler seule : un rôle, une école, une direction.', 'assistance' => 'Des personnes qui n’arrivent pas à entrer, ou qui veulent partir. Tu réponds sans voir leur école de l’intérieur.'][$file] }}</p>
     @if (! $nommer && $demandes->isNotEmpty())<p class="indication">{{ \App\Models\AccessCase::NOM_CACHE }}</p>@endif

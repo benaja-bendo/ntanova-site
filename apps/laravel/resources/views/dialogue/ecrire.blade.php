@@ -1,11 +1,4 @@
-<x-mise-en-page titre="Poser une question à l’école">
-    <nav class="fil-ariane" aria-label="Fil d’Ariane">
-        <a href="{{ route('mon-compte') }}">Mon compte</a>
-        <span aria-hidden="true">›</span>
-        <a href="{{ route('dialogue.index') }}">Mes messages aux écoles</a>
-        <span aria-hidden="true">›</span>
-        <span aria-current="page">Nouvelle question</span>
-    </nav>
+<x-mise-en-page titre="Poser une question à l’école" :retour="['adresse' => route('dialogue.index'), 'libelle' => 'Mes messages aux écoles']">
     <p class="contexte"><strong>{{ \App\Models\SchoolEnquiry::destination($site) }}</strong></p>
     @if (! empty($contexteSelection['label']))
         <p class="contexte">

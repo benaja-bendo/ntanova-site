@@ -10,18 +10,8 @@
         ->concat($message->messages->map(fn ($suivi) => [$suivi->sender_side, $suivi->body, $suivi->created_at]));
     $jour = fn ($date) => $date->copy()->timezone('Africa/Brazzaville')->isoFormat('Do MMMM YYYY');
 @endphp
-<x-mise-en-page :mandat="$mandat ?? null" :titre="$titre" :ecole="$mandat->institution ?? null">
-    @if ($ecole)
-        <p><a class="lien-compte" href="{{ AdressesEcole::questions($mandat) }}">Toutes les questions</a></p>
-    @else
-        <nav class="fil-ariane" aria-label="Fil d’Ariane">
-            <a href="{{ route('mon-compte') }}">Mon compte</a>
-            <span aria-hidden="true">›</span>
-            <a href="{{ route('dialogue.index') }}">Mes messages aux écoles</a>
-            <span aria-hidden="true">›</span>
-            <span aria-current="page">{{ $sujet }}</span>
-        </nav>
-    @endif
+<x-mise-en-page :mandat="$mandat ?? null" :titre="$titre" :ecole="$mandat->institution ?? null"
+    :retour="$ecole ? ['adresse' => AdressesEcole::questions($mandat), 'libelle' => 'Toutes les questions'] : ['adresse' => route('dialogue.index'), 'libelle' => 'Mes messages aux écoles']">
     <p class="objet-fil">
         @if (! $ecole || ! $mandat->campus_id)<strong>{{ $message->destination }}</strong>@endif
         @if ($message->context_label)

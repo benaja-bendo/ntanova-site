@@ -10,19 +10,21 @@
     $garder = fn (string $adresse): string => $mandat ? $adresse : Place::garder($adresse);
     $lienPreparer = fn (string $op, mixed $formation = null, ?string $groupe = null): string => $garder(AdressesEcole::formationsPreparer($site, $op, $formation, $groupe, $mandat));
 @endphp
-<x-mise-en-page :mandat="$mandat" titre="Formations et groupes de cours" :ecole="$mandat ? $site->institution : null">
+<x-mise-en-page :mandat="$mandat" titre="Formations et groupes de cours" :ecole="$mandat ? $site->institution : null"
+    :retour="$mandat ? ['adresse' => AdressesEcole::maPage($site, $mandat), 'libelle' => 'Ma page'] : Place::retour(route('admin.catalogue.site', $site), 'Dossier de l’école')">
     @if ($mandat)
         <x-contexte :mandat="$mandat" :site="$site"/>
     @else
-        <a class="lien-compte" href="{{ route('admin.formations.index') }}">Toutes les propositions</a>
+        <p class="contexte"><strong>{{ $site->institution->name }}</strong> · @include('formations.lieu')</p>
     @endif
-    <p class="contexte"><strong>{{ $site->institution->name }}</strong><br>@include('formations.lieu')</p>
-    <p>
-        @if ($mandat)<a href="{{ AdressesEcole::maPage($site, $mandat) }}">← Retour à Ma page</a> ·
-        @elseif (Place::portee(request())?->dossier === null)<a href="{{ Place::garder(route('admin.catalogue.site', $site)) }}">← Dossier de l’école</a> · @endif
-        @if ($site->publication === Publication::Publiee && $site->public_number)<a href="{{ $site->adressePublique() }}/">Voir la page publique</a> · @endif
+    <nav aria-label="Autour des formations">
+        @if ($site->publication === Publication::Publiee && $site->public_number)<a href="{{ $site->adressePublique() }}/">Voir la page publique</a>@endif
         <a href="#suivi">{{ $mandat ? 'Vos demandes' : 'Suivi des propositions' }}</a>
-    </p>
+        @unless ($mandat)
+            @if (($venue = Place::portee(request())) && $venue->dossier === null)<a href="{{ Place::garder(route('admin.catalogue.site', $site)) }}">Dossier de l’école</a>@endif
+            <a href="{{ route('admin.formations.index') }}">Toutes les propositions</a>
+        @endunless
+    </nav>
     @if ($desaccord && ! $mandat)
         <x-ui.message><x-raison :phrase="DesaccordOuvert::MOTIF" :ecole="$site->institution_id"/></x-ui.message>
     @elseif ($seul)

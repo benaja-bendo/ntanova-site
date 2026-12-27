@@ -1,7 +1,7 @@
+@use('App\Support\Demandes\Place')
 @use('App\Models\CampusSectionProposal')
 @use('App\Actions\Gouvernance\DesaccordOuvert')
-<x-mise-en-page titre="Rubriques des pages (Ma page)">
-    <p><x-ui.vers-a-traiter/></p>
+<x-mise-en-page titre="Rubriques des pages (Ma page)" :retour="Place::versATraiter()">
     @php
         $enDesaccord = DesaccordOuvert::parmi($propositions->pluck('campus')->push($traitee?->campus)->filter());
         $etats = ['en_cours' => 'À relire ou à publier', 'ecole' => 'À confirmer par l’école, ou sans réponse', 'refusees' => 'Refusées par l’école',

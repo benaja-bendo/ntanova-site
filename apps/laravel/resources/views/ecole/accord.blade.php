@@ -7,10 +7,9 @@
     $seulAujourdhui = $seul && ! $attente;
     $desaccord = DesaccordOuvert::sur($site);
 @endphp
-<x-mise-en-page :mandat="$mandat" :titre="$rubrique->titre()">
+<x-mise-en-page :mandat="$mandat" :titre="$rubrique->titre()" :retour="['adresse' => AdressesEcole::maPage($site, $mandat), 'libelle' => 'Ma page']">
     <x-contexte :mandat="$mandat" :site="$site"/>
     @unless ($seulAujourdhui)<h2>{{ $site->displayName() }}</h2>@endunless
-    <p><a href="{{ AdressesEcole::maPage($site, $mandat) }}">← Retour à Ma page</a></p>
     @if ($rubrique === RubriquePublique::Telephone)
         <p>Votre accord concerne uniquement ce numéro, sur ce site. Il prend la date de votre envoi. Un changement demande un nouvel accord.</p>
     @endif

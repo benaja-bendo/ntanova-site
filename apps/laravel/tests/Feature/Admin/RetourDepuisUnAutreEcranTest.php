@@ -228,7 +228,7 @@ test('la place ne porte que des valeurs contrôlées, et les écrans ouverts par
     $remettre = fn () => $item->refresh()->forceFill(['status' => 'envoyee', 'decided_by' => null, 'decided_at' => null])->save();
 
     foreach ([['demande' => 'https://ailleurs.test'], ['demande' => ['x']], 'https://ailleurs.test', ['filtre' => 'verifier']] as $faux) {
-        expect(lienDeRetour(lue(ouvrirEnInterne($agent, $ecran.'?'.http_build_query(['place' => $faux])))))->toBeNull();
+        expect(lienDeRetour(lue(ouvrirEnInterne($agent, $ecran.'?'.http_build_query(['place' => $faux])))))->toBe(route('admin'));
         $decider(['place' => $faux])->assertRedirect($ecran);
         $remettre();
     }
@@ -239,7 +239,7 @@ test('la place ne porte que des valeurs contrôlées, et les écrans ouverts par
 
     // Par le menu : le retour habituel, et un lien qui porte le nom de la page.
     $page = lue(ouvrirEnInterne($agent, $ecran));
-    expect(lienDeRetour($page))->toBeNull()->and($page->querySelector('main a[href="'.route('admin').'"]')->textContent)->toBe('À traiter');
+    expect(lienDeRetour($page))->toBe(route('admin'))->and(trim($page->querySelector('.retour-a-traiter a')->textContent))->toBe('À traiter');
     $this->travel(5)->seconds();
     $relecture = suivie(appuyer($agent, $page, 'Relire avant de refuser', ['message' => 'Non confirmée.']));
     appuyer($agent, $relecture, 'Confirmer le refus')->assertRedirect($ecran);

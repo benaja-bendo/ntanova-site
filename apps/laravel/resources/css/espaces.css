@@ -266,16 +266,6 @@
     .pastille-incomplet { background: var(--pierre-bande); color: var(--encre-75); }
     .pastille-attente { background: var(--jaune-pale); color: var(--encre); }
     .pastille-urgent { background: var(--rouge-pale); color: var(--rouge-texte); }
-    .fil-ariane {
-        display: flex;
-        flex-wrap: wrap;
-        align-items: center;
-        gap: .15rem .45rem;
-        margin-block: 0 .85rem;
-        font-size: .92rem;
-        color: var(--texte-doux);
-    }
-    .fil-ariane a { min-height: 2.75rem; font-weight: 700; }
     .choix-fil { gap: .3rem .75rem; }
     .choix-fil::after { grid-row: 1 / 4; }
     .choix-fil-haut {
