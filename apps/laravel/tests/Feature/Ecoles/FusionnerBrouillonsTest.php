@@ -23,6 +23,7 @@ use App\Models\SchoolMembership;
 use App\Models\SchoolReport;
 use App\Models\SchoolReportPhoto;
 use App\Models\User;
+use App\Support\MotsDuDossier;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
@@ -294,6 +295,52 @@ test('une ancienne visite de relais restée ouverte ne bloque pas la fusion : ni
     ouvrirEnInterne($agent, route('admin.relais.voir', $relais))->assertOk();
     app(FusionnerBrouillons::class)->annuler($agent, $reste->id, $reste->fresh()->page_version, 'Deux écoles');
     expect($range->fresh()->trashed())->toBeFalse()->and($lire())->toBe($avant);
+});
+
+test('l’origine de la fiche rangée suit ses renseignements, sous son nom, et l’annulation rend les notes d’avant', function () {
+    $appel = ['origin' => 'signalement', 'source_label' => 'Appel d’une voisine', 'source_reference' => 'NT-APPEL', 'source_date' => '2026-12-01', 'saisi_le' => '2026-12-02'];
+    $directeur = ['origin' => 'declaration_ecole', 'source_label' => 'Lettre du directeur', 'source_reference' => 'NT-LETTRE', 'source_date' => '2026-11-10', 'saisi_le' => '2026-11-12'];
+    [$range, $reste] = deuxFiches(['landmark' => 'Portail vert', 'profile_source' => 'signalement', 'profile_declared_on' => '2026-12-01', 'provenance_notes' => [$appel]],
+        ['neighbourhood' => 'Tié-Tié', 'profile_source' => 'declaration_ecole', 'profile_declared_on' => '2026-11-10', 'provenance_notes' => [$directeur]]);
+    $agent = agentInterne('administrateur');
+    $avant = etatDeLaBase();
+    // L'écran ne dit plus « source non connue » de ce que la fiche a noté.
+    expect([lignesDe($range, $reste)['repere']['range']['source'], lignesDe($range, $reste)['quartier']['reste']['source']])->toBe(['voir l’origine de la fiche', 'voir l’origine de la fiche']);
+    $comparer = route('admin.catalogue.site', ['site' => $range, 'sim_operation' => 'fusionner_sites', 'sim_cible_site' => $reste->id]);
+    $tete = (string) Str::of(ouvrirEnInterne(agentInterne('decideur'), $comparer)->assertOk()->getContent())->between('data-fusion=', '</dl>');
+    expect($tete)->toContain('Appel d’une voisine')->toContain('Lettre du directeur');
+
+    fusionner($range, $reste, [], $agent);
+    [$sienne, $venue] = $reste->fresh()->provenance_notes;
+    expect($sienne)->toBe($directeur)->and($venue)->toMatchArray($appel)->and($venue['fiche'])->toContain('École Les Lauriers')->and($venue['repris'])->toBe(['Repère'])
+        // Reprendre une origine ne fait pas dire à la page que l'école l'a déclarée.
+        ->and($reste->fresh()->only(['profile_source', 'profile_declared_on']))->toBe($reste->only(['profile_source', 'profile_declared_on']));
+    ouvrirEnInterne($agent, route('admin.catalogue.site', $reste))->assertOk()->assertSeeText('Repris de « École Les Lauriers')->assertSeeText('Appel d’une voisine')->assertSeeText('Lettre du directeur');
+    ouvrirEnInterne($agent, route('admin.catalogue.publier.voir', $reste))->assertOk()->assertViewHas('ecrit', fn (array $ecrit): bool => $ecrit['source_reference'] === 'NT-LETTRE');
+
+    app(FusionnerBrouillons::class)->annuler($agent, $reste->id, $reste->fresh()->page_version, 'Deux écoles');
+    expect(etatDeLaBase())->toEqual($avant);
+});
+
+test('une fiche sans note ne prend pas celle de l’autre pour la sienne au moment de publier', function () {
+    [$range, $reste] = deuxFiches(['landmark' => 'Portail vert', 'origin' => 'relais', 'profile_source' => 'declaration_ecole', 'profile_declared_on' => '2026-12-01']);
+    $agent = agentInterne('administrateur');
+    $avant = etatDeLaBase();
+    fusionner($range, $reste, [], $agent);
+    // La fiche rangée n'avait que sa source et sa date : elles deviennent une note.
+    expect($reste->fresh()->provenance_notes)->toHaveCount(1)->and($reste->fresh()->provenance_notes[0])->toMatchArray(['origin' => 'declaration_ecole', 'source_date' => '2026-12-01', 'repris' => ['Repère']])
+        ->and($reste->fresh()->profile_source)->toBeNull();
+    ouvrirEnInterne($agent, route('admin.catalogue.publier.voir', $reste))->assertOk()->assertViewHas('ecrit', fn (array $ecrit): bool => array_filter($ecrit) === []);
+    app(FusionnerBrouillons::class)->annuler($agent, $reste->id, $reste->fresh()->page_version, 'Deux écoles');
+    expect(etatDeLaBase())->toEqual($avant);
+});
+
+test('un brouillon né d’un relevé dit encore, une fois rangé, qu’il a été relevé sur place', function () {
+    [$range, $reste] = deuxFiches(['landmark' => 'Portail vert', 'origin' => 'relais'], ['origin' => 'administration']);
+    expect(lignesDe($range, $reste)['repere']['range']['source'])->toBe('voir l’origine de la fiche')->and(lignesDe($range, $reste)['nom']['reste']['source'])->toBe('source non connue');
+    fusionner($range, $reste);
+    $lignes = MotsDuDossier::provenance($reste->fresh());
+    expect($lignes)->toHaveCount(2)->and($lignes[1])->toContain('Repris de « École Les Lauriers')->toContain('pour : Repère')->toContain('Relevée sur place')->not->toContain('non précisée');
 });
 
 /** La fiche rangée garde ses demandes terminées : aucun écran de l'administration ne doit buter sur elle. */

@@ -26,6 +26,9 @@ final class ComparerFiches
 {
     public const SANS_SOURCE = 'source non connue';
 
+    /** La valeur n'a pas sa propre source, mais la fiche dit d'où elle vient, en tête de la comparaison. */
+    public const PAR_LA_FICHE = 'voir l’origine de la fiche';
+
     /** En dessous, deux mesures de la même entrée. */
     private const METRES = 25;
 
@@ -70,8 +73,33 @@ final class ComparerFiches
             ...$this->equipements($range, $reste),
             ...$cycles, ...$formations, ...$photos,
         ];
+        $lignes = $this->citerLaFiche($lignes, ['range' => $range, 'reste' => $reste]);
 
         return ['lignes' => $lignes, 'preuve' => hash('sha256', json_encode([$a, $b, $ecoleA, $ecoleB, array_map(fn (array $une): array => [$une['cle'], $une['etat'], $une['ecrire']], $lignes)], JSON_THROW_ON_ERROR))];
+    }
+
+    /**
+     * Le nom ou le logo d'une école qui a d'autres lieux ne vient pas forcément de cette fiche : leur source reste inconnue.
+     *
+     * @param  list<Ligne>  $lignes
+     * @param  array{range: Campus, reste: Campus}  $fiches
+     * @return list<Ligne>
+     */
+    private function citerLaFiche(array $lignes, array $fiches): array
+    {
+        foreach ($fiches as $cote => $fiche) {
+            if (! MotsDuDossier::origineNotee($fiche)) {
+                continue;
+            }
+            $partagee = Campus::query()->where('institution_id', $fiche->institution_id)->whereKeyNot($fiche->id)->exists();
+            foreach ($lignes as $rang => $une) {
+                if (($une[$cote]['source'] ?? null) === self::SANS_SOURCE && ! ($partagee && ($une['cle'] === 'logo' || isset(self::ECOLE[$une['cle']])))) {
+                    $lignes[$rang][$cote]['source'] = self::PAR_LA_FICHE;
+                }
+            }
+        }
+
+        return $lignes;
     }
 
     /**

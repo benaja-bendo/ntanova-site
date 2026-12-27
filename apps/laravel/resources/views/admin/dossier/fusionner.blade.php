@@ -1,5 +1,6 @@
 @use('App\Actions\Ecoles\FusionnerBrouillons')
 @use('App\Actions\Ecoles\ReconnaitreEcole')
+@use('App\Support\MotsDuDossier')
 {{-- Deux fiches côte à côte. D'abord laquelle reste, puis ce qu'il faut trancher, puis ce qui passe seul. --}}
 @php
     $repris = old('formulaire') === 'fusionner';
@@ -13,6 +14,7 @@
                 <dt>{{ $place }}</dt>
                 <dd><strong>@if ($loop->last)<a href="{{ route('admin.catalogue.site', $fiche) }}">{{ FusionnerBrouillons::nommer($fiche) }}</a>@else{{ FusionnerBrouillons::nommer($fiche) }}@endif</strong></dd>
                 <dd>{{ Str::ucfirst(ReconnaitreEcole::etat($fiche)) }}</dd>
+                <dd><span class="indication">Origine de la fiche (privé)</span>@foreach (MotsDuDossier::provenance($fiche) as $ligne)<br>{{ $ligne }}@endforeach</dd>
                 <dd>@if ($photos[$fiche->id] ?? null)<img class="mt-2 h-auto w-full max-w-72 rounded-md" src="{{ $photos[$fiche->id] }}" alt="Photo de {{ $fiche->institution->name }}" loading="lazy">@else<span class="indication">Pas encore de photo</span>@endif</dd>
             </div>
         @endforeach

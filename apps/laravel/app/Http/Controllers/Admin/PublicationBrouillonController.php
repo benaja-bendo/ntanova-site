@@ -16,6 +16,7 @@ use App\Models\CampusPublicationProposal;
 use App\Models\CampusSectionProposal;
 use App\Models\ProgramProposal;
 use App\Support\Demandes\QuiAgit;
+use App\Support\MotsDuDossier;
 use Illuminate\Contracts\View\View;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -88,7 +89,8 @@ final class PublicationBrouillonController extends Controller
         if ($derniere && $derniere->published_at === null) {
             return ['source_date' => $derniere->source_date?->toDateString()] + $derniere->only(['source_origin', 'source_label', 'source_reference', 'scope_note', 'reason']);
         }
-        $note = collect($site->provenance_notes)->last() ?? [];
+        // La note d'une fiche rangée avec celle-ci n'explique pas toute la page : elle ne se propose pas d'elle-même.
+        $note = MotsDuDossier::notesPropres($site)->last() ?? [];
 
         return $derniere ? [] : ['source_origin' => $note['origin'] ?? null, 'source_label' => $note['source_label'] ?? null, 'source_reference' => $note['source_reference'] ?? null, 'source_date' => $note['source_date'] ?? null];
     }

@@ -10,6 +10,7 @@ use App\Models\SchoolReport;
 use App\Models\User;
 use App\Support\Acces\Consequence;
 use App\Support\Enseignement;
+use App\Support\MotsDuDossier;
 use Illuminate\Contracts\Encryption\DecryptException;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
@@ -287,6 +288,11 @@ final class FusionnerBrouillons
         if ($faits !== ($b->facts ?? [])) {
             $changer('campuses', $b->id, ['facts' => json_encode($faits, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE)]);
         }
+        $venues = self::origines($a, $retenues);
+        if ($venues !== []) {
+            // Écrites comme le modèle les chiffre ; l'annulation rend le texte d'avant, à la lettre.
+            $changer('campuses', $b->id, ['provenance_notes' => (new Campus)->forceFill(['provenance_notes' => [...($b->provenance_notes ?? []), ...$venues]])->getAttributes()['provenance_notes']]);
+        }
         foreach ($retenues as $une) {
             if (! isset($une['ecrire']['echange'])) {
                 continue;
@@ -325,6 +331,28 @@ final class FusionnerBrouillons
         }
 
         return $note;
+    }
+
+    /**
+     * D'où vient la fiche rangée, sous son nom et avec ce qui en est repris. Une note déjà venue d'une autre fiche passe telle quelle.
+     *
+     * La source et la date de la page qui reste ne changent pas : elles décident de ce que les familles lisent.
+     *
+     * @param  list<Ligne>  $retenues
+     * @return list<array<string, mixed>>
+     */
+    private static function origines(Campus $a, array $retenues): array
+    {
+        $siennes = MotsDuDossier::notesPropres($a)->all();
+        $repris = array_column($retenues, 'champ');
+        if ($siennes === [] && ($repris !== [] || MotsDuDossier::origineNotee($a))) {
+            $siennes = [array_filter(['origin' => $a->profile_source, 'source_date' => $a->profile_declared_on])];
+        }
+
+        return [
+            ...array_values(array_filter($a->provenance_notes ?? [], fn (array $note): bool => isset($note['fiche']))),
+            ...array_map(fn (array $note): array => $note + array_filter(['fiche_origine' => $a->origin]) + ['fiche' => self::nommer($a), 'repris' => $repris], $siennes),
+        ];
     }
 
     private function creerNiveau(Campus $site, string $cycle, ?string $retire): string

@@ -19,10 +19,8 @@
         </div>
         <div><dt>Espace de l’école</dt><dd>{{ MotsDuDossier::espace($site->private_status) }}</dd></div>
         <div><dt>D’où vient cette école</dt>
-            <dd>{{ MotsDuDossier::origine($site->origin) }}@if ($site->profile_source) · {{ MotsDuDossier::source($site->profile_source) }}@endif @if ($site->profile_declared_on) · Déclarée le {{ Enseignement::date($site->profile_declared_on) }}@endif</dd>
-            @foreach ($site->provenance_notes ?? [] as $note)
-                <dd>{{ implode(' · ', array_filter([MotsDuDossier::source($note['origin'] ?? null), $note['source_label'] ?? null, filled($note['source_reference'] ?? null) ? 'Référence : '.$note['source_reference'] : null,
-                    filled($note['source_date'] ?? null) ? 'datée du '.Enseignement::date($note['source_date']) : null, filled($note['saisi_le'] ?? null) ? 'notée le '.Enseignement::date($note['saisi_le']) : null])) }}</dd>
+            @foreach (MotsDuDossier::provenance($site) as $ligne)
+                <dd>{{ $ligne }}</dd>
             @endforeach
             @if ($distinction)<dd>Créée malgré une ressemblance, raison notée : {{ $distinction }}</dd>@endif
         </div>
