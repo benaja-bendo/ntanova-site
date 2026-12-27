@@ -1,3 +1,7 @@
+import { guetterLaCarte } from './carte/absente';
+
+guetterLaCarte(document.querySelector('[data-exploration]'));
+
 for (const form of document.querySelectorAll('form[data-recherche]')) {
     // Une URL facile à transmettre, même si le formulaire contient une douzaine de filtres.
     form.addEventListener('formdata', ({ formData }) => {

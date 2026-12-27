@@ -5,6 +5,9 @@ if (bloc) explorer(bloc);
 async function explorer(bloc) {
     const el = (nom) => bloc.querySelector('[data-' + nom + ']');
     const info = el('info');
+    // Lu par `carte/absente.js` : la suite, réussie ou non, se dit ici.
+    bloc.dataset.lancee = '';
+    if (el('fond')) el('fond').parentElement.hidden = false;
     info.textContent = 'Chargement des positions…';
     let donnees;
     try {
