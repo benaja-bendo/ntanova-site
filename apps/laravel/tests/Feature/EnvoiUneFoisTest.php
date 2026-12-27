@@ -153,8 +153,8 @@ it('laisse les écrans de connexion hors de la question avant de quitter, et « 
         ->and(file_get_contents(resource_path('css/editorial.css')))->toContain('.ed-recherche button { white-space: nowrap; }');
 });
 
-it('garde le comportement du script des formulaires', function () {
-    $essai = Process::path(base_path())->run(['node', '--test', 'tests/js/formulaires.test.mjs']);
+it('garde le comportement des scripts de page', function () {
+    $essai = Process::path(base_path())->run(['node', '--test', 'tests/js/*.test.mjs']);
 
     expect($essai->successful())->toBeTrue($essai->output().$essai->errorOutput());
 });

@@ -45,7 +45,8 @@ it('sert le fond PMTiles en requêtes partielles (HTTP 206) et active les tuiles
     Storage::disk('local')->put(CarteController::TUILES, str_repeat('PMTilesData12345', 16));
     $pageLocale = $this->get('/ecoles/?vue=carte')->assertOk()
         ->assertSee('data-rues="1"', false)
-        ->assertSee('data-tuiles="/carte/congo.pmtiles"', false);
+        ->assertSee('data-tuiles="/carte/congo.pmtiles"', false)
+        ->assertSee('La carte se charge. La liste, plus bas, est déjà prête.');
     expect($pageLocale->headers->get('Content-Security-Policy'))->toContain("connect-src 'self';")
         ->and($pageLocale->headers->get('Cache-Control'))->toContain('no-store');
 

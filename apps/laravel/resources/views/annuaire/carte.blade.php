@@ -7,7 +7,7 @@
     @foreach(NiveauPage::cases() as $niveau)<template data-pastille="{{ $niveau->value }}"><x-niveau :niveau="$niveau"/></template>@endforeach
     <p role="status" data-info></p>
     @if($carte)
-        <div class="cadre-carte"><div data-fond data-rues="{{ $tuiles ? 1 : 0 }}" data-tuiles="{{ $tuiles ?? '' }}" hidden></div></div>
+        <div class="cadre-carte"><p class="carte-attente" data-carte-attente>La carte se charge. La liste, plus bas, est déjà prête.</p><div data-fond data-rues="{{ $tuiles ? 1 : 0 }}" data-tuiles="{{ $tuiles ?? '' }}" hidden></div></div>
         <p class="note">Vert · relevé sur place. Ocre · entrée à confirmer. Jaune · plusieurs sites. <a href="https://www.openstreetmap.org/copyright" rel="noreferrer">© les contributeurs d’OpenStreetMap</a></p>
         <div class="actions">
             <a class="bouton secondaire" data-zone href="{{ $criteres->lien(['cadre'=>null,'ecole'=>null]) }}" hidden>Chercher dans cette zone</a>

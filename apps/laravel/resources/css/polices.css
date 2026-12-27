@@ -15,3 +15,13 @@
     font-weight: 700;
     font-display: swap;
 }
+/* Le temps que nos polices arrivent, une police du téléphone prend la même largeur : les lignes ne changent pas, la page ne saute pas.
+   Sans Arial ni Georgia (Android), la police du téléphone sert telle quelle. */
+@font-face { font-family: 'Nunito Sans repli'; src: local('Arial'); size-adjust: 99.8%; }
+@font-face { font-family: 'Nunito Sans repli'; src: local('Arial Bold'); font-weight: 700; size-adjust: 97.2%; }
+@font-face { font-family: 'Source Serif 4 repli'; src: local('Georgia Bold'); font-weight: 700; size-adjust: 94.7%; }
+:root {
+    --police-titre: 'Source Serif 4', 'Source Serif 4 repli', Georgia, serif;
+    --police-interface: 'Nunito Sans', 'Nunito Sans repli', system-ui, sans-serif;
+    --police-texte: var(--police-interface);
+}

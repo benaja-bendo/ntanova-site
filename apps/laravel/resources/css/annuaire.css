@@ -49,8 +49,11 @@
     .nom-public { gap: .75rem; }
     .suite { flex-direction: column; align-items: flex-start; }
 }
+.carte-attente { display: none; }
 @media (scripting: enabled) {
-    .cadre-carte { min-height:clamp(20rem,55vh,37rem); background:var(--vert-pale); border-radius:var(--rayon-s); }
+    /* Tant que la carte n'est pas là, sa place le dit. */
+    .carte-attente { position: absolute; inset: 0; display: grid; place-content: center; z-index: 1; pointer-events: none; padding: 1rem; text-align: center; text-wrap: balance; }
+    .cadre-carte { position: relative; min-height:clamp(20rem,55vh,37rem); background:var(--vert-pale); border-radius:var(--rayon-s); }
     [data-exploration] [data-info] { min-height: 1.5em; }
 }
 [data-exploration] { margin-bottom: 1.4rem; display:grid; gap:.75rem; }

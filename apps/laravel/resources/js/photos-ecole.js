@@ -1,5 +1,7 @@
 // Plusieurs photos d'un coup : on les voit, on les range, on choisit la couverture, puis elles partent une par une.
 // Une photo refusée reste à l'écran avec sa raison. Sans ce script, le formulaire d'une seule photo marche.
+import { reduire } from './commun/reduire-photo.js';
+
 export const deplacer = (photos, photo, pas) => {
     const rangees = photos.filter((p) => !p.couverture);
     const voisine = rangees[rangees.indexOf(photo) + pas];
@@ -206,7 +208,9 @@ const brancher = (formulaire) => {
         for (const nom of ['caption', 'alt_text', 'source']) champs.set(nom, lire(nom));
         champs.set('controle_personnes', '1');
         champs.set('avant', formulaire.dataset.parties);
-        champs.set('fichier', photo.fichier);
+        // Une seule à la fois, au moment de partir ; gardée si la photo doit être renvoyée.
+        photo.reduite ??= await reduire(photo.fichier);
+        champs.set('fichier', photo.reduite);
         const reponse = await fetch(formulaire.action, { method: 'POST', body: champs, headers: { Accept: 'application/json' }, redirect: 'error' });
         const refus = await lireRefus(reponse);
         if (!refus) envoyees++;

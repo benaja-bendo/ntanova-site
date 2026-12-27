@@ -99,7 +99,8 @@ export async function dessiner(el, numero, resume, initiaux = []) {
     carte.on('error', () => { alerte.textContent='Une partie du fond de carte est indisponible. Les fiches restent accessibles dans la liste.'; });
     await new Promise((ok, erreur) => {
         const limite=setTimeout(()=>erreur(new Error('Délai dépassé')),15000);
-        carte.once('load',()=>{clearTimeout(limite);ok();});
+        // Dès que le style est prêt : sur une petite connexion, les écoles se posent sans attendre les rues.
+        carte.once('style.load',()=>{clearTimeout(limite);ok();});
     });
     // Simple repère à l’échelle du pays. Le cadrage et les distances utilisent uniquement les positions des sites.
     if (!rues) {
@@ -162,6 +163,12 @@ export async function dessiner(el, numero, resume, initiaux = []) {
         },
         paint: { 'text-color': '#144a96', 'text-halo-color': '#ffffff', 'text-halo-width': 2 },
     });
+
+    // Le mot d'attente tient jusqu'à la première école posée : les ronds arrivent avec les lettres, bien après le fond.
+    const attente = el('carte-attente');
+    const poser = () => { if (carte.queryRenderedFeatures({layers:['cercles']}).length) attente?.remove(); else carte.once('render', poser); };
+    carte.once('render', poser);
+    for (const fin of ['idle', 'error']) carte.once(fin, () => attente?.remove());
 
     let points = [];
     let prive = false;

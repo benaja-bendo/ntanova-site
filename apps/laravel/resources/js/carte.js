@@ -129,7 +129,7 @@ async function explorer(bloc) {
         carte.actualiser(selection, personnel, pos);
     } catch {
         el('fond').parentElement.hidden = true;
-        info.textContent = 'Carte indisponible sur cet appareil. Consultez la liste ci-dessous.';
+        info.textContent = 'La carte n’a pas pu s’ouvrir. La liste, plus bas, est complète.';
     }
 }
 
