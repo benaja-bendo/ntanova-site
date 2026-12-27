@@ -192,7 +192,11 @@
             <form method="post" action="{{ AdressesEcole::accordsDonner($site, RubriquePublique::Frais, $mandat) }}" aria-labelledby="titre-envoi">
                 @csrf
                 <h2 id="titre-envoi">Envoyer à NTanova</h2>
-                <p>{{ $enLigne || $ancienne ? 'Cette liste remplacera tous les prix de votre page, après vérification.' : 'NTanova vérifie, puis ces prix paraissent sur votre page.' }}</p>
+                <p>{{ match (true) {
+                    $enLigne || $ancienne => 'Cette liste remplacera tous les prix de votre page, après vérification.',
+                    $desaccord => 'Ces prix attendront : votre page ne change pas pour le moment.',
+                    default => 'NTanova vérifie, puis ces prix paraissent sur votre page.',
+                } }}</p>
                 <input type="hidden" name="preuve" value="{{ $preuve }}">
                 <x-champs-caches nom="tarifs" :valeurs="$tarifs"/>
                 <input type="hidden" name="base" value="{{ $base }}">

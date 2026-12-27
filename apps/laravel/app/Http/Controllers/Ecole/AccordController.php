@@ -167,7 +167,7 @@ class AccordController extends Controller
         }
 
         return redirect()->to(AdressesEcole::accords($lieu, $rubrique, $choix))
-            ->with('status', 'C’est envoyé. NTanova vérifie, puis met votre page à jour.');
+            ->with('status', DesaccordOuvert::apresEnvoi($lieu, 'C’est envoyé. NTanova vérifie, puis met votre page à jour.'));
     }
 
     /** L'école fait sien un accord que NTanova avait noté pour elle. */

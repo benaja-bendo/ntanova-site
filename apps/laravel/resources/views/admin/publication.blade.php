@@ -48,7 +48,7 @@
                     @csrf
                     <input type="hidden" name="version" value="{{ $site->page_version }}">
                     <label>Motif privé <textarea name="motif" maxlength="500" required></textarea></label>
-                    <button class="secondaire">{{ $rouvrir ? 'Reprendre en brouillon' : 'Retirer la fiche' }}</button>
+                    <button class="secondaire">{{ $rouvrir ? 'Reprendre en brouillon' : 'Retirer la page' }}</button>
                 </form>
                 @endif
             </details>

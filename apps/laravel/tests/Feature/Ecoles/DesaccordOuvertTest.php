@@ -7,6 +7,7 @@ use App\Actions\Formations\SuivreFormation;
 use App\Actions\Gouvernance\DesaccordOuvert;
 use App\Actions\Gouvernance\TraiterLitige;
 use App\Actions\Pages\AccordDePublication;
+use App\Actions\Pages\BrouillonDeFrais;
 use App\Actions\Pages\ChangerPublication;
 use App\Actions\Pages\ConfirmerFiche;
 use App\Actions\Pages\NoterOui;
@@ -456,7 +457,7 @@ test('avant de retirer une page, le compte annoncé est celui des demandes réel
     }
     desaccordSur($site);
     expect($avant = $ouvertes($site))->toBe(4)->and($annonce($site))->toBe((string) $avant)
-        ->and(ouvrirEnInterne($agent, route('admin.publication.index'))->assertOk()->getContent())->toContain('data-fermees="'.$avant.'"');
+        ->and(ouvrirEnInterne($agent, route('admin.publication.index'))->assertOk()->getContent())->toContain('data-fermees="'.$avant.'"')->toContain('Retirer la page')->not->toContain('Retirer la fiche');
     app(ChangerPublication::class)->handle($agent, $site->id, $site->fresh()->page_version, 'Retrait demandé', true);
     expect($ouvertes($site))->toBe(0);
 });
@@ -502,6 +503,9 @@ test('avant d’ouvrir puis de clore un désaccord, la relecture dit ce qui atte
     expect($dire('admin.gouvernance.clore', [$site->institution_id, $cas->id], ['motif' => 'Pièces relues']))->toContain(DesaccordOuvert::A_LA_CLOTURE);
     desaccordSur($site, 'un autre site');
     expect($dire('admin.gouvernance.clore', [$site->institution_id, $cas->id], ['motif' => 'Pièces relues']))->toContain(DesaccordOuvert::RESTE_EN_ATTENTE)->not->toContain(DesaccordOuvert::A_LA_CLOTURE);
+    // Le second désaccord touche aussi ce poste : une seule puce le dit, la phrase dit ce qu'il gèle.
+    expect(substr_count($page = $dire('admin.gouvernance.clore', [$site->institution_id, $cas->id], ['motif' => 'Pièces relues']), 'Un autre désaccord'))->toBe(1)
+        ->and($page)->toContain('Les nominations y restent bloquées')->not->toContain('une direction pourra de nouveau y être nommée');
 });
 
 test('avant chaque envoi, l’école lit que sa demande attendra, sans le mot désaccord ; un retrait urgent n’en dit rien', function () {
@@ -512,7 +516,7 @@ test('avant chaque envoi, l’école lit que sa demande attendra, sans le mot d�
     $formulaires = [
         AdressesEcole::rubrique($site, 'localisation', $mandat), AdressesEcole::rubrique($site, 'photos', $mandat),
         AdressesEcole::formationsPreparer($site, 'creer', null, null, $mandat), route('horaires.fiche', [$mandat, $site]),
-        AdressesEcole::accords($site, RubriquePublique::Telephone, $mandat),
+        AdressesEcole::accords($site, RubriquePublique::Telephone, $mandat), AdressesEcole::accords($site, RubriquePublique::Frais, $mandat),
     ];
     foreach ($formulaires as $adresse) {
         expect($page($adresse))->not->toContain('data-avant-envoi');
@@ -523,6 +527,36 @@ test('avant chaque envoi, l’école lit que sa demande attendra, sans le mot d�
     }
     // « Ma page » porte les retraits urgents : ils passent, rien n'y annonce une attente.
     expect($page(AdressesEcole::maPage($site, $mandat)))->not->toContain('data-avant-envoi');
+    $site->forceFill(['public_phone' => '242060000000', 'public_phone_agreed_on' => '2026-10-01'])->save();
+    app(ProposerRubrique::class)->retirerEnUrgence($mandat->user, $site->id, 'telephone', '242060000000', 'Numéro réattribué', $mandat->id);
+    expect($page(AdressesEcole::maPage($site, $mandat)))->toContain('Les familles ne voient déjà plus ce que vous avez retiré')->not->toContain(DesaccordOuvert::VERIFIE);
+});
+
+test('après avoir donné un numéro ou des prix, l’école lit que sa demande attend, et non que sa page se met à jour', function (RubriquePublique $rubrique, array $champs) {
+    foreach ([false, true] as $desaccord) {
+        $site = ecoleATraiter();
+        $mandat = SchoolMembership::factory()->directeurDuSite($site)->create();
+        if ($desaccord) {
+            desaccordSur($site);
+        }
+        $preuve = app(AccordDePublication::class)->preuve($site, $mandat, $rubrique);
+        $this->actingAs($mandat->user)->post(AdressesEcole::accordsDonner($site, $rubrique, $mandat), $champs + ['accord' => '1', 'preuve' => $preuve])->assertSessionHasNoErrors()
+            ->assertSessionHas('status', $desaccord ? ATTEND_ECOLE : 'C’est envoyé. NTanova vérifie, puis met votre page à jour.');
+    }
+})->with([
+    'numéro' => [RubriquePublique::Telephone, ['numero' => '06 000 00 00']],
+    'prix' => [RubriquePublique::Frais, ['tarifs' => [['cycle' => 'primaire', 'classe' => 'CM2', 'annee' => '2026-2027', 'mode' => 'exact', 'montant' => '15000', 'periode' => 'mois']]]],
+]);
+
+test('avant d’envoyer ses premiers prix, l’école ne lit plus qu’ils vont paraître', function () {
+    $site = ecoleATraiter();
+    $mandat = SchoolMembership::factory()->directeurDuSite($site)->create();
+    app(BrouillonDeFrais::class)->garder($site, [['cycle' => 'primaire', 'classe' => 'CM2', 'annee' => '2026-2027', 'mode' => 'exact', 'montant' => '15000', 'periode' => 'mois']], app(BrouillonDeFrais::class)->base($site, null));
+    $envoi = fn (): string => $this->actingAs($mandat->user)->get(AdressesEcole::accords($site, RubriquePublique::Frais, $mandat))->assertOk()->assertSeeText('Envoyer ces prix')->getContent();
+    $promesse = 'puis ces prix paraissent sur votre page';
+    expect($envoi())->toContain($promesse)->not->toContain('data-avant-envoi');
+    desaccordSur($site);
+    expect($envoi())->not->toContain($promesse)->not->toContain('désaccord')->toContain('Ces prix attendront')->toContain('data-avant-envoi');
 });
 
 test('« Corriger la page » dit la raison, même quand l’école a un compte, et ne promet plus de relire ni de publier', function (string $source, string $etat) {
@@ -547,7 +581,11 @@ test('le dossier ne conseille plus de faire confirmer la page pendant un désacc
     expect(texteDe(dossierOuvert($agent, $site)))->toContain($conseil);
     desaccordSur($site);
     $page = dossierOuvert($agent, $site);
-    expect(texteDe($page))->not->toContain($conseil)->and($page->querySelector('#niveau a[href^="'.route('admin.gouvernance.voir', $site->institution_id).'"]'))->not->toBeNull();
+    $lien = $page->querySelector('#niveau a[href^="'.route('admin.gouvernance.voir', $site->institution_id).'"]');
+    expect(texteDe($page))->not->toContain($conseil)->and($lien)->not->toBeNull();
+    // Ouvert depuis le dossier, le désaccord y ramène.
+    $gouvernance = HTMLDocument::createFromString(ouvrirEnInterne($agent, $lien->getAttribute('href'))->assertOk()->getContent(), LIBXML_NOERROR);
+    expect($gouvernance->querySelector('.retour-a-traiter a')->getAttribute('href'))->toStartWith(route('admin.catalogue.site', $site));
 });
 
 test('un accord noté n’est « chez l’école » que si elle a un compte pour le confirmer', function () {

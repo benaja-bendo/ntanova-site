@@ -101,6 +101,12 @@ final class DesaccordOuvert
         return $desaccord && self::garde($item) ? MotsDEtat::mot('desaccord', false) : $item->etat();
     }
 
+    /** Après un envoi de l'école, ne pas promettre une mise à jour que le désaccord retient. */
+    public static function apresEnvoi(Campus $site, string $reponse): string
+    {
+        return self::sur($site) ? self::POUR_ECOLE : $reponse;
+    }
+
     /** Après le oui de l'école, ne pas promettre une mise en ligne que le désaccord retient. */
     public static function apresConfirmation(Campus $site, string $reponse): string
     {

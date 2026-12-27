@@ -129,15 +129,14 @@ final class ConsequencesDirection
 
         return new Consequence(
             'Clore ce désaccord ?',
-            'Le désaccord sur '.$lieu.' sera clos sans nommer personne'.($autre ? '.' : ', et une direction pourra de nouveau y être nommée.'),
+            'Le désaccord sur '.$lieu.' sera clos sans nommer personne'.($autre ? '. Les nominations y restent bloquées.' : ', et une direction pourra de nouveau y être nommée.'),
             ['École' => $lieu, 'Direction en poste' => $direction ? $this->personne($direction->user) : 'Personne sur ce poste'],
             'Confirmer la fin du désaccord',
-            array_values(array_filter([
-                $autre ? 'Un autre désaccord reste ouvert sur cette école : il gèle encore les nominations.' : null,
+            [
                 'Les nominations annulées à son ouverture ne reviennent pas.',
                 // Un autre désaccord sur cette école, même pour un autre lieu, garde encore tout en attente.
                 $reste ? DesaccordOuvert::RESTE_EN_ATTENTE : DesaccordOuvert::A_LA_CLOTURE,
-            ])),
+            ],
         );
     }
 

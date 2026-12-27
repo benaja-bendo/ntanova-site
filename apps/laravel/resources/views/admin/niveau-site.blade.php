@@ -28,7 +28,7 @@
     @if ($niveau->niveau !== NiveauPage::Tenue)
         <h3>{{ $aUnCompte && $niveau->niveau !== NiveauPage::Verifiee ? 'Pour faire monter le niveau' : 'Pour passer au niveau '.($niveau->niveau === NiveauPage::Verifiee ? 4 : 3) }}</h3>
         @if (DesaccordOuvert::estLaRaison($suite['obstacle']))
-            <p><x-raison :phrase="$suite['obstacle']" :ecole="$site->institution_id"/></p>
+            <p><x-raison :phrase="$suite['obstacle']" :ecole="$site->institution_id" :place="$ici"/></p>
         @elseif ($aUnCompte)
             <p>L’école a un compte : demande à la direction de confirmer sa page dans son espace, avec « Confirmer la page ». Son oui mène directement au niveau 4.</p>
         @elseif ($niveau->niveau === NiveauPage::Verifiee)
