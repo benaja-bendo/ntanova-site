@@ -5,6 +5,7 @@ use App\Models\CampusCycle;
 use App\Models\CampusFee;
 use App\Models\GovernanceCase;
 use App\Models\SchoolEnquiry;
+use App\Models\SchoolEnquiryMessage;
 use App\Models\SchoolMembership;
 use App\Models\SchoolReport;
 use App\Models\User;
@@ -83,6 +84,46 @@ test('questions : une question compte une fois, au jour de son envoi à Brazzavi
     expect(mesure($page, 'questions'))->toContain('1 répondue sur 2 reçues', 'depuis le 17 décembre 2026', 'Les 7 jours d’avant : 1 sur 2', '1 école doit encore répondre');
     $liste = listeDeLaMesure($agent, $page, 'questions');
     expect($liste)->toContain('1 lieu', $lente->institution->name)->not->toContain('cours du soir')->not->toContain($repondue->auteur->name);
+});
+
+test('une famille qui écrit de nouveau attend l’école : l’administration, sa liste et l’école disent la même chose', function () {
+    $site = ecoleATraiter();
+    $mandat = SchoolMembership::factory()->directeurDuSite($site)->create();
+    $question = SchoolEnquiry::factory()->pourSite($site)->create(['consented_at' => '2026-12-22']);
+    $agent = agentInterne('decideur');
+    $attend = function (bool $oui, string $repondues) use ($agent, $mandat, $site): void {
+        $page = accueil($agent);
+        $liste = (string) preg_replace('/\s+/u', ' ', HTMLDocument::createFromString(ouvrirEnInterne($agent, route('admin.catalogue.index', ['liste' => 'questions']))->assertOk()->getContent(), LIBXML_NOERROR)->querySelector('main')->textContent);
+        $ecole = test()->actingAs($mandat->user)->get('/mon-ecole/'.$site->public_number)->assertOk();
+        expect([str_contains((string) mesure($page, 'questions'), '1 école doit encore répondre'), str_contains($liste, $site->institution->name), str_contains($ecole->getContent(), 'Une question attend votre réponse')])
+            ->toBe([$oui, $oui, $oui])
+            // Une question compte une fois, quel que soit le nombre de messages.
+            ->and(mesure($page, 'questions'))->toContain($repondues.' sur 1 reçue');
+    };
+    $ecrire = fn (string $cote, string $quand) => (new SchoolEnquiryMessage)->forceFill(['enquiry_id' => $question->id, 'sender_side' => $cote, 'body' => 'Et le samedi ?', 'created_at' => $quand,
+        'sender_user_id' => $cote === 'ecole' ? $mandat->user_id : $question->user_id, 'membership_id' => $cote === 'ecole' ? $mandat->id : null])->save();
+
+    $attend(true, '0 répondue');
+    $question->forceFill(['answer' => 'Oui.', 'answered_at' => '2026-12-22 09:00', 'answer_membership_id' => $mandat->id])->save();
+    $attend(false, '1 répondue');
+    foreach (['10', '12', '14'] as $heure) {
+        $ecrire('visiteur', '2026-12-22 '.$heure.':00');
+        $attend(true, '1 répondue');
+        // Signalée, close ou retirée, elle n'attend plus.
+        foreach ([['abuse_reported_at' => now(), 'abuse_reason' => 'Injures', 'abuse_reported_by' => $mandat->user_id, 'closed_at' => now()], ['closed_at' => now()]] as $fin) {
+            $question->forceFill($fin)->save();
+            $attend(false, '1 répondue');
+            $question->forceFill(array_fill_keys(array_keys($fin), null))->save();
+        }
+        // La dernière réponse atteint le nombre maximal de messages : plus personne n'attend.
+        $ecrire('ecole', '2026-12-22 '.$heure.':30');
+        $attend(false, '1 répondue');
+    }
+    expect($question->refresh()->nombreSuivis())->toBe(SchoolEnquiry::MAX_SUIVIS);
+    $question->messages()->where('created_at', '2026-12-22 14:30')->delete();
+    $attend(true, '1 répondue');
+    $question->forceFill(['withdrawn_at' => now()])->save();
+    expect(mesure(accueil($agent), 'questions'))->not->toContain('doit encore répondre');
 });
 
 test('relevés acceptés : seulement ceux du terrain, un nouveau lieu séparé d’une fiche déjà connue', function () {

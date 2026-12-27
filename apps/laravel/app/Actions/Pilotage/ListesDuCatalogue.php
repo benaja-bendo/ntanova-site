@@ -21,7 +21,7 @@ final class ListesDuCatalogue
     public const LISTES = [
         'en_ligne' => 'Pages en ligne',
         'horaires' => 'Pages en ligne sans horaires', 'prix' => 'Pages en ligne sans prix', 'position' => 'Pages en ligne absentes de la carte',
-        'utiles' => 'Pages en ligne avec des horaires et un prix', 'a_completer' => 'Pages en ligne sans horaires ou sans prix', 'questions' => 'Écoles avec une question sans réponse',
+        'utiles' => 'Pages en ligne avec des horaires et un prix', 'a_completer' => 'Pages en ligne sans horaires ou sans prix', 'questions' => 'Écoles qui doivent encore répondre à une famille',
         'cycle' => 'Écoles sans niveau d’enseignement', 'confirmees' => 'Pages confirmées par l’école', 'compte' => 'Écoles sans compte',
     ];
 
@@ -90,8 +90,8 @@ final class ListesDuCatalogue
                 ->whereNotIn('campuses.id', $this->prixAccordes($ids)),
             'a_completer' => $sites->where(fn (Builder $q) => $q->where(fn (Builder $r) => $this->selon($r, 'horaires', $ids))->orWhere(fn (Builder $r) => $this->selon($r, 'prix', $ids))),
             'utiles' => $sites->whereNotIn('campuses.id', $this->selon(Campus::query(), 'a_completer', $ids)->select('campuses.id')),
-            // L'école seulement : ni le sujet, ni la date, ni le nombre de questions.
-            'questions' => $sites->whereIn('campuses.id', SchoolEnquiry::query()->whereNull(['answered_at', 'withdrawn_at', 'closed_at'])->select('campus_id')),
+            // La même règle que l'accueil de l'école : une famille qui écrit de nouveau attend aussi. Ni le sujet, ni la date, ni le nombre de questions.
+            'questions' => $sites->whereIn('campuses.id', SchoolEnquiry::query()->aTraiterParEcole()->select('campus_id')),
             'position' => $sites->where(fn (Builder $q) => $q->whereNull('latitude')->orWhereNull('longitude')),
             'cycle' => $sites->whereDoesntHave('cycles', fn (Builder $q) => $q->whereNull('retired_at')),
             'compte' => $sites->whereNotExists(SchoolMembership::query()->ouvrentUnCompte()->couvrantLeSiteLu()),
