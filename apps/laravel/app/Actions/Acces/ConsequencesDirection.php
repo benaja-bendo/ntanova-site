@@ -22,11 +22,15 @@ final class ConsequencesDirection
 {
     use Reperes;
 
-    /** @param array<string, mixed> $champs */
-    public function nommer(Institution $ecole, array $champs): Consequence
+    /**
+     * Un promoteur ne lit que l'adresse qu'il a écrite : ni le nom du compte qui la porte, ni s'il y en a un.
+     *
+     * @param  array<string, mixed>  $champs
+     */
+    public function nommer(Institution $ecole, array $champs, bool $promoteur = false): Consequence
     {
         $site = $this->site($ecole, $champs['site'] ?? null);
-        $compte = $this->compte($champs['email']);
+        $compte = $promoteur ? null : $this->compte($champs['email']);
         $qui = $compte->name ?? 'la personne à cette adresse';
         $lieu = $this->lieu($ecole, $site);
         $sortant = SchoolMembership::query()->with('user')->find($champs['sortant'] ?? null);
@@ -45,14 +49,14 @@ final class ConsequencesDirection
         return new Consequence(
             $sortant ? 'Remplacer '.$sortant->user->name.' à la direction ?' : 'Inviter '.($compte->name ?? $champs['email']).' à diriger ?',
             $phrase,
-            ['Personne' => $this->personne($compte, $champs['email']), 'École' => $lieu, 'Rôle' => RoleEcole::Directeur->libelle()]
-                + ($sortant ? ['À la place de' => $this->personne($sortant->user)] : []),
+            ['Personne' => $promoteur ? Str::lower(trim($champs['email'])) : $this->personne($compte, $champs['email']), 'École' => $lieu, 'Rôle' => RoleEcole::Directeur->libelle()]
+                + ($sortant ? ['À la place de' => $promoteur ? $sortant->user->name : $this->personne($sortant->user)] : []),
             'Confirmer et inviter',
             array_values(array_filter([
                 AccesEnPhrases::phrase(RoleEcole::Directeur, []),
                 $sortant ? 'Les autres accès '.Enseignement::de($sortant->user->name).' ne changent pas. Ses invitations encore sans réponse s’arrêteront avec sa direction.' : null,
                 $sortant?->ends_at && ! $effet ? 'Le départ '.Enseignement::de($sortant->user->name).', prévu le '.Enseignement::date($sortant->ends_at).', est annulé : cette personne reste en poste jusqu’à l’acceptation.' : null,
-                $tard ? Str::ucfirst($qui).' peut accepter jusqu’au '.Enseignement::date($limite).'. Ensuite l’invitation expire, et tu pourras inviter de nouveau.' : null,
+                $tard ? Str::ucfirst($qui).' peut accepter jusqu’au '.Enseignement::date($limite).'. Ensuite l’invitation expire, et '.($promoteur ? 'vous pourrez' : 'tu pourras').' inviter de nouveau.' : null,
                 $tard || ($effet && $sortant) ? null : 'Tant que l’invitation n’est pas acceptée, rien ne change. Elle dure '.SchoolInvitation::VALIDITE_EN_JOURS.' jours.',
             ])),
             $sortant && $effet ? 'Si '.($tard ? 'personne n’a accepté' : $qui.' n’a pas répondu').' avant cette date, '.$sortant->user->name.' s’en va quand même et ce poste de direction reste vide.' : null,

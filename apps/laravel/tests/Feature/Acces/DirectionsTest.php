@@ -53,6 +53,56 @@ test('remplacer la seule direction dit qui la perd, et avec une date, que le pos
     Notification::assertNothingSent();
 });
 
+test('le promoteur lit lui aussi ce que sa désignation change, avant qu’elle parte', function () {
+    $site = Campus::factory()->create();
+    $sortant = SchoolMembership::factory()->directeurDuSite($site)->create();
+    $titre = SchoolOwnership::factory()->create(['institution_id' => $site->institution_id]);
+    $entrant = User::factory()->create(['name' => 'Bénie Loemba']);
+    $url = route('promoteur.nommer', $titre);
+    $champs = ['formulaire' => 'nommer-'.$site->id, ...remplacement($entrant, $sortant)];
+    $depuis = route('promoteur.voir', $titre);
+    $this->actingAs($titre->user)->get($depuis)->assertOk()->assertSeeText('Relire avant d’inviter');
+
+    $envoi = $this->from($depuis)->post($url, $champs)->assertSessionHasNoErrors();
+    $relire = $envoi->headers->get('Location');
+    expect($relire)->toStartWith($depuis.'/relire/');
+    $page = $this->get($relire)->assertOk()->assertSeeText('Remplacer '.$sortant->user->name.' à la direction ?')->assertSeeText($entrant->email)
+        ->assertSeeText($sortant->user->name.' perd cette direction')->assertSeeText('Confirmer et inviter')->assertSee('href="'.$depuis.'"', false)
+        // Le nom du compte derrière une adresse ne se lit pas : le promoteur n'a que l'adresse qu'il a écrite.
+        ->assertDontSeeText('Bénie Loemba')->assertDontSeeText('aucun compte')->assertDontSeeText($sortant->user->email);
+    preg_match('/name="relecture" value="([^"]+)"/', $page->getContent(), $lu);
+    $this->assertDatabaseCount('school_invitations', 0);
+    Notification::assertNothingSent();
+
+    // Une date plus lointaine que l'invitation : la suite se dit, et on vouvoie.
+    $loin = $this->from($depuis)->post($url, ['effet' => now()->addDays(40)->format('Y-m-d\TH:i')] + $champs)->headers->get('Location');
+    $this->get($loin)->assertOk()->assertSeeText('vous pourrez inviter de nouveau')->assertDontSeeText('tu pourras');
+
+    // « Modifier » rend la saisie ; une autre personne n'ouvre pas la page, et ne confirme rien.
+    $this->post($url, ['relecture' => $lu[1], 'modifier' => '1'])->assertRedirect($depuis.'#saisie');
+    $this->get($depuis)->assertOk()->assertSee('Décision fictive</textarea>', false);
+    $voisin = SchoolOwnership::factory()->create();
+    $this->actingAs($voisin->user)->get($relire)->assertNotFound();
+    $this->post($url, ['relecture' => $lu[1]])->assertSessionHasErrors('relecture');
+    $this->assertDatabaseCount('school_invitations', 0);
+
+    // Ce qui a changé entre-temps se relit, au « vous ».
+    $nom = $sortant->user->name;
+    $sortant->user->forceFill(['name' => 'Rose Itoua'])->save();
+    $encore = $this->actingAs($titre->user)->post($url, ['relecture' => $lu[1]])->headers->get('Location');
+    $page = $this->get($encore)->assertOk()->assertSeeText('Ça a changé depuis votre dernière lecture. Relisez avant de confirmer.')->assertSeeText('Rose Itoua')->assertDontSeeText($nom);
+    preg_match('/name="relecture" value="([^"]+)"/', $page->getContent(), $lu);
+    $this->assertDatabaseCount('school_invitations', 0);
+    $relire = $encore;
+
+    $this->post($url, ['relecture' => $lu[1]])->assertRedirect($depuis)->assertSessionHasNoErrors()->assertSessionHas('status');
+    $this->assertDatabaseCount('school_invitations', 1);
+    // Déjà servie : on revient à sa page, vouvoyé, sans deuxième invitation.
+    $this->get($relire)->assertRedirect($depuis);
+    $this->get($depuis)->assertOk()->assertSeeText('Regardez où en est cette direction avant de recommencer.')->assertDontSeeText('Regarde où');
+    $this->assertDatabaseCount('school_invitations', 1);
+});
+
 test('promoteur, désaccord et espace privé disent leur effet avant d’être enregistrés', function () {
     $site = Campus::factory()->create(['private_status' => 'ouvert']);
     $ecole = $site->institution;

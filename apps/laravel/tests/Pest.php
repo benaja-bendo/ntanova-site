@@ -143,7 +143,7 @@ function agentInterne(string $role = 'administrateur'): User
 function relireEtConfirmer(string $adresse, array $champs): TestResponse
 {
     $reponse = test()->post($adresse, $champs);
-    if (! str_contains((string) $reponse->headers->get('Location'), '/admin/acces/relire/')) {
+    if (! str_contains((string) $reponse->headers->get('Location'), '/relire/')) {
         return $reponse;
     }
     $formulaire = HTMLDocument::createFromString(test()->get($reponse->headers->get('Location'))->assertOk()->getContent(), LIBXML_NOERROR)
@@ -258,7 +258,7 @@ function pagesPrivees(): array
         'ecole.page.rubrique' => array_map(fn ($slug) => compact('slug'), array_values(CampusSectionProposal::SLUGS)),
     ];
     // Un fichier n'est pas une page, un lien de courrier renvoie ailleurs ; l'application du relais a sa propre vérification. Une relecture naît d'un geste.
-    $sansPage = ['admin.relire', 'mon-compte.adresse.confirmer', 'admin.paie.index', 'admin.signalements.photo', 'admin.catalogue.photo', 'admin.catalogue.photo.cachee', 'admin.rubriques.apercu', 'ecole.page.rubrique.apercu', 'ecole.rubriques.apercu',
+    $sansPage = ['admin.relire', 'promoteur.relire', 'mon-compte.adresse.confirmer', 'admin.paie.index', 'admin.signalements.photo', 'admin.catalogue.photo', 'admin.catalogue.photo.cachee', 'admin.rubriques.apercu', 'ecole.page.rubrique.apercu', 'ecole.rubriques.apercu',
         'ecole.page.proposee.photo', 'ecole.ma-page.proposee.photo', 'relais'];
 
     $liste = [];

@@ -57,7 +57,7 @@
                     <x-ui.champ nom="effet" :id="'effet-'.$cle" libelle="À partir de quand (facultatif, heure de Brazzaville)" type="datetime-local" :fautif="$nomme" :value="$nomme ? old('effet') : $expiree?->takes_office_at->copy()->timezone('Africa/Brazzaville')->format('Y-m-d\TH:i')"
                         :aide="$sortant ? 'Sans date, le changement se fait quand la personne accepte. Avec une date, '.$sortant->user->name.' perd la direction ce jour-là, même si la personne n’a pas encore répondu.' : 'Sans date, la personne dirige dès qu’elle accepte.'"/>
                     <x-verification-direction :id="$cle" :promoteur="(bool) $titre" :mode="$p['mode']" :repris="$nomme"/>
-                    <x-ui.bouton>{{ $titre ? 'Inviter la personne désignée' : 'Relire avant d’inviter' }}</x-ui.bouton>
+                    <x-ui.bouton>Relire avant d’inviter</x-ui.bouton>
                 </form>
             </details>
         @endif

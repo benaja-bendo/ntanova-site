@@ -18,6 +18,8 @@ final class RelireAvantDAgir
 {
     public const CHANGEE = 'Ça a changé entre-temps. Rien n’a été enregistré : ce que tu as écrit est toujours là. Relis, puis recommence.';
 
+    public const CHANGEE_POUR_VOUS = 'Ça a changé entre-temps. Rien n’a été enregistré : ce que vous avez écrit est toujours là. Relisez, puis recommencez.';
+
     /** @param Closure(Request): Response $next */
     public function handle(Request $request, Closure $next): Response
     {
@@ -48,7 +50,7 @@ final class RelireAvantDAgir
                 return $reponse;
             }
 
-            return back()->withInput($champs)->withErrors(['demande' => self::CHANGEE]);
+            return back()->withInput($champs)->withErrors(['demande' => Relecture::promoteur($request->url()) === null ? self::CHANGEE : self::CHANGEE_POUR_VOUS]);
         }
 
         if ($reponse instanceof RedirectResponse && in_array('errors', $request->session()->get('_flash.new', []), true)) {

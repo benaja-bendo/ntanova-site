@@ -32,8 +32,9 @@ final class Relecture
      *
      * @param  Closure(): mixed  $essai  le geste lui-même : joué puis défait, pour que ses refus arrivent avant la relecture
      * @param  Closure(): Consequence  $consequence
+     * @param  Closure(string): string|null  $page  l'adresse où la relire, quand ce n'est pas l'administration qui agit
      */
-    public static function demander(Request $request, Closure $essai, Closure $consequence): ?RedirectResponse
+    public static function demander(Request $request, Closure $essai, Closure $consequence, ?Closure $page = null): ?RedirectResponse
     {
         $lue = $request->attributes->get(self::LUE);
         if ($lue === null) {
@@ -55,7 +56,7 @@ final class Relecture
         $request->session()->put(self::SESSION, array_slice($toutes, -self::GARDEES, preserve_keys: true));
         $request->attributes->set(self::DEMANDEE, true);
 
-        return to_route('admin.relire', $cle);
+        return redirect($page ? $page($cle) : route('admin.relire', $cle));
     }
 
     /** @return array{compte: string, action: string, adresse: string, retour: string, champs: array<string, mixed>, consequence: array<string, mixed>, changee: bool, servie: bool}|null */
@@ -97,9 +98,11 @@ final class Relecture
     public static function perdue(?array $lue, ?string $adresse = null): RedirectResponse
     {
         $action = $lue['action'] ?? $adresse;
+        $promoteur = $action === null ? null : self::promoteur($action);
         $message = $action !== null && self::vientDesMessages($action);
         $dossier = $action === null ? null : self::dossier($action);
         $quoi = match (true) {
+            $promoteur !== null => 'Regardez où en est cette direction avant de recommencer.',
             $message => 'Regarde où en est ce message avant de recommencer.',
             $dossier !== null => 'Regarde où en est cette école avant de recommencer.',
             $action !== null => 'Regarde où en est cet accès avant de recommencer.',
@@ -107,6 +110,7 @@ final class Relecture
         };
 
         return redirect($lue['retour'] ?? match (true) {
+            $promoteur !== null => $promoteur,
             // L'adresse qui agit sur un message est aussi celle qui le montre.
             $message => $action,
             $dossier !== null => $dossier,
@@ -129,6 +133,14 @@ final class Relecture
         return Str::isUuid($site) ? route('admin.catalogue.site', $site) : null;
     }
 
+    /** La page du promoteur dont ce geste vient : on l'y ramène, et on le vouvoie. */
+    public static function promoteur(string $adresse): ?string
+    {
+        $titre = preg_match('~/mon-ecole/promoteur/([0-9a-f-]{36})(?:/|$)~', $adresse, $lu) === 1 ? $lu[1] : null;
+
+        return $titre !== null && Str::isUuid($titre) ? route('promoteur.voir', $titre) : null;
+    }
+
     /** @return array<string, mixed> */
     public static function champs(Request $request): array
     {
@@ -139,8 +151,8 @@ final class Relecture
     {
         $page = url()->previous();
 
-        return str_starts_with($page, $request->getSchemeAndHttpHost().'/') && ! str_contains($page, '/admin/acces/relire/') ? $page
-            : (self::vientDesMessages($request->url()) ? $request->url() : self::dossier($request->url()) ?? route('admin.groupe', 'acces'));
+        return str_starts_with($page, $request->getSchemeAndHttpHost().'/') && ! str_contains($page, '/relire/') ? $page
+            : (self::vientDesMessages($request->url()) ? $request->url() : self::promoteur($request->url()) ?? self::dossier($request->url()) ?? route('admin.groupe', 'acces'));
     }
 
     /** Joue le geste, puis le défait toujours : seuls ses refus comptent. */

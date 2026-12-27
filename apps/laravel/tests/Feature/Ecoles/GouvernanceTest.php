@@ -57,7 +57,8 @@ test('la qualité vérifiée et confirmée permet la passation générale sans d
     $this->actingAs($agent)->withSession(preuveDeSecondFacteur($agent))->post(route('admin.gouvernance.nommer', $ecole), $champs)->assertSessionHasErrors('nomination');
     $this->post('/admin/invitations', ['role' => 'directeur', 'email' => $entrant->email, 'institution_id' => $ecole->id,
         'verification_channel' => 'appel', 'verified_on' => today()->toDateString(), 'verification_note' => 'Contact indépendant'])->assertSessionHasErrors('invitation');
-    $this->actingAs($proprietaire)->post(route('promoteur.nommer', $titre), $champs)->assertSessionHasNoErrors();
+    $this->actingAs($proprietaire);
+    relireEtConfirmer(route('promoteur.nommer', $titre), $champs)->assertSessionHasNoErrors();
     expect($sortant->refresh()->revoked_at)->toBeNull();
     $invitation = SchoolInvitation::where('role', 'directeur')->sole();
     $this->actingAs($entrant)->post(route('mon-compte.invitations.accepter', $invitation))->assertSessionHasNoErrors();
@@ -83,7 +84,7 @@ test('à minuit et demi au Congo, une vérification datée du jour est acceptée
     $this->actingAs($promoteur)->post(route('promoteur.accepter', $titre))->assertRedirect();
     $nommer = route('promoteur.nommer', $titre);
     $this->post($nommer, designation($entrant, ['date' => '2026-12-25']))->assertSessionHasErrors('date');
-    $this->post($nommer, designation($entrant, ['date' => '2026-12-24']))->assertSessionHasNoErrors();
+    relireEtConfirmer($nommer, designation($entrant, ['date' => '2026-12-24']))->assertSessionHasNoErrors();
     expect(SchoolInvitation::query()->sole()->verified_on->toDateString())->toBe('2026-12-24');
 });
 
@@ -183,7 +184,7 @@ test('le promoteur aussi peut désigner de nouveau après une invitation expiré
     [$sortant, , $effet] = releveExpiree($titre = SchoolOwnership::factory()->create());
     $this->actingAs($titre->user)->get(route('promoteur.voir', $titre))->assertOk()->assertSeeText('L’invitation a expiré')->assertSeeText('Remplacer '.$sortant->user->name)
         ->assertDontSeeText('Garder '.$sortant->user->name);
-    $this->post(route('promoteur.nommer', $titre), designation(User::factory()->create(), ['sortant' => $sortant->id, 'effet' => dateSaisie($effet)]))->assertSessionHasNoErrors();
+    relireEtConfirmer(route('promoteur.nommer', $titre), designation(User::factory()->create(), ['sortant' => $sortant->id, 'effet' => dateSaisie($effet)]))->assertSessionHasNoErrors();
     expect(SchoolInvitation::query()->pending()->count())->toBe(1);
 });
 
@@ -290,7 +291,7 @@ test('une fin de titre annule une nomination en attente, sans pouvoir nommer sur
     $agent = agentInterne();
     $url = route('promoteur.nommer', $titre);
     $this->actingAs($titre->user)->post($url, designation($entrant, ['site' => $autre->id]))->assertSessionHasErrors('nomination');
-    $this->post($url, designation($entrant, ['site' => $site->id]))->assertSessionHasNoErrors();
+    relireEtConfirmer($url, designation($entrant, ['site' => $site->id]))->assertSessionHasNoErrors();
     $this->actingAs($agent)->withSession(preuveDeSecondFacteur($agent));
     relireEtConfirmer(route('admin.gouvernance.terminer', [$site->institution, $titre]), ['motif' => 'Cession examinée'])->assertSessionHasNoErrors();
     expect(fn () => app(AccepterInvitation::class)->handle(SchoolInvitation::sole()->id, $entrant))->toThrow(InvitationImpossible::class);

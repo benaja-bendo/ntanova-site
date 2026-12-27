@@ -310,7 +310,7 @@ test('toutes les pages des espaces sont à deux clics du menu, ou s’ouvrent de
         'admin.relais.voir' => 'admin.relais', 'admin.utilisateurs.voir' => 'admin.utilisateurs.index', 'admin.relire' => 'admin.utilisateurs.index', 'admin.paie.index' => 'admin.relais',
         'dialogue.ecrire' => 'dialogue.index', 'dialogue.lire' => 'dialogue.index', 'acces.consequences' => 'acces.index',
         'mon-compte.adresse.confirmer' => 'mon-compte', 'ecole.choisir' => 'mon-compte', 'archives.document' => 'mon-compte.espaces', 'archives.voir' => 'mon-compte.espaces',
-        'famille.enfant' => 'mon-compte.espaces', 'famille.avis' => 'mon-compte.espaces', 'scolarite.document' => 'mon-compte.espaces', 'promoteur.voir' => 'mon-compte.espaces',
+        'famille.enfant' => 'mon-compte.espaces', 'famille.avis' => 'mon-compte.espaces', 'scolarite.document' => 'mon-compte.espaces', 'promoteur.voir' => 'mon-compte.espaces', 'promoteur.relire' => 'mon-compte.espaces',
         'ecole.page.equipe.historique' => 'ecole.page.equipe.index', 'ecole.page.questions.lire' => 'ecole.page.questions.index',
         'ecole.page.lieux' => 'ecole.page.hub', 'ecole.page.invitations.plusieurs' => 'ecole.page.invitations.index', 'ecole.page.formations.preparer' => 'ecole.page.formations', 'ecole.page.rubrique.apercu' => 'ecole.page.hub', 'ecole.page.proposee.photo' => 'ecole.page.hub',
     ];

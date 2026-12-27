@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Ecole;
 
+use App\Actions\Acces\ConsequencesDirection;
 use App\Actions\Gouvernance\NommerDirection;
 use App\Actions\Gouvernance\TableauGouvernance;
 use App\Actions\Gouvernance\TraiterLitige;
@@ -9,6 +10,8 @@ use App\Actions\Gouvernance\TraiterPropriete;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\NominationRequest;
 use App\Models\SchoolOwnership;
+use App\Support\Acces\Consequence;
+use App\Support\Acces\Relecture;
 use Illuminate\Contracts\View\View;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -29,12 +32,31 @@ class PromoteurController extends Controller
         return view('ecole.promoteur', $tableau->handle($droit->institution, $droit));
     }
 
-    public function nommer(NominationRequest $request, string $titre, NommerDirection $action): RedirectResponse
+    public function nommer(NominationRequest $request, string $titre, NommerDirection $action, ConsequencesDirection $consequences): RedirectResponse
     {
         $droit = $this->titre($request, $titre);
-        $action->handle($request->user(), $droit->institution, $request->validated(), $droit);
+        $champs = $request->validated();
+        $agir = fn (bool $essai) => $action->handle($request->user(), $droit->institution, $champs, $droit, $essai);
+        if ($page = Relecture::demander($request, fn () => $agir(true), fn () => $consequences->nommer($droit->institution, $champs, promoteur: true),
+            fn (string $cle): string => route('promoteur.relire', [$titre, $cle]))) {
+            return $page;
+        }
+        $agir(false);
 
         return back()->with('status', 'Désignation enregistrée. La personne doit accepter avec son compte.');
+    }
+
+    /** Ce que sa désignation va changer, à lire avant de l'envoyer. */
+    public function relire(Request $request, string $titre, string $cle): View|RedirectResponse
+    {
+        $droit = $this->titre($request, $titre);
+        $lue = Relecture::lire($request, $cle);
+        if ($lue === null || $lue['servie'] || $lue['action'] !== route('promoteur.nommer', $titre)) {
+            return Relecture::perdue($lue, route('promoteur.nommer', $titre));
+        }
+
+        return view('admin.relire', ['cle' => $cle, 'lue' => $lue, 'consequence' => Consequence::depuis($lue['consequence']), 'ecole' => $droit->institution,
+            'aRelire' => 'Ça a changé depuis votre dernière lecture. Relisez avant de confirmer.']);
     }
 
     public function ouvrir(Request $request, string $titre, TraiterLitige $action): RedirectResponse

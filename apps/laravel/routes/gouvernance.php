@@ -21,6 +21,7 @@ Route::domain(config('espaces.hotes.ecole'))->middleware(['auth', 'verified', 't
     ->controller(PromoteurController::class)->name('promoteur.')->group(function () {
         Route::post('/accepter', 'accepter')->name('accepter');
         Route::get('/', 'voir')->name('voir');
-        Route::post('/nommer', 'nommer')->name('nommer');
+        Route::post('/nommer', 'nommer')->middleware('relire')->name('nommer');
+        Route::get('/relire/{cle}', 'relire')->where('cle', '[A-Za-z0-9]{24}')->name('relire');
         Route::post('/litige', 'ouvrir')->name('ouvrir');
     });

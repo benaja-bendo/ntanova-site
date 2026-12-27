@@ -1,6 +1,6 @@
-{{-- Rien n'est encore écrit ici : quitter est un simple lien. --}}
-<x-mise-en-page :titre="$consequence->titre">
-    @if ($lue['changee'])<x-ui.message>Ça a changé depuis ta dernière lecture. Relis avant de confirmer.</x-ui.message>@endif
+{{-- Rien n'est encore écrit ici : quitter est un simple lien. Lu par NTanova, et par un promoteur : sa page donne ses propres phrases. --}}
+<x-mise-en-page :titre="$consequence->titre" :ecole="$ecole ?? null">
+    @if ($lue['changee'])<x-ui.message>{{ $aRelire ?? 'Ça a changé depuis ta dernière lecture. Relis avant de confirmer.' }}</x-ui.message>@endif
     <section class="dossier" aria-label="Ce qui va changer">
         <dl class="qui-ou">
             @foreach ($consequence->reperes as $nom => $valeur)

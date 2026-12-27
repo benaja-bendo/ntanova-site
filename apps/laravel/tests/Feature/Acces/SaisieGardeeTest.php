@@ -14,8 +14,8 @@ use Dom\HTMLElement;
 function saisieRendue(string $page, string $action, array $champs): array
 {
     $reponse = test()->from($page)->post($action, $champs);
-    // L'administration arrive sur le formulaire rouvert, pas en haut de la page.
-    $ancre = str_contains($action, '/admin/') ? '#saisie' : '';
+    // Un geste qui se relit ramène sur le formulaire rouvert, pas en haut de la page.
+    $ancre = str_contains($action, '/admin/') || str_ends_with($action, '/nommer') ? '#saisie' : '';
     $reponse->assertRedirect($page.$ancre);
     $document = HTMLDocument::createFromString(test()->get($page)->assertOk()->getContent(), LIBXML_NOERROR);
     $formulaire = $document->querySelector('main form[data-non-envoye]');
