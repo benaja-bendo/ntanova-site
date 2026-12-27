@@ -42,6 +42,13 @@ final class DeplacerSite
         }, 3);
     }
 
+    /** Déplacé depuis que cette page a été ouverte : dans cette école, ou dans une autre si rien n'est arrivé après. */
+    public function dejaDeplace(Campus $site, Institution $arrivee, int $version): bool
+    {
+        return $version < $site->page_version
+            && ($site->institution_id === $arrivee->id || $version < ($this->dernier($site->id)['version'] ?? 0));
+    }
+
     public function annuler(User $acteur, string $site, int $version, string $motif): void
     {
         $fait = $this->dernier($site);

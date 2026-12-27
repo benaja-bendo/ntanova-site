@@ -242,6 +242,20 @@ test('une page qui a changé pendant la relecture arrête le geste', function ()
     expect($site->fresh()->institution_id)->not->toBe($arrivee->id);
 });
 
+test('déplacé dans un onglet, le lieu se dit déjà déplacé dans l’autre, sans promettre ce qui avait été écrit', function (bool $ailleurs) {
+    [$site, $arrivee] = lieuMalRange();
+    $troisieme = Institution::factory()->create(['name' => 'Lycée du Troisième']);
+    $this->actingAs($agent = agentInterne('administrateur'))->withSession(preuveDeSecondFacteur($agent));
+    $url = route('admin.catalogue.deplacer', $site);
+    $relire = fn (Institution $ecole): array => ['relecture' => basename((string) $this->from(route('admin.catalogue.site', $site))
+        ->post($url, ['formulaire' => 'deplacer', 'ecole' => $ecole->id, 'version' => $site->page_version, 'motif' => 'Le panneau dit l’autre nom'])->headers->get('Location'))];
+    $onglets = [$relire($arrivee), $relire($ailleurs ? $troisieme : $arrivee)];
+    $this->post($url, $onglets[0])->assertSessionHasNoErrors();
+    $this->followingRedirects()->post($url, $onglets[1])->assertOk()->assertSeeText('Ce lieu a déjà été déplacé : il fait maintenant partie de « Institut de l’Arrivée ».')
+        ->assertDontSeeText('toujours là')->assertSeeText('Annuler le déplacement');
+    expect($site->fresh()->institution_id)->toBe($arrivee->id)->and(DB::table('publication_decisions')->where('campus_id', $site->id)->count())->toBe(1);
+})->with(['vers la même école' => false, 'vers une autre école' => true]);
+
 test('sans décider et publier, le serveur refuse, même par l’adresse directe', function (string $role) {
     [$site, $arrivee] = lieuMalRange();
     $agent = $role === 'ecole' ? SchoolMembership::factory()->create()->user : agentInterne($role);

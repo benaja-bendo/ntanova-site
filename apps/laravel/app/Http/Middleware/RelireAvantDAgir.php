@@ -16,9 +16,10 @@ use Symfony\Component\HttpFoundation\Response;
  */
 final class RelireAvantDAgir
 {
-    public const CHANGEE = 'Ça a changé entre-temps. Rien n’a été enregistré : ce que tu as écrit est toujours là. Relis, puis recommence.';
+    /** Aucune promesse sur ce qui a été écrit : il revient quand son formulaire existe encore, et l'écran le montre alors. */
+    public const CHANGEE = 'Ça a changé entre-temps. Rien n’a été enregistré. Relis, puis recommence si c’est encore utile.';
 
-    public const CHANGEE_POUR_VOUS = 'Ça a changé entre-temps. Rien n’a été enregistré : ce que vous avez écrit est toujours là. Relisez, puis recommencez.';
+    public const CHANGEE_POUR_VOUS = 'Ça a changé entre-temps. Rien n’a été enregistré. Relisez, puis recommencez si c’est encore utile.';
 
     /** @param Closure(Request): Response $next */
     public function handle(Request $request, Closure $next): Response

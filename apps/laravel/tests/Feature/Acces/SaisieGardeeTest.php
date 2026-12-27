@@ -195,6 +195,16 @@ test('une demande changée entre-temps se dit, et rend ce qui a été écrit', f
     $this->get($page)->assertOk()->assertSeeText('Ça a changé entre-temps.')->assertSee('Fonction non confirmée.</textarea>', false)->assertSee('name="revision" value="2"', false);
 });
 
+test('quand le formulaire n’existe plus, l’écran ne dit pas que ce qui a été écrit est là', function () {
+    $agent = agentInterne('gestionnaire_acces');
+    $this->actingAs($agent)->withSession(preuveDeSecondFacteur($agent));
+    $demande = RepresentationRequest::factory()->create();
+    $demande->forceFill(['revision' => 2, 'status' => 'retiree'])->save();
+    $page = route('admin.representation.index');
+    $this->from($page)->followingRedirects()->post(route('admin.representation.decider', $demande), ['formulaire' => $demande->id.'-refuser', 'revision' => 1, 'geste' => 'refuser', 'message' => 'Fonction non confirmée.'])
+        ->assertOk()->assertSeeText('Ça a changé entre-temps. Rien n’a été enregistré.')->assertDontSee('Fonction non confirmée.')->assertDontSeeText('toujours là');
+});
+
 test('ni mot de passe ni code ne reviennent après un refus', function () {
     $personne = User::factory()->create();
     $this->from('/login')->post('/login', ['email' => $personne->email, 'password' => 'Secret-de-test-42', 'code' => '123456'])->assertRedirect('/login');

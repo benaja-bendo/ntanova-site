@@ -23,7 +23,10 @@ final class FusionController extends Controller
     {
         abort_unless($request->user()->peutEnInterne('publier'), 403);
         $champs = $request->validate(['reste' => 'required|uuid', 'preuve' => 'required|string|size:64', 'choix' => 'nullable|array|max:200', 'choix.*' => 'in:reste,range', ...self::REGLES], self::MESSAGES);
-        $reste = Campus::query()->with('institution')->findOrFail($champs['reste']);
+        $reste = Campus::query()->with('institution')->find($champs['reste']);
+        if ($reste === null) {
+            return self::dejaRangee($champs['reste']);
+        }
         $choix = $champs['choix'] ?? [];
         $agir = fn () => $action->handle($request->user(), $site->id, $reste->id, $champs['preuve'], $choix, $champs['motif']);
         if ($page = Relecture::demander($request, $agir, fn () => $action->consequence($site->load('institution'), $reste, $choix, $request->user()->voitContactsPrives()))) {
@@ -33,6 +36,15 @@ final class FusionController extends Controller
 
         // Le dossier de la fiche rangée n'existe plus : la suite est chez celle qui reste.
         return to_route('admin.catalogue.site', $reste)->with('status', 'C’est fait. Une seule fiche reste : celle-ci.');
+    }
+
+    /** L'une des deux fiches a été rangée depuis un autre onglet : le dire, chez celle qui reste. */
+    public static function dejaRangee(string $rangee): RedirectResponse
+    {
+        $suite = FusionnerBrouillons::suite($rangee);
+        abort_if($suite === null, 404);
+
+        return to_route('admin.catalogue.site', $suite)->with('status', 'C’est déjà fait : l’autre fiche a été rangée avec celle-ci. Rien d’autre n’a changé.');
     }
 
     public function annuler(Request $request, Campus $site, FusionnerBrouillons $action): RedirectResponse

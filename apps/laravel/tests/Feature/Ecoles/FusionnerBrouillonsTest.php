@@ -270,6 +270,30 @@ test('l’écran compare, la relecture redit tout, et l’ancienne adresse de la
     ouvrirEnInterne($agent, route('admin.historique', ['site' => $range->id]))->assertOk()->assertSeeText('Fiche rangée')->assertSeeText('Fiche ressortie');
 });
 
+test('confirmée dans un onglet, la fusion se dit déjà faite dans l’autre, dans un sens comme dans l’autre', function (bool $inverse) {
+    [$range, $reste] = deuxFiches();
+    $this->actingAs($agent = agentInterne('administrateur'))->withSession(preuveDeSecondFacteur($agent));
+    $relire = function (Campus $a, Campus $b): array {
+        $champs = ['formulaire' => 'fusionner', 'reste' => $b->id, 'preuve' => app(ComparerFiches::class)->handle($a, $b, true)['preuve'], 'choix' => ['nom' => 'reste'], 'motif' => 'Même directrice'];
+        $cle = basename((string) $this->from(route('admin.catalogue.site', $a))->post(route('admin.catalogue.fusionner', $a), $champs)->headers->get('Location'));
+
+        return [route('admin.catalogue.fusionner', $a), ['relecture' => $cle]];
+    };
+    $onglets = [$relire($range, $reste), $inverse ? $relire($reste, $range) : $relire($range, $reste)];
+    $this->post(...$onglets[0])->assertRedirect(route('admin.catalogue.site', $reste));
+    $avant = etatDeLaBase();
+    $this->followingRedirects()->post(...$onglets[1])->assertOk()->assertSeeText('C’est déjà fait : l’autre fiche a été rangée avec celle-ci. Rien d’autre n’a changé.')->assertSeeText('Annuler la fusion');
+    expect(etatDeLaBase())->toEqual($avant)->and(DB::table('publication_decisions')->where('action', FusionnerBrouillons::FAIT)->count())->toBe(1);
+})->with(['le même geste' => false, 'le geste inverse' => true]);
+
+test('une fiche déjà rangée ne dit rien à qui ne peut pas la réunir', function (string $role) {
+    [$range, $reste] = deuxFiches();
+    fusionner($range, $reste);
+    $this->actingAs($agent = agentInterne($role))->withSession(preuveDeSecondFacteur($agent));
+    $reponse = $this->post(route('admin.catalogue.fusionner', $range), ['relecture' => str_repeat('A', 24)]);
+    expect($reponse->getStatusCode())->toBeIn([403, 404])->and((string) $reponse->headers->get('Location').$reponse->getContent())->not->toContain($reste->id);
+})->with(['relecteur', 'decideur', 'publication', 'relais']);
+
 test('sans décider et publier, aucune fusion, même par l’adresse directe', function (string $role) {
     [$range, $reste] = deuxFiches();
     $agent = $role === 'ecole' ? SchoolMembership::factory()->create()->user : agentInterne($role);

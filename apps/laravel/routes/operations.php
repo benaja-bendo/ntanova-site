@@ -64,7 +64,12 @@ Route::middleware(['auth', 'verified', 'administration:decider', 'throttle:60,1'
     Route::prefix('/admin/catalogue/sites/{site}')->whereUuid('site')->controller(FusionController::class)->group(function () {
         Route::get('/photos/{media}', 'photo')->whereUuid('media')->name('admin.catalogue.photo');
         Route::middleware('relire')->prefix('/fusionner')->name('admin.catalogue.fusionner')->group(function () {
-            Route::post('/', 'fusionner');
+            // Avant le contrôleur : la fiche rangée ne se trouve plus. Sans les deux droits, rien ne se dit.
+            Route::post('/', 'fusionner')->missing(function (Request $request): RedirectResponse {
+                abort_unless($request->user()?->peutEnInterne('decider') && $request->user()->peutEnInterne('publier'), 404);
+
+                return FusionController::dejaRangee((string) $request->route('site'));
+            });
             Route::post('/annuler', 'annuler')->name('.annuler');
         });
     });

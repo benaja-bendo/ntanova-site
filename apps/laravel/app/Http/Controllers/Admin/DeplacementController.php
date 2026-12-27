@@ -19,6 +19,13 @@ final class DeplacementController extends Controller
         abort_unless($request->user()->peutEnInterne('publier'), 403);
         $champs = $request->validate(['ecole' => 'required|uuid', ...self::REGLES], self::MESSAGES);
         $arrivee = Institution::query()->findOrFail($champs['ecole']);
+        if ($action->dejaDeplace($site, $arrivee, (int) $champs['version'])) {
+            $dit = 'Ce lieu a déjà été déplacé : il fait maintenant partie de « '.$site->institution->name.' ». ';
+            $dossier = $this->dossier($request, $site);
+
+            return $site->institution_id === $arrivee->id ? $dossier->with('status', $dit.'Rien d’autre n’a changé.')
+                : $dossier->withErrors(['demande' => $dit.'Rien de plus n’a été enregistré.']);
+        }
         $agir = fn () => $action->handle($request->user(), $site->id, $arrivee->id, (int) $champs['version'], $champs['motif']);
         if ($page = Relecture::demander($request, $agir, fn () => $action->consequence($site->load('institution'), $arrivee))) {
             return $page;
