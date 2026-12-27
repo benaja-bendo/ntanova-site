@@ -282,6 +282,20 @@ test('sans décider et publier, aucune fusion, même par l’adresse directe', f
     expect(fn () => fusionner($range, $reste, [], $agent))->toThrow(HttpException::class)->and($range->fresh()->trashed())->toBeFalse();
 })->with(['relecteur', 'decideur', 'publication', 'gestionnaire_acces', 'assistance', 'relais', 'ecole']);
 
+test('une ancienne visite de relais restée ouverte ne bloque pas la fusion : ni effacée, ni close, et l’annulation la laisse', function () {
+    [$range, $reste] = deuxFiches();
+    $agent = agentInterne('administrateur');
+    $relais = agentInterne('relais');
+    RelayMission::query()->forceCreate(['relay_id' => $relais->id, 'campus_id' => $range->id, 'title' => 'Vérifier le lieu', 'city' => 'Pointe-Noire', 'amount_xaf' => 500, 'status' => 'ouverte', 'assigned_by' => $agent->id]);
+    $lire = fn (): array => array_map(fn (string $table): string => DB::table($table)->orderBy('id')->get()->toJson(), ['relay_missions', 'relay_payout_credits', 'relay_payout_transfers']);
+    $avant = $lire();
+    fusionner($range, $reste, [], $agent);
+    expect($range->fresh()->trashed())->toBeTrue()->and($lire())->toBe($avant);
+    ouvrirEnInterne($agent, route('admin.relais.voir', $relais))->assertOk();
+    app(FusionnerBrouillons::class)->annuler($agent, $reste->id, $reste->fresh()->page_version, 'Deux écoles');
+    expect($range->fresh()->trashed())->toBeFalse()->and($lire())->toBe($avant);
+});
+
 /** La fiche rangée garde ses demandes terminées : aucun écran de l'administration ne doit buter sur elle. */
 test('les écrans qui listent d’anciennes demandes s’ouvrent encore après une fusion', function () {
     [$range, $reste] = deuxFiches();

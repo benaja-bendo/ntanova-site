@@ -129,7 +129,6 @@ dataset('ce qui bloque', [
         'target_key' => CampusMedia::factory()->create(['campus_id' => null, 'institution_id' => $s->institution_id, 'kind' => 'logo', 'retired_at' => now()])->id]), 'ce retrait protège toute l’école de départ'],
     'une demande pour représenter le lieu' => [fn (Campus $s, Institution $a) => RepresentationRequest::factory()->create(['campus_id' => $s->id]), 'demande à représenter ce lieu'],
     'une demande d’aide ouverte' => [fn (Campus $s, Institution $a) => AccessCase::factory()->create(['campus_id' => $s->id, 'topic' => 'acces']), 'Une demande d’aide'],
-    'une visite confiée à un relais' => [fn (Campus $s, Institution $a) => visiteConfiee($s), 'Un relais doit encore visiter'],
     'le même lieu déjà dans l’école d’arrivée' => [fn (Campus $s, Institution $a) => Campus::factory()->create(['institution_id' => $a->id] + $s->only(['label', 'city', 'district'])), 'peut-être la même fiche en double'],
 ]);
 
@@ -156,6 +155,18 @@ test('chaque blocage arrête le geste, et la simulation le dit avec la même phr
         ->and($site->fresh()->institution_id)->toBe($site->institution_id)
         ->and(DB::table('publication_decisions')->where('action', 'deplacer')->exists())->toBeFalse();
 })->with('ce qui bloque');
+
+test('une ancienne visite de relais restée ouverte ne bloque pas : elle suit le lieu, telle quelle', function () {
+    [$site, $arrivee] = lieuMalRange();
+    $visite = visiteConfiee($site);
+    app(GererPaieRelais::class)->ajouterGain($agent = agentInterne('administrateur'), ['relay_id' => $visite->relay_id, 'amount_xaf' => 1500, 'earned_on' => '2026-01-05', 'reason' => 'Relevé fictif']);
+    [$ligne, $argent] = [DB::table('relay_missions')->get()->toJson(), personnesEtArgent()];
+    $lu = app(SimulerOperationStructurelle::class)->simuler($site, 'transferer_site', $arrivee);
+    expect(app(BlocagesDeSite::class)->deplacement($site, $arrivee))->toBe([])->and($lu['risques'])->toBe([])->and($lu['objets_touches']['missions_liees'])->toBe(1);
+    deplacer($site, $arrivee, $agent);
+    expect($site->fresh()->institution_id)->toBe($arrivee->id)->and(DB::table('relay_missions')->get()->toJson())->toBe($ligne)->and(personnesEtArgent())->toBe($argent);
+    ouvrirEnInterne($agent, route('admin.relais.voir', $visite->relay_id))->assertOk();
+});
 
 test('une photo retirée d’urgence ne bloque que si l’école de départ garde un autre lieu', function () {
     [$site, $arrivee] = lieuMalRange();

@@ -17,7 +17,6 @@ use App\Models\PageConfirmation;
 use App\Models\ProgramProposal;
 use App\Models\PublicationAgreement;
 use App\Models\PublicRequest;
-use App\Models\RelayMission;
 use App\Models\RepresentationRequest;
 use App\Models\SchoolInvitation;
 use App\Models\SchoolMembership;
@@ -79,7 +78,6 @@ final class BlocagesDeSite
             $this->retraits($site, $restants->exists()) ? 'Une photo, un logo ou un mot a été retiré d’urgence ici : ce retrait protège toute l’école de départ.' : null,
             RepresentationRequest::query()->ouvertes()->where('campus_id', $site->id)->exists() ? 'Quelqu’un demande à représenter ce lieu : réponds d’abord.' : null,
             AccessCase::query()->where('campus_id', $site->id)->whereIn('status', AccessCase::OUVERTES)->exists() ? 'Une demande d’aide sur un accès à ce lieu attend une réponse.' : null,
-            RelayMission::query()->where('campus_id', $site->id)->where('status', 'ouverte')->exists() ? 'Un relais doit encore visiter ce lieu : attends sa visite, ou annule-la.' : null,
         ]));
     }
 
@@ -147,7 +145,6 @@ final class BlocagesDeSite
             PublicRequest::query()->where('campus_id', $site->id)->where('kind', 'retrait')->whereNull('closed_at')->exists() ? 'Une demande de retrait attend encore une réponse.' : null,
             RepresentationRequest::query()->ouvertes()->where('campus_id', $site->id)->exists() ? 'Quelqu’un demande à représenter ce lieu : réponds d’abord.' : null,
             AccessCase::query()->where('campus_id', $site->id)->whereIn('status', AccessCase::OUVERTES)->exists() ? 'Une demande d’aide sur un accès attend une réponse.' : null,
-            RelayMission::query()->where('campus_id', $site->id)->where('status', 'ouverte')->exists() ? 'Un relais doit encore visiter ce lieu.' : null,
         ]));
     }
 
