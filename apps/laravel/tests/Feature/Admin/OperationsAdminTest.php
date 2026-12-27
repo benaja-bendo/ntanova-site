@@ -3,47 +3,12 @@
 use App\Enums\Role;
 use App\Models\Campus;
 use App\Models\Institution;
-use App\Models\RelayMission;
 use App\Models\RelayPayoutCredit;
 use App\Models\RelayPayoutTransfer;
 use App\Models\SchoolMembership;
 use App\Models\SchoolReport;
 use App\Models\User;
 use Illuminate\Support\Str;
-
-test('missions des relais : une mission terminée crédite le solde, une mission impossible ne se paie pas', function () {
-    $decideur = agentInterne('decideur');
-    $relais = User::factory()->create();
-    Role::Relais->preparer();
-    $relais->assignRole(Role::Relais->value);
-
-    $this->actingAs($decideur)->withSession(preuveDeSecondFacteur($decideur));
-    $this->post(route('admin.missions.confier'), [
-        'relay_id' => $relais->id,
-        'city' => 'Pointe-Noire',
-        'sector' => 'Tié-Tié',
-        'title' => 'Vérifier l’enseigne du lycée',
-        'amount_xaf' => 1000,
-    ])->assertRedirect(route('admin.missions.index'));
-
-    $mission = RelayMission::sole();
-    $this->post(route('admin.missions.clore', $mission), ['status' => 'terminee', 'note' => 'Photo reçue'])
-        ->assertRedirect(route('admin.missions.index'));
-    expect($mission->refresh()->status)->toBe('terminee')
-        ->and(RelayPayoutCredit::query()->where('relay_id', $relais->id)->sum('amount_xaf'))->toEqual(1000);
-
-    // Une deuxième mission marquée "impossible" ne crédite rien
-    $this->post(route('admin.missions.confier'), [
-        'relay_id' => $relais->id,
-        'city' => 'Pointe-Noire',
-        'title' => 'Contrôle entrée fermée',
-        'amount_xaf' => 500,
-    ])->assertRedirect();
-    $m2 = RelayMission::query()->whereKeyNot($mission->id)->sole();
-    $this->post(route('admin.missions.clore', $m2), ['status' => 'impossible', 'note' => 'Portail clos'])
-        ->assertRedirect();
-    expect(RelayPayoutCredit::query()->where('relay_id', $relais->id)->sum('amount_xaf'))->toEqual(1000);
-});
 
 test('paie relais : solde = gagné moins versé, aucune avance, annulations avec motif', function () {
     $decideur = agentInterne('decideur');

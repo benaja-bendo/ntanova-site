@@ -57,7 +57,7 @@ final class GererPaieRelais
         $jour = now('Africa/Brazzaville')->toDateString();
         $donnees = Validator::make($champs, [
             'relay_id' => ['required', 'uuid'],
-            'kind' => ['nullable', 'in:releve,mission,hors_application'],
+            'kind' => ['nullable', 'in:releve,hors_application'],
             'source_id' => ['nullable', 'uuid'],
             'amount_xaf' => ['required', 'integer', 'min:1', 'max:10000000'],
             'earned_on' => ['required', 'date_format:Y-m-d', 'before_or_equal:'.$jour],
