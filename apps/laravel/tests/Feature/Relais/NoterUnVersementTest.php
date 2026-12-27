@@ -23,14 +23,19 @@ beforeEach(function () {
     $this->champs = fn (string $montant, array $plus = []): array => ['relay_id' => $this->lou->id, 'amount_xaf' => $montant, 'paid_on' => '2026-12-26'] + $plus;
     $this->envoyer = fn (array $champs) => $this->from($this->page)->followingRedirects()->post(route('admin.paie.versements.enregistrer'), $champs)->assertOk();
     // Ce que la page de confirmation renverra, tel qu'elle l'écrit.
-    $this->caches = function ($page): array {
+    $this->lireCaches = function ($page, string $formulaire): array {
         $champs = [];
-        foreach (HTMLDocument::createFromString($page->getContent(), LIBXML_NOERROR)->querySelectorAll('#versement input[type=hidden]') as $champ) {
+        foreach (HTMLDocument::createFromString($page->getContent(), LIBXML_NOERROR)->querySelectorAll($formulaire.' input[type=hidden]') as $champ) {
             $champs[$champ->getAttribute('name')] = $champ->getAttribute('value');
         }
 
-        return $champs + ['confirme' => '1'];
+        return $champs;
     };
+    $this->caches = fn ($page): array => ($this->lireCaches)($page, '#versement') + ['confirme' => '1'];
+    // Le formulaire d'un gain, tel qu'un onglet ouvert maintenant l'enverra.
+    $this->ongletDuGain = fn (string $montant, string $travail): array => ['amount_xaf' => $montant, 'earned_on' => '2026-12-20', 'reason' => $travail]
+        + ($this->lireCaches)($this->get($this->page)->assertOk(), 'form[action$="/gains"]');
+    $this->ajouter = fn (array $champs) => $this->from($this->page)->followingRedirects()->post(route('admin.paie.gains.ajouter'), $champs)->assertOk();
 });
 
 it('redit le montant, le jour et ce qu’il restera avant de noter', function () {
@@ -49,6 +54,12 @@ it('redit le montant, le jour et ce qu’il restera avant de noter', function ()
     $this->paie->annulerVersement($this->agent, RelayPayoutTransfer::sole()->id, 'Erreur de numéro');
     ($this->envoyer)($confirme)->assertSeeText('Ce formulaire a déjà servi');
     $this->assertDatabaseCount('relay_payout_transfers', 1);
+});
+
+it('la relecture redit le numéro de transaction saisi, et rien quand il manque', function () {
+    ($this->gagner)(3500);
+    ($this->envoyer)(($this->champs)('2000', ['reference' => 'TEST-001']))->assertSeeText('Numéro de la transaction : TEST-001');
+    ($this->envoyer)(($this->champs)('2000'))->assertSeeText('Confirmer ce versement')->assertDontSeeText('Numéro de la transaction');
 });
 
 it('refuse plus que le reste, et garde la saisie', function () {
@@ -100,6 +111,25 @@ it('un gain hors de l’application s’ajoute une seule fois, et jamais à la p
         $this->from($this->page)->post(route('admin.paie.gains.ajouter'), $champs)->assertRedirect($this->page)->assertSessionHasNoErrors();
     }
     expect(RelayPayoutCredit::sole())->kind->toBe('hors_application')->source_id->toBeNull()->amount_xaf->toBe(1500);
+});
+
+it('le même gain envoyé depuis deux onglets ne compte qu’une fois', function () {
+    [$premier, $second] = [($this->ongletDuGain)('200', 'Relevé refait'), ($this->ongletDuGain)('200', 'Relevé refait')];
+    ($this->ajouter)($premier)->assertSeeText("200\u{A0}FCFA ajoutés");
+    ($this->ajouter)($second)->assertSeeText("Le reste a changé pendant ta lecture : il est de 200\u{A0}FCFA.")->assertSee('value="Relevé refait"', false);
+    expect(RelayPayoutCredit::sole()->amount_xaf)->toBe(200);
+});
+
+it('un gain identique retapé se confirme ; un autre gain passe tout de suite', function () {
+    ($this->ajouter)(($this->ongletDuGain)('200', 'Relevé refait'));
+    // Après un retour du navigateur, la page est fraîche : seul le gain déjà noté peut prévenir.
+    $encore = ($this->ongletDuGain)('200', 'relevé refait ');
+    ($this->ajouter)($encore)->assertSeeText('Tu as déjà noté ce gain')->assertSee('name="autre_gain"', false);
+    $this->assertDatabaseCount('relay_payout_credits', 1);
+
+    ($this->ajouter)(['autre_gain' => '1'] + $encore)->assertSeeText('ajoutés');
+    ($this->ajouter)(($this->ongletDuGain)('200', 'Trois contacts'))->assertSeeText('ajoutés')->assertDontSee('name="autre_gain"', false);
+    expect($this->paie->solde($this->lou->id)['gagne'])->toBe(600);
 });
 
 it('une fois soldé, mène au prochain relais à payer', function () {

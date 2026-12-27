@@ -44,9 +44,14 @@
             @csrf
             <input type="hidden" name="relay_id" value="{{ $relais->id }}">
             <input type="hidden" name="envoi" value="{{ Str::uuid7() }}">
+            <input type="hidden" name="reste_lu" value="{{ $relais->reste }}">
             <x-ui.champ nom="amount_xaf" id="gain-montant" libelle="Montant gagné, en FCFA" inputmode="numeric" maxlength="12" required :fautif="old('earned_on') !== null" :value="old('earned_on') !== null ? old('amount_xaf') : ''"/>
             <x-ui.champ nom="earned_on" libelle="Date du travail" type="date" :max="$jour" required :value="old('earned_on', $jour)"/>
             <x-ui.champ nom="reason" libelle="Travail fait" aide="Pour toi : le relais ne lit aucun montant ni cette phrase." maxlength="160" required :value="old('reason')"/>
+            @error('autre_gain')
+                <p class="erreur" role="alert" id="faute-autre-gain">{{ $message }}</p>
+                <label><input type="checkbox" name="autre_gain" value="1" required aria-describedby="faute-autre-gain"> C’est un autre gain, à ajouter aussi</label>
+            @enderror
             <x-ui.bouton second>Ajouter ce gain</x-ui.bouton>
         </form>
     </details>

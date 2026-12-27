@@ -6,6 +6,8 @@
     <section class="dossier" aria-labelledby="titre-versement" id="versement">
         <h2 id="titre-versement">Confirmer ce versement</h2>
         <p><strong>{{ FraisPublics::argent($prevu['montant']) }} à {{ $relais->name }}, le {{ Enseignement::date($prevu['jour']) }}.</strong><br>
+            @if ($prevu['reference'])Numéro de la transaction : {{ $prevu['reference'] }}.<br>
+            @endif
             Il restera {{ FraisPublics::argent($prevu['reste'] - $prevu['montant']) }}.</p>
         @if ($prevu['deja'])<p class="attention">Tu as déjà noté ce montant pour ce jour-là. Continue seulement si c’est un autre versement.</p>@endif
         <form method="post" action="{{ route('admin.paie.versements.enregistrer') }}" class="actions">

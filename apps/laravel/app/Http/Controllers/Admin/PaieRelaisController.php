@@ -23,7 +23,7 @@ final class PaieRelaisController extends Controller
 
     public function ajouterGain(Request $request, GererPaieRelais $paie): RedirectResponse
     {
-        $gain = $paie->ajouterGain($request->user(), $this->lire($request, ['relay_id', 'amount_xaf', 'earned_on', 'reason', 'envoi']));
+        $gain = $paie->ajouterGain($request->user(), $this->lire($request, ['relay_id', 'amount_xaf', 'earned_on', 'reason', 'envoi', 'reste_lu', 'autre_gain']));
 
         return $this->revenir($gain->relay_id, FraisPublics::argent($gain->amount_xaf).' ajoutés à ce qu’il a gagné.');
     }

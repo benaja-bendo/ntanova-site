@@ -63,6 +63,8 @@ final class GererPaieRelais
             'earned_on' => ['required', 'date_format:Y-m-d', 'before_or_equal:'.$jour],
             'reason' => ['required', 'string', 'min:2', 'max:160'],
             'envoi' => ['nullable', 'uuid'],
+            'reste_lu' => ['nullable', 'integer'],
+            'autre_gain' => ['nullable', 'boolean'],
         ], self::MONTANT + [
             'earned_on.required' => 'Indique la date du travail.',
             'earned_on.date_format' => 'Indique la date du travail.',
@@ -81,6 +83,12 @@ final class GererPaieRelais
                 $meme = $deja->relay_id === $donnees['relay_id'] && $deja->amount_xaf === (int) $donnees['amount_xaf'] && $deja->cancelled_at === null;
 
                 return $meme ? $deja : throw ValidationException::withMessages(['amount_xaf' => self::DEJA_SERVI]);
+            }
+            if (isset($donnees['reste_lu'])) {
+                $this->refuserResteChange((int) $donnees['reste_lu'], $this->solde($donnees['relay_id'])['solde'], 'Relis avant d’ajouter ce gain.');
+                if (! ($donnees['autre_gain'] ?? false) && $this->gainIdentique($donnees)) {
+                    throw ValidationException::withMessages(['autre_gain' => 'Tu as déjà noté ce gain : même montant, même jour, même travail.']);
+                }
             }
 
             return $this->enregistrerGainInterne(
@@ -151,8 +159,8 @@ final class GererPaieRelais
             }
             $reste = $this->solde($relais->id)['solde'];
             $this->refuserAvance((int) $donnees['amount_xaf'], $reste);
-            if (isset($donnees['reste_lu']) && (int) $donnees['reste_lu'] !== $reste) {
-                throw ValidationException::withMessages(['amount_xaf' => 'Le reste a changé pendant ta lecture : il est de '.FraisPublics::argent($reste).'. Relis avant de noter.']);
+            if (isset($donnees['reste_lu'])) {
+                $this->refuserResteChange((int) $donnees['reste_lu'], $reste, 'Relis avant de noter.');
             }
 
             $versement = new RelayPayoutTransfer;
@@ -245,6 +253,22 @@ final class GererPaieRelais
             'paid_on.before_or_equal' => 'La date du versement ne peut pas être dans le futur.',
             'reference.max' => 'Le numéro de transaction doit tenir en :max caractères.',
         ])->validate();
+    }
+
+    /** La page portait un reste : s'il n'est plus le même, une autre écriture est passée depuis, peut-être celle-ci. */
+    private function refuserResteChange(int $lu, int $reste, string $suite): void
+    {
+        if ($lu !== $reste) {
+            throw ValidationException::withMessages(['amount_xaf' => 'Le reste a changé pendant ta lecture : il est de '.FraisPublics::argent($reste).'. '.$suite]);
+        }
+    }
+
+    /** @param array<string,mixed> $donnees */
+    private function gainIdentique(array $donnees): bool
+    {
+        return RelayPayoutCredit::query()->actifs()->where('kind', 'hors_application')->where('relay_id', $donnees['relay_id'])
+            ->where('amount_xaf', $donnees['amount_xaf'])->whereDate('earned_on', $donnees['earned_on'])
+            ->whereRaw('lower(reason) = ?', [mb_strtolower(trim($donnees['reason']))])->exists();
     }
 
     private function refuserAvance(int $montant, int $reste): void
