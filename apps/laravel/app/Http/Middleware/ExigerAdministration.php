@@ -13,6 +13,9 @@ class ExigerAdministration
     /** Clé de session : compte et heure du dernier second facteur réussi. */
     public const CLE_SESSION = 'second_facteur_verifie';
 
+    /** Vrai quand la personne peut ouvrir l'accueil de l'administration : la page de refus le lit sans interroger la base. */
+    public const PEUT_ENTRER = 'peut_entrer_en_administration';
+
     /** Durée stricte maximale d’une session d’administration (2 heures), indépendante de la session longue. */
     public const DUREE_MAX_MINUTES = 120;
 
@@ -29,9 +32,11 @@ class ExigerAdministration
     {
         $compte = $request->user();
 
-        if (! $compte instanceof User || ! $compte->peutEnInterne('entrer') || ! $compte->peutEnInterne($geste)) {
+        if (! $compte instanceof User || ! $compte->peutEnInterne('entrer')) {
             abort(403);
         }
+        $request->attributes->set(self::PEUT_ENTRER, true);
+        abort_unless($compte->peutEnInterne($geste), 403);
 
         if (! $compte->hasEnabledTwoFactorAuthentication()) {
             return redirect()->route('mon-compte')

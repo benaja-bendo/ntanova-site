@@ -1,14 +1,17 @@
+@use('App\Http\Middleware\ExigerAdministration')
 {{-- Sans session ni base : cette page doit tenir quand le reste échoue. Elle ne lit que l'adresse demandée. --}}
 @php
     $code = $exception->getStatusCode();
     $racine = rtrim(route('accueil'), '/');
     $hotes = config('espaces.hotes') ?: [];
 
-    // L'espace où la personne se trouvait, sans dire si elle y a droit.
+    // L'espace où la personne se trouvait. Après un refus, seulement s'il s'ouvre pour elle : l'espace relais refuse d'un bloc,
+    // l'administration l'a noté en passant, et l'entrée des écoles accueille tout compte.
+    $refus = $code === 403;
     $espace = match (true) {
         request()->getHost() === ($hotes['ecole'] ?? null) => [route('ecole.entree'), 'Retour à mes écoles'],
-        request()->getHost() === ($hotes['relais'] ?? null), request()->is('relais', 'relais/*') => [route('relais'), 'Retour à l’espace relais'],
-        request()->is('admin', 'admin/*') => [route('admin'), 'Retour à l’administration'],
+        request()->getHost() === ($hotes['relais'] ?? null), request()->is('relais', 'relais/*') => $refus ? null : [route('relais'), 'Retour à l’espace relais'],
+        request()->is('admin', 'admin/*') => $refus && ! request()->attributes->get(ExigerAdministration::PEUT_ENTRER) ? null : [route('admin'), 'Retour à l’administration'],
         request()->is('mon-ecole/*', 'mon-compte', 'mon-compte/*')
             || request()->routeIs('ecole.*', 'equipe.*', 'fonctions.*', 'accords.*', 'horaires.*', 'promoteur.*') => [route('mon-compte'), 'Retour à mon compte'],
         default => null,

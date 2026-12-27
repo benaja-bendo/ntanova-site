@@ -5,6 +5,7 @@ use App\Actions\Pages\PublierBrouillon;
 use App\Enums\Role;
 use App\Models\Campus;
 use App\Models\CampusCycle;
+use App\Models\SchoolMembership;
 use App\Models\User;
 use Dom\HTMLDocument;
 use Dom\HTMLElement;
@@ -69,9 +70,38 @@ it('refuse l’administration à un compte de relais, avec un autre chemin', fun
 
     $page = $this->actingAs($relais)->get(route('admin'))->assertForbidden()->assertSeeText('Accès refusé');
     expect(($this->boutons)($page))->toBe(['Ouvrir Mon compte' => route('mon-compte'), 'Voir les écoles' => route('annuaire').'/']);
-    // Plus loin dans l'administration, l'accueil reste proposé à qui peut l'ouvrir.
-    $this->get(route('admin.roles'))->assertForbidden()->assertSeeText('Retour à l’administration');
 });
+
+it('ne propose jamais, sur un refus, un bouton qui mène à un autre refus', function (Closure $compte, string $adresse, array $attendus) {
+    $personne = $compte();
+    $this->actingAs($personne)->withSession(preuveDeSecondFacteur($personne));
+    $boutons = ($this->boutons)($this->get($adresse)->assertForbidden()->assertSeeText('Accès refusé'));
+    expect(array_keys($boutons))->toBe($attendus);
+    foreach ($boutons as $bouton) {
+        expect($this->get($bouton)->getStatusCode())->toBeLessThan(400);
+    }
+})->with([
+    'une école dans l’administration' => [fn (): User => SchoolMembership::factory()->directeurDuSite(Campus::factory()->publiee()->create())->create()->user, '/admin/menu/publications', ['Ouvrir Mon compte', 'Voir les écoles']],
+    'un relais dans l’administration' => [fn (): User => tap(User::factory()->create(), function (User $relais): void {
+        Role::Relais->preparer();
+        $relais->assignRole(Role::Relais);
+    }), '/admin/fonctions', ['Ouvrir Mon compte', 'Voir les écoles']],
+    // L'accueil de l'administration reste proposé à qui peut l'ouvrir.
+    'un relecteur hors de ses droits' => [fn (): User => agentInterne('relecteur'), '/admin/fonctions', ['Ouvrir Mon compte', 'Retour à l’administration', 'Voir les écoles']],
+]);
+
+it('ne renvoie pas vers l’espace relais la personne qu’il refuse, mais garde le chemin de ses écoles', function (string $hote, array $attendus) {
+    config(['app.url' => 'https://ntanova.test', 'espaces.hotes' => ['site' => 'ntanova.test', 'ecole' => 'ecole.ntanova.test', 'relais' => 'relais.ntanova.test']]);
+    Route::domain('ecole.ntanova.test')->get('/', fn () => '')->name('ecole.entree');
+    Route::domain('relais.ntanova.test')->get('/', fn () => abort(403))->name('relais');
+    Route::domain($hote)->get('/_essai-refus', fn () => abort(403));
+    Route::getRoutes()->refreshNameLookups();
+
+    expect(array_keys(($this->boutons)($this->get('https://'.$hote.'/_essai-refus')->assertForbidden())))->toBe($attendus);
+})->with([
+    'relais' => ['relais.ntanova.test', ['Ouvrir Mon compte', 'Voir les écoles']],
+    'écoles' => ['ecole.ntanova.test', ['Ouvrir Mon compte', 'Retour à mes écoles', 'Voir les écoles']],
+]);
 
 it('ramène chacun dans son espace', function (string $adresse, string $libelle, string $retour) {
     $page = $this->get($adresse)->assertNotFound()->assertDontSee('role="search"', false);
