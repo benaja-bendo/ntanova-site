@@ -14,6 +14,8 @@
     a { font-weight: 700; color: var(--marque); text-decoration: underline; text-underline-offset: .2em; }
     strong, b { font-weight: 700; }
     summary, button { cursor: pointer; font-weight: 700; min-height: 2.75rem; }
+    /* Deux appuis rapprochés restent deux appuis : Safari n’agrandit pas la page. Écarter deux doigts marche toujours. */
+    a, button, summary, label { touch-action: manipulation; }
     summary { align-content: center; color: var(--marque); }
     [hidden] { display: none !important; }
     fieldset { min-width: 0; }

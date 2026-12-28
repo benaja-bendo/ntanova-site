@@ -57,6 +57,8 @@ const appuyer = (appareil, cible) => (appareil.doigt ? cible.tap() : cible.click
 /** Six réponses dont deux « J’aime » (téléphone, dossiers), puis la piste Informatique suivie. */
 async function suivreInformatique(page, appareil) {
   await appuyer(appareil, page.getByRole('button', { name: 'Répondre à six questions' }));
+  // Sinon Safari prend deux réponses rapprochées pour un double appui et agrandit la page.
+  assert.equal(await page.locator('[data-choix="oui"]').evaluate((b) => getComputedStyle(b).touchAction), 'manipulation');
   await repondre(page, ['oui', 'non', 'non', 'non', 'non', 'oui']);
   const retenues = await pistes(page);
   await page.evaluate(() => (window.gardee = true));
