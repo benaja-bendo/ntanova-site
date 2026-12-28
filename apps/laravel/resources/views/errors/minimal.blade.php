@@ -28,6 +28,9 @@
         $preparation => ['Cette préparation ne vaut plus', 'Rien n’a été publié : l’école a changé depuis cette préparation. Relisez-la, puis préparez une nouvelle publication.',
             [route('admin.catalogue.publier.voir', request()->route('site')), 'Préparer une nouvelle publication']],
         $code === 401 => ['Connexion fermée', 'Rien n’a été enregistré. Connectez-vous de nouveau, puis recommencez.', [$origine ?? route('login'), 'Se connecter']],
+        // Un lien reçu par courriel dont la signature a expiré : le compte n’est pas en cause.
+        $exception instanceof \Illuminate\Routing\Exceptions\InvalidSignatureException => ['Ce lien ne vaut plus', 'Il a expiré ou il est incomplet. Rien n’a changé : demandez un nouveau lien, puis ouvrez le dernier message reçu.',
+            [route('verification.notice'), 'Demander un nouveau lien']],
         $code === 403 => ['Accès refusé', 'Votre compte n’a pas accès à cette page. « Mon compte » montre vos espaces, et son menu permet de se déconnecter.', [route('mon-compte'), 'Ouvrir Mon compte']],
         $code === 404 => ['Page introuvable', $espace ? 'Cette adresse ne mène à aucune page, ou votre compte ne peut pas l’ouvrir.'
             : 'Cette adresse ne mène à aucune page. Cherchez l’école par son nom, sa ville ou son quartier.', null],

@@ -3,6 +3,7 @@
 use App\Actions\Pages\ChangerPublication;
 use App\Actions\Pages\PublierBrouillon;
 use App\Enums\Role;
+use App\Http\Requests\VerifierAdresse;
 use App\Models\Campus;
 use App\Models\CampusCycle;
 use App\Models\SchoolMembership;
@@ -174,4 +175,14 @@ it('dit de préparer une nouvelle publication quand l’école a été retirée 
 
     expect($site->fresh()->public_number)->toBeNull();
     $this->get($suite)->assertOk()->assertSee('id="preparer"', false);
+});
+
+it('dit qu’un lien expiré ne vaut plus, sans accuser le compte, et propose d’en demander un autre', function () {
+    $personne = User::factory()->unverified()->create();
+    $lien = VerifierAdresse::lien($personne);
+    $this->travel(2)->days();
+
+    $page = $this->actingAs($personne)->get($lien)->assertForbidden()->assertSeeText('Ce lien ne vaut plus')->assertDontSeeText('Accès refusé');
+    expect(($this->boutons)($page))->toHaveKey('Demander un nouveau lien', route('verification.notice'))
+        ->and($personne->fresh()->hasVerifiedEmail())->toBeFalse();
 });
