@@ -87,7 +87,8 @@ it('publie seul une couverture : cadrage d’abord, puis la fiche, la liste et l
     $partage = '/partage/photos/700306/'.$media->public_code.'.jpg';
     $html = $this->get($this->page)->assertOk()->assertSee('photo-couverture', false)->assertSee($images['apercu'])
         ->assertSee('property="og:image" content="'.url($partage).'"', false)->assertDontSee('Envoyée par le directeur')->getContent();
-    $this->get('/ecoles/?q=atelier')->assertOk()->assertSee($images['vignette']);
+    // Une façade se lit sur la fiche ; la liste garde un seul repère, le logo ou le dessin de la famille.
+    $this->get('/ecoles/?q=atelier')->assertOk()->assertDontSee($media->public_code);
     foreach (['grand' => [640, 480], 'apercu' => [640, 480], 'vignette' => [144, 144]] as $taille => $dimensions) {
         $octets = $this->get($images[$taille])->assertOk()->assertHeader('Content-Type', 'image/webp');
         $lu = $taille === 'vignette' ? $octets->getContent() : file_get_contents($octets->baseResponse->getFile()->getPathname());

@@ -27,23 +27,30 @@ final class ResultatPublic
             $lien .= '?classe='.$cyclePrecis;
         }
 
-        $embleme = self::embleme(array_keys($correspondances ?: $cycles));
+        // Le dessin suit ce que la ligne montre : la classe, le cours trouvé, le niveau cherché, sinon tout le site.
+        $embleme = self::embleme(match (true) {
+            (bool) $criteres->texte->classe => ['primaire'],
+            (bool) $site->getAttribute('cycle_cours') => [$site->getAttribute('cycle_cours')],
+            default => array_keys($correspondances ?: $cycles),
+        });
+        $logo = $site->getAttribute('logo') ? route('annuaire.media', [$site->public_number, $site->getAttribute('logo'), 'apercu'], false) : null;
 
-        return compact('url', 'localite', 'cycles', 'cyclePrecis', 'lien', 'embleme');
+        return compact('url', 'localite', 'cycles', 'cyclePrecis', 'lien', 'embleme', 'logo');
     }
 
     /**
-     * Le dessin d’une ligne sans photo, d’après les niveaux cherchés, sinon tous ceux du site. Un groupe scolaire qui a
-     * aussi un lycée technique reste une école.
+     * Le dessin d’une ligne sans logo. Un groupe scolaire qui a aussi un lycée technique reste une école ; sans niveau
+     * connu, rien ne dit que c’en est une.
      *
      * @param  list<string>  $cycles
-     * @return 'ecole'|'superieur'|'metier'
+     * @return 'ecole'|'superieur'|'metier'|'neutre'
      */
     public static function embleme(array $cycles): string
     {
         return match (true) {
+            $cycles === [] => 'neutre',
             in_array('superieur', $cycles, true) => 'superieur',
-            $cycles !== [] && ! array_diff($cycles, ['technique', 'autre_formation']) => 'metier',
+            ! array_diff($cycles, ['technique', 'autre_formation']) => 'metier',
             default => 'ecole',
         };
     }
@@ -82,7 +89,7 @@ final class ResultatPublic
                 'niveaux' => array_values($resume['cycles']), 'lettre' => Enseignement::niveau($cycles),
                 'lettres' => $lettres, 'type' => $site->getAttribute('statut'), 'cours' => $site->getAttribute('cours'), 'groupe' => $site->getAttribute('nom_groupe'),
                 'approximatif' => $precision['sorte'] !== 'releve', 'passage' => $site->surveyed_at?->toDateString(),
-                'niveau' => $niveau->value, 'embleme' => $resume['embleme'],
+                'niveau' => $niveau->value, 'embleme' => $resume['embleme'], 'logo' => $resume['logo'],
                 'preuveTexte' => $precision['texte'].($precision['sorte'] === 'approximatif' ? ' · Entrée à confirmer' : ''),
                 'page' => intdiv($index, 12) + 1,
             ],

@@ -34,7 +34,7 @@ final class AnnuaireController extends Controller
 
     private function chercher(Request $request, Criteres $criteres, ChercherSites $recherche, CorrigerRecherche $correction, LieuxPublics $localites, NiveauDePage $calcul, ProposerPistes $propositions): View|Response
     {
-        $paginer = fn (Criteres $lus) => $recherche->requete($lus)->avecVignette()->paginate(12)->onEachSide(1)->withPath(route('annuaire').'/')->appends($criteres->aPaginer());
+        $paginer = fn (Criteres $lus) => $recherche->requete($lus)->avecLogo()->paginate(12)->onEachSide(1)->withPath(route('annuaire').'/')->appends($criteres->aPaginer());
         $sites = $paginer($criteres);
         $relecture = $sites->total() ? null : $correction->relire($criteres);
         // L'adresse et le champ gardent les mots tapés ; les résultats suivent les mots retenus.
@@ -48,7 +48,7 @@ final class AnnuaireController extends Controller
         $filtres = $recherche->filtres();
         $autres = collect();
         if ($sites->onFirstPage() && $lus->texte->langues() && ! in_array('bilingue', $lus->texte->mots, true)) {
-            $autres = $recherche->requete($lus, true)->avecVignette()->whereNotIn('campuses.id', $sites->getCollection()->modelKeys())->limit(4)->get();
+            $autres = $recherche->requete($lus, true)->avecLogo()->whereNotIn('campuses.id', $sites->getCollection()->modelKeys())->limit(4)->get();
         }
         $niveaux = $calcul->pour([...$sites->items(), ...$autres]);
         $possibles = $relecture->possibles ?? [];

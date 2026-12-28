@@ -181,7 +181,8 @@ it('dessine le genre d’établissement sur chaque ligne, sur la carte comme dan
     'des cours de langues' => [['autre_formation'], '', 'metier'],
     'un groupe scolaire avec un lycée technique' => [['college', 'lycee', 'technique'], '', 'ecole'],
     'le même, cherché pour le technique' => [['college', 'lycee', 'technique'], '&niveau=T', 'metier'],
-    'des niveaux inconnus' => [[], '', 'ecole'],
+    'le même, cherché pour une classe' => [['primaire', 'superieur'], '&niveau=P', 'ecole'],
+    'des niveaux inconnus' => [[], '', 'neutre'],
 ]);
 
 it('propose, sans rien élargir seule, de garder le lieu ou la matière, avec le nombre que chaque lien ouvre', function () {

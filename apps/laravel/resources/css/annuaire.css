@@ -44,12 +44,15 @@
 /* Une ligne par lieu : trois cibles séparées, aucun trou quand un renseignement manque. */
 .lignes-ecoles { margin-top: .6rem; border-top: 1px solid var(--trait); }
 .ligne-ecole { display: grid; grid-template-columns: auto minmax(0,1fr) auto; gap: .25rem 1rem; align-items: start; padding-block: 1.1rem; border-bottom: 1px solid var(--trait); scroll-margin-top: 1rem; }
-.ligne-ecole > :is(.rond-ecole,.embleme) { margin-top: .15rem; }
+.ligne-ecole > :is(.logo-ligne,.embleme) { margin-top: .15rem; }
 .embleme { flex: none; display: grid; place-items: center; width: 3.3rem; aspect-ratio: 1; border-radius: 50%; background: #e4efdf; color: #174e3c; }
-.embleme svg { width: 60%; }
+.embleme svg { width: 60%; overflow: visible; }
 .embleme[data-embleme=superieur] { background: #e6edf2; color: #1e4260; }
 .embleme[data-embleme=metier] { background: #f9ecd4; color: #75301e; }
-.ligne-ecole > .avec-photo { --diametre: 3.5rem; }
+.embleme[data-embleme=neutre] { background: #eeece2; color: #4c5b53; }
+/* Un logo garde sa forme : jamais coupé, jamais étiré, jamais animé. */
+.logo-ligne { flex: none; display: grid; width: 3.3rem; aspect-ratio: 1; padding: .2rem; border: 1px solid #e3e1d6; border-radius: .55rem; background: white; }
+.logo-ligne img { width: 100%; height: 100%; object-fit: contain; }
 .ligne-corps { display: grid; justify-items: start; gap: .2rem; min-width: 0; }
 .ligne-ecole h3 { font: 650 1.3rem/1.2 var(--police-titre); letter-spacing: -.025em; text-wrap: pretty; }
 .vitrine .ligne-ecole h3 a { color: var(--texte); display: inline-block; padding-block: .3rem; font-weight: inherit; }
@@ -121,7 +124,7 @@
     .en-carte .an-resultats > .exploration { grid-column: 1; grid-row: span 4; position: sticky; top: .75rem; }
     .en-carte .an-resultats > .exploration ~ * { grid-column: 2; }
     .en-carte .an-resultats > .lignes-ecoles { margin-top: 1rem; }
-    .en-carte .embleme, .en-carte .avec-photo { width: 2.75rem; --diametre: 2.75rem; }
+    .en-carte :is(.embleme,.logo-ligne) { width: 2.75rem; }
     .en-carte .exploration[data-sans-carte], .en-carte .exploration[data-sans-carte] ~ * { grid-column: 1/-1; position: static; }
 }
 @media (max-width: 61rem) {
@@ -150,7 +153,8 @@
     .an-barre .lien-icone { font-size: .94rem; }
     .an-resultats { padding-top: .6rem; }
     .ligne-ecole { gap: .25rem .65rem; padding-block: .85rem; }
-    .embleme { width: 2.5rem; }
+    .embleme, .logo-ligne { width: 2.5rem; }
+    .logo-ligne { padding: .1rem; }
     .ligne-ecole h3 { font-size: 1.16rem; }
     .vitrine .situer { display: grid; justify-items: center; align-content: center; gap: .1rem; font-size: .85rem; min-width: 3.25rem; padding-block: .3rem; }
     .pagination { justify-content: space-between; }
@@ -210,6 +214,15 @@
 }
 @media (prefers-reduced-motion: no-preference) {
     .cours-public svg, .pistes-secours svg { transition: transform .18s; }
+    /* Un seul petit geste, par la ligne que l’on désigne : le drapeau salue, le cordon balance, le crayon sort. */
+    .ligne-ecole:has(:focus-visible) .geste { animation: var(--geste) ease-out; }
+    @media (hover: hover) { .ligne-ecole:hover .geste { animation: var(--geste) ease-out; } }
+    .geste { --geste: 480ms saluer; transform-origin: 20px 2px; }
+    [data-embleme=superieur] .geste { --geste: 540ms balancer; transform-origin: 5px 16px; }
+    [data-embleme=metier] .geste { --geste: 460ms sortir; }
+    @keyframes saluer { 30% { transform: rotate(-22deg); } 65% { transform: rotate(12deg); } }
+    @keyframes balancer { 30% { transform: rotate(19deg); } 65% { transform: rotate(-10deg); } }
+    @keyframes sortir { 40% { transform: translate(1px,-4px); } 75% { transform: translateY(.6px); } }
     .filtres-dialogue[open] { animation: panneau .22s ease-out; }
     @keyframes panneau { from { transform: translateY(2rem); opacity: 0; } }
 }

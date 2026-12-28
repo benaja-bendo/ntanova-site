@@ -41,7 +41,7 @@ final class CarteController extends Controller
     public function ecoles(Request $request, ChercherSites $recherche, CorrigerRecherche $correction, NiveauDePage $calcul): JsonResponse
     {
         $criteres = $correction->retenir(Criteres::depuis($request));
-        $sites = $recherche->requete($criteres)->get();
+        $sites = $recherche->requete($criteres)->avecLogo()->get();
         $niveaux = $calcul->pour($sites);
         $points = $sites->map(fn (Campus $site, int $index) => ResultatPublic::point($site, $criteres, $index, $niveaux[$site->id]->niveau));
         [$situes,$autres] = $points->partition(fn ($point) => $point['geometry'] !== null);

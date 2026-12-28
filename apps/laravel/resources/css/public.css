@@ -132,5 +132,3 @@
 .rond-ecole b { font-size: .65rem; line-height: 1.2; }
 .rond-ecole.avec-logo { background: var(--fond-releve); align-content: stretch; }
 .rond-ecole img { object-fit: contain; width: 100%; height: 100%; }
-.rond-ecole.avec-photo { --diametre: 4rem; border-radius: var(--rayon-s); background: var(--fond-bande); align-content: stretch; }
-.rond-ecole.avec-photo img { object-fit: cover; }

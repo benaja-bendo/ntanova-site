@@ -170,6 +170,16 @@ class Campus extends Model
             ->whereIn('kind', CampusMedia::EN_TETE)->orderBy('kind')->limit(1)]);
     }
 
+    /** Le code du logo public de l’établissement, dans la même requête que la liste. Un logo masqué n’en a plus.
+     * @param Builder<Campus> $query */
+    #[Scope]
+    protected function avecLogo(Builder $query): void
+    {
+        $query->addSelect(['logo' => CampusMedia::query()->visibles()->select('public_code')
+            ->whereColumn('campus_media.institution_id', $query->qualifyColumn('institution_id'))
+            ->where('kind', 'logo')->limit(1)]);
+    }
+
     public function adressePublique(): string
     {
         return route('annuaire.fiche', [$this->public_slug, $this->public_number]);

@@ -10,6 +10,15 @@ function element(nom, contenu, classe) {
     return cree;
 }
 
+/** Le logo de l’établissement, entier. Il ne part du serveur qu’avec la ligne qui le montre. */
+function logo(adresse) {
+    const image = element('img');
+    Object.assign(image, { loading: 'lazy', alt: '', width: 52, height: 52, src: adresse });
+    const cadre = element('span', image, 'logo-ligne');
+    cadre.ariaHidden = 'true';
+    return cadre;
+}
+
 /** La ligne d’une école qui n’est pas forcément dans la page : mêmes mots que la liste. */
 export function ligneEcole({ properties: p, distance }, gestes = []) {
     const nom = element('a', p.nom);
@@ -27,7 +36,7 @@ export function ligneEcole({ properties: p, distance }, gestes = []) {
     const pastille = modele('[data-pastille="' + p.niveau + '"]');
     corps.append(element('p', [pastille, element('span', p.preuveTexte), element('span', 'nº ' + p.id)], 'ligne-mentions'));
     if (gestes.length) corps.append(element('div', gestes, 'actions'));
-    const ligne = element('article', [modele('[data-embleme="' + p.embleme + '"]'), corps], 'ligne-ecole');
+    const ligne = element('article', [p.logo ? logo(p.logo) : modele('[data-embleme="' + p.embleme + '"]'), corps], 'ligne-ecole');
     ligne.dataset.resultat = p.id;
     ligne.dataset.page = p.page;
     return ligne;

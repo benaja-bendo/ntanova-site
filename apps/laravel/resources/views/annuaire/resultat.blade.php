@@ -2,7 +2,7 @@
 @use('App\Enums\NiveauPage')
 @use('App\Actions\Recherche\ResultatPublic')
 @php
-    ['url'=>$url,'localite'=>$localite,'cycles'=>$cycles,'cyclePrecis'=>$cyclePrecis,'lien'=>$lien,'embleme'=>$embleme]=ResultatPublic::presenter($site,$criteres);
+    ['url'=>$url,'localite'=>$localite,'cycles'=>$cycles,'cyclePrecis'=>$cyclePrecis,'lien'=>$lien,'embleme'=>$embleme,'logo'=>$logo]=ResultatPublic::presenter($site,$criteres);
     $precision = ResultatPublic::precision($site);
     $mention = $niveaux[$site->id]->niveau;
     $statut = Enseignement::TYPES[$site->statut] ?? null;
@@ -10,10 +10,9 @@
 @endphp
 {{-- Une ligne par lieu : le nom ouvre la fiche, le cours ouvre ce cours, « Situer » ouvre la carte. « origine » : la recherche à garder. --}}
 <article class="ligne-ecole" data-resultat="{{ $site->public_number }}" @if(!$situe) data-sans-point @endif id="site-{{ $site->public_number }}">
-    @if($site->getAttribute('vignette'))
-        <span class="rond-ecole avec-photo" aria-hidden="true">
-            <img src="{{ route('annuaire.media', [$site->public_number, $site->getAttribute('vignette'), 'vignette']) }}" alt="" width="64" height="64" loading="lazy">
-        </span>
+    {{-- Un seul repère : le logo de l’établissement, entier, sinon le dessin de sa famille. Les photos sont sur la fiche. --}}
+    @if($logo)
+        <span class="logo-ligne" aria-hidden="true"><img src="{{ $logo }}" alt="" width="52" height="52" loading="lazy"></span>
     @else
         <x-public.embleme :type="$embleme"/>
     @endif
