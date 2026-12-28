@@ -197,7 +197,7 @@ for (const appareil of appareils) {
     const ligne = p.locator('[data-liste] [data-resultat]').last();
     const numero = await ligne.getAttribute('data-resultat');
     await Promise.all([p.waitForURL((u) => u.pathname !== '/ecoles/'), appuyer(ligne.locator('h3 a'))]);
-    await Promise.all([p.waitForURL(/\/ecoles\/\?/), appuyer(p.locator('[data-retour]'))]);
+    await Promise.all([p.waitForURL(/\/ecoles\/\?/), appuyer(p.locator('[data-retour]:not([hidden])'))]);
     assert.equal(criteres(p).page, deuxPages ? '2' : undefined);
     assert.ok(await aLEcran(p.locator('#site-' + numero)));
     await Promise.all([p.waitForURL((u) => u.pathname !== '/ecoles/'), appuyer(p.locator('#site-' + numero + ' h3 a'))]);
@@ -423,7 +423,7 @@ for (const appareil of appareils) {
     const ligne = p.locator('[data-proches] [data-resultat]').last();
     const numero = await ligne.getAttribute('data-resultat');
     await Promise.all([p.waitForURL((u) => u.pathname !== '/ecoles/'), appuyer(ligne.locator('h3 a'))]);
-    await Promise.all([p.waitForURL(/\/ecoles\/\?/), appuyer(p.locator('[data-retour]'))]);
+    await Promise.all([p.waitForURL(/\/ecoles\/\?/), appuyer(p.locator('[data-retour]:not([hidden])'))]);
     assert.ok(await aLEcran(p.locator('#site-' + numero)), 'Le retour mène à la ligne, même sur une autre page');
     assert.equal(criteres(p).rayon, '10000');
     // La position n’a pas suivi : la page le dit, garde le rayon et montre tout.
@@ -495,8 +495,8 @@ for (const appareil of appareils) {
     const p = await ouvrir(appareil.largeur, carte, appareil.options);
     await cartePrete(p);
     await volet(p, site_.id);
-    assert.equal(await p.locator('[data-retour]').innerText(), 'Retour à la carte');
-    await Promise.all([p.waitForURL(/\/ecoles\/\?/), appuyer(p.locator('[data-retour]'))]);
+    assert.equal(await p.locator('[data-retour]:not([hidden])').innerText(), 'Retour à la carte');
+    await Promise.all([p.waitForURL(/\/ecoles\/\?/), appuyer(p.locator('[data-retour]:not([hidden])'))]);
     assert.equal(await revenue(p, site_.id, filtres), site_.page > 1 ? String(site_.page) : undefined);
     // La ligne ordinaire, puis « Précédent » du navigateur. Les positions tardent : la page change encore de hauteur après s’être ouverte.
     await p.route('**/carte/ecoles.geojson*', async (route) => {
@@ -511,28 +511,29 @@ for (const appareil of appareils) {
     await p.goto(site + '/ecoles/?tri=nom&vue=carte');
     await cartePrete(p);
     await volet(p, site_.id);
-    assert.match(await p.locator('[data-retour]').getAttribute('href'), /tri=nom/);
-    assert.doesNotMatch(await p.locator('[data-retour]').getAttribute('href'), /type=|ou=/);
+    assert.match(await p.locator('[data-retour]:not([hidden])').getAttribute('href'), /tri=nom/);
+    assert.doesNotMatch(await p.locator('[data-retour]:not([hidden])').getAttribute('href'), /type=|ou=/);
     await p.goto(site + '/ecoles/?type=privee');
     await versLaFiche(p, p.locator('[data-liste] h3 a').first());
-    const premiere = await p.locator('[data-retour]').getAttribute('href');
+    const premiere = await p.locator('[data-retour]:not([hidden])').getAttribute('href');
     const fiche = p.url();
     await p.goto(site + '/ecoles/?q=' + encodeURIComponent(await p.locator('h1').innerText()));
     await versLaFiche(p, p.locator('[data-liste] h3 a[href="' + fiche + '"], [data-liste] h3 a[href="' + new URL(fiche).pathname + '"]').first());
-    assert.match(await p.locator('[data-retour]').getAttribute('href'), /q=/);
+    assert.match(await p.locator('[data-retour]:not([hidden])').getAttribute('href'), /q=/);
     await p.goBack();
     await p.goBack();
-    await p.waitForFunction(() => document.querySelector('[data-retour]'));
-    assert.equal(await p.locator('[data-retour]').getAttribute('href'), premiere, 'La première visite garde son retour');
+    await p.waitForFunction(() => document.querySelector('[data-retour]:not([hidden])'));
+    assert.equal(await p.locator('[data-retour]:not([hidden])').getAttribute('href'), premiere, 'La première visite garde son retour');
     await fermer(p);
 
-    // Stockage refusé : le lien ordinaire et « Précédent » suffisent.
+    // Stockage refusé : le fil d’Ariane et « Précédent » suffisent.
     const refus = await ouvrir(appareil.largeur, carte, { ...appareil.options, avant: (contexte) => contexte.addInitScript(() => {
       Object.defineProperty(window, 'sessionStorage', { get() { throw new Error('refusé'); } });
     }) });
     await cartePrete(refus);
     await volet(refus, site_.id);
-    assert.equal(await refus.locator('[data-retour]').getAttribute('href'), '/ecoles/');
+    assert.ok(await refus.locator('[data-retour]').isHidden(), 'Aucun retour promis sans origine');
+    assert.equal(await refus.locator('.chemin a').first().getAttribute('href'), '/ecoles/');
     await refus.goBack();
     await revenue(refus, site_.id, filtres);
     await fermer(refus);

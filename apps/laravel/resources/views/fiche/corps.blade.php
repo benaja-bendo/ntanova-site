@@ -9,11 +9,14 @@
     $cheminContact = $racine.'/contact/fiche/'.$numero.'/?'.Arr::query(['depuis' => 'fiche', 'sujet' => 'donnees', ...$choixPublic]);
 @endphp
 <article class="cadre fiche" data-fiche="{{ $numero }}" @if($racine !== '') data-apercu @endif data-version-page="{{ $site->page_version }}">
-    <nav class="chemin" aria-label="Fil d’Ariane">
-        <a href="{{ $racine }}/ecoles/" data-retour>Écoles</a>
-        @if($site->city)<a href="{{ $racine }}/ecoles/{{ Str::slug($site->city) }}/">{{ $site->city }}</a>@endif
-        @if($site->district && $site->district !== $site->city)<a href="{{ AdressesPubliques::annuaire(['ville' => $site->city, 'ou' => $site->district]) }}">{{ $site->district }}</a>@endif
-    </nav>
+    <div class="fiche-fil">
+        <nav class="chemin" aria-label="Fil d’Ariane">
+            <a href="{{ $racine }}/ecoles/">Écoles</a>
+            @if($site->city)<a href="{{ $racine }}/ecoles/{{ Str::slug($site->city) }}/">{{ $site->city }}</a>@endif
+            @if($site->district && $site->district !== $site->city)<a class="secteur" href="{{ AdressesPubliques::annuaire(['ville' => $site->city, 'ou' => $site->district]) }}">{{ $site->district }}</a>@endif
+        </nav>
+        <a class="retour-recherche" href="{{ $racine }}/ecoles/" data-retour hidden><x-public.icone nom="retour"/><span>Retour</span> <span data-retour-vers></span></a>
+    </div>
     <header @class(['fiche-entete','illustree'=>$couverture && !$detail])>
         <div>
             <div class="identite">

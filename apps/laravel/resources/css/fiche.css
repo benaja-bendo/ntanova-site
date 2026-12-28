@@ -4,6 +4,12 @@
 .bandeau-apercu p { flex: 1 1 18rem; }
 .bandeau-apercu p a { display: inline-flex; align-items: center; min-height: 2.75rem; }
 .fiche { padding-bottom: 3rem; }
+/* Le fil à gauche, le retour à droite : celui-ci paraît quand son origine est sûre, sans rien pousser ni rien recouvrir. */
+.fiche-fil { display: flex; align-items: center; justify-content: space-between; gap: 1rem; min-height: 3.55rem; }
+.fiche-fil .chemin { flex-wrap: nowrap; min-width: 0; }
+.fiche-fil .chemin a { white-space: nowrap; }
+.retour-recherche { flex: none; display: inline-flex; align-items: center; gap: .3rem; min-height: 2.75rem; padding-inline: .85rem; border-radius: 2rem; background: var(--vert-pale); font-size: .94rem; text-decoration: none; }
+.retour-recherche svg { width: 1.125rem; }
 .fiche-entete { display: grid; align-items: start; gap: clamp(1.25rem, 3.8vw, 3.5rem); margin-block: .4rem 1.5rem; }
 .fiche-entete.illustree { grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); }
 .fiche-entete > div { min-width: 0; display: grid; gap: 1rem; }
@@ -86,6 +92,9 @@
     .fiche-entete .bouton { padding-inline: .8rem; }
 }
 @media (max-width: 30rem) {
+    .fiche-fil { gap: .5rem; }
+    .fiche-fil .secteur { display: none; }
+    .fiche-fil .chemin a:last-child, .fiche-fil .chemin a:has(+ .secteur) { overflow: hidden; text-overflow: ellipsis; }
     .identite { display: grid; grid-template-columns: auto minmax(0,1fr); align-items: center; }
     .identite > div { display: contents; }
     .identite > div > :not(h1) { grid-column: 1/-1; }

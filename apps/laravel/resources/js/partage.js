@@ -1,5 +1,4 @@
 import { ouvrirEnGrand } from './commun/visionneuse.js';
-import { lireOrigine } from './recherche/origine.js';
 
 const champ = document.querySelector('#lien-partage');
 const nom = document.querySelector('h1').textContent.trim();
@@ -93,10 +92,3 @@ function selectionner() {
 }
 window.addEventListener('hashchange', selectionner);
 selectionner();
-
-const origine = numeroFiche && lireOrigine(numeroFiche);
-if (origine) {
-    const retour = document.querySelector('[data-retour]');
-    retour.href = origine.href;
-    retour.textContent = origine.searchParams.get('vue') === 'carte' ? 'Retour à la carte' : 'Retour aux résultats';
-}
