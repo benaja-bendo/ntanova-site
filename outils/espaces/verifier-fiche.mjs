@@ -70,6 +70,190 @@ epreuve('Accès direct : aucun retour inventé, et rien de la recherche dans le 
   await fermer(page);
 });
 
+const galerie = process.env.NTANOVA_GALERIE;
+const grande = process.env.NTANOVA_GRANDE;
+const SANS_GALERIE = 'aucune fiche avec plusieurs photos indiquée';
+const SANS_GRANDE = 'aucune fiche de plus de huit formations indiquée';
+
+for (const appareil of appareils) {
+  epreuve(appareil.nom + ' : la galerie s’ouvre, avance, se ferme et rend sa place', async () => {
+    if (!galerie) return SANS_GALERIE;
+    const page = await ouvrir(null, appareil);
+    const grands = [];
+    page.on('request', (r) => /\/grand\.webp|\/grand(\?|$)/.test(r.url()) && grands.push(r.url()));
+    await page.goto(site + '/ecoles/' + galerie + '/', { waitUntil: 'networkidle' });
+    assert.deepEqual(grands, [], 'Aucun grand format avant l’ouverture');
+    const photos = page.locator('.photo-couverture [data-photo], .galerie [data-photo]');
+    const total = await photos.count();
+    const visionneuse = page.locator('.visionneuse');
+    const rang = visionneuse.locator('[data-rang]');
+    await appuyer(photos.nth(1));
+    await visionneuse.waitFor();
+    assert.equal(await rang.innerText(), '2 / ' + total);
+    assert.equal(await visionneuse.locator('[data-vignettes] button').count(), total);
+    await page.keyboard.press('ArrowRight');
+    assert.equal(await rang.innerText(), (total > 2 ? 3 : 1) + ' / ' + total);
+    await appuyer(visionneuse.locator('[data-pas="-1"]'));
+    assert.equal(await rang.innerText(), '2 / ' + total);
+    await appuyer(visionneuse.locator('[data-vignettes] button').first());
+    assert.equal(await rang.innerText(), '1 / ' + total);
+    await page.keyboard.press('ArrowLeft');
+    assert.equal(await rang.innerText(), total + ' / ' + total, 'La première mène à la dernière');
+    if (appareil.hasTouch) {
+      await visionneuse.locator('.scene').evaluate((scene) => {
+        const doigt = (x) => new Touch({ identifier: 1, target: scene, clientX: x, clientY: 200 });
+        scene.dispatchEvent(new TouchEvent('touchstart', { bubbles: true, touches: [doigt(300)], changedTouches: [doigt(300)] }));
+        scene.dispatchEvent(new TouchEvent('touchend', { bubbles: true, touches: [], changedTouches: [doigt(120)] }));
+      });
+      assert.equal(await rang.innerText(), '1 / ' + total, 'Glisser vers la gauche avance');
+    }
+    await page.keyboard.press('Escape');
+    await visionneuse.waitFor({ state: 'hidden' });
+    assert.ok(await photos.nth(1).evaluate((e) => e === document.activeElement), 'Le focus revient à la photo ouverte');
+    // Le bouton retour ferme la photo sans quitter la fiche.
+    await appuyer(photos.first());
+    await visionneuse.waitFor();
+    await page.goBack();
+    await visionneuse.waitFor({ state: 'hidden' });
+    assert.match(page.url(), new RegExp(galerie + '/$'));
+    // Retirée entre-temps : une phrase, pas une image cassée.
+    await page.route(/\/grand/, (r) => r.abort());
+    await appuyer(photos.last());
+    await visionneuse.getByText('Cette photo n’est plus disponible.').waitFor();
+    assert.ok(await visionneuse.locator('.scene img').isHidden());
+    await fermer(page);
+  });
+
+  epreuve(appareil.nom + ' : chercher et filtrer les formations, puis retrouver la liste', async () => {
+    if (!grande) return SANS_GRANDE;
+    const page = await ouvrir('/ecoles/' + grande + '/', appareil);
+    const lignes = page.locator('[data-formation]:visible');
+    const total = await page.locator('[data-formation]').count();
+    assert.equal(await lignes.count(), 6);
+    const demandes = [];
+    // Les photos différées qui approchent de l’écran ne disent rien de la recherche.
+    page.on('request', (r) => r.resourceType() !== 'image' && demandes.push(r.url()));
+    const diplome = page.locator('.filtre-diplomes button').nth(1);
+    await appuyer(diplome);
+    const attendu = Number(await diplome.locator('span').innerText());
+    assert.equal(await lignes.count(), attendu);
+    assert.match(await page.locator('.filtre-bilan').innerText(), new RegExp('^' + attendu + ' formation'));
+    await page.locator('#dans-les-cours').fill('zzzz');
+    assert.equal(await lignes.count(), 0);
+    assert.match(await page.locator('.filtre-bilan').innerText(), /Aucune formation trouvée/);
+    await page.locator('#dans-les-cours').fill('');
+    await appuyer(page.locator('.filtre-diplomes button').first());
+    assert.equal(await lignes.count(), 6, 'La liste reprend sa longueur');
+    await appuyer(page.locator('.formations-suite summary'));
+    assert.equal(await lignes.count(), total);
+    assert.deepEqual([demandes, new URL(page.url()).search], [[], ''], 'Rien ne part, rien dans l’adresse');
+    await fermer(page);
+  });
+
+  epreuve(appareil.nom + ' : chaque section existe, se voit sous la barre et s’annonce', async () => {
+    const page = await ouvrir('/ecoles/' + (grande ?? galerie ?? (await premiere())) + '/', appareil);
+    const liens = page.locator('.sections a');
+    for (let i = 0; i < (await liens.count()); i++) {
+      await liens.nth(i).focus();
+      await page.keyboard.press('Enter');
+      const cible = page.locator(await liens.nth(i).getAttribute('href'));
+      await page.locator('.sections a[aria-current=location][href="' + (await liens.nth(i).getAttribute('href')) + '"]').waitFor({ timeout: 2000 });
+      const [haut, bas] = await cible.evaluate((e) => [e.getBoundingClientRect().top, document.querySelector('.sections').getBoundingClientRect().bottom]);
+      assert.ok(haut >= bas - 1, 'La barre ne cache pas ' + (await cible.getAttribute('id')) + ' : ' + haut + ' < ' + bas);
+      assert.ok(haut < page.viewportSize().height, 'La section est à l’écran');
+    }
+    await fermer(page);
+  });
+}
+
+const premiere = async () => {
+  const page = await ouvrir('/ecoles/');
+  const lien = await page.locator('[data-liste] h3 a').first().getAttribute('href');
+  await page.context().close();
+  return new URL(lien, site).pathname.match(/(\d{6})\/$/)[1];
+};
+const partager = (mode) => (contexte) => contexte.addInitScript((mode) => {
+  window.partages = [];
+  const natif = mode.startsWith('natif');
+  Object.defineProperty(navigator, 'share', { configurable: true, value: !natif ? undefined : async (envoi) => {
+    window.partages.push(envoi);
+    await new Promise((suite) => setTimeout(suite, 150));
+    if (mode === 'natif-annule') throw new DOMException('', 'AbortError');
+    if (mode === 'natif-refuse') throw new DOMException('', 'NotAllowedError');
+  } });
+  Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: async (texte) => {
+    if (mode === 'refuse') throw new DOMException('', 'NotAllowedError');
+    window.copie = texte;
+  } } });
+}, mode);
+
+for (const [mode, attendu] of [['natif', ''], ['natif-annule', ''], ['natif-refuse', 'Lien copié.'], ['copie', 'Lien copié.'], ['refuse', 'Copiez le lien sélectionné.']]) {
+  epreuve('Partager, ' + mode + ' : un seul appel, le lien public, le bon message', async () => {
+    const numero = grande ?? galerie ?? (await premiere());
+    const page = await ouvrir('/ecoles/' + numero + '/', { ...appareils[0], avant: partager(mode) });
+    const mesures = [];
+    page.on('request', (r) => r.url().endsWith('/mesure') && mesures.push(r.postData()));
+    const bouton = page.locator('.partage summary');
+    const titre = await place(page.locator('.sections'));
+    await bouton.evaluate((e) => { e.click(); e.click(); });
+    await page.waitForTimeout(350);
+    const lien = await page.locator('#lien-partage').inputValue();
+    assert.match(lien, new RegExp('/ecoles/' + numero + '/$'));
+    const partages = await page.evaluate(() => window.partages);
+    assert.equal(partages.length, mode.startsWith('natif') ? 1 : 0);
+    if (partages[0]) assert.equal(partages[0].url, lien);
+    assert.equal(await page.locator('.partage [role=status]').textContent(), attendu);
+    assert.equal(await page.locator('.partage').evaluate((e) => e.open), attendu !== '');
+    assert.equal(mesures.length, mode === 'natif-annule' || mode === 'refuse' ? 0 : 1, 'Seul un vrai partage se compte');
+    if (mode === 'refuse') assert.equal(await page.evaluate(() => getSelection().toString() || document.activeElement.value), lien);
+    assert.deepEqual(await place(page.locator('.sections')), titre, 'Le panneau ne pousse rien');
+    if (attendu) {
+      await page.keyboard.press('Escape');
+      assert.ok(!(await page.locator('.partage').evaluate((e) => e.open)));
+    }
+    await fermer(page);
+  });
+}
+
+epreuve('Sans JavaScript : la fiche se lit, le lien se copie, chaque photo s’ouvre', async () => {
+  const page = await ouvrir('/ecoles/' + (grande ?? galerie ?? (await premiere())) + '/', { ...appareils[0], javaScriptEnabled: false });
+  assert.ok(await page.locator('[data-retour]').isHidden());
+  assert.equal(await page.locator('.filtre-cours:visible, .filtre-diplomes:visible, [data-copier]:visible').count(), 0, 'Aucun bouton qui ne ferait rien');
+  await page.locator('.partage summary').tap();
+  assert.match(await page.locator('#lien-partage').inputValue(), /\/ecoles\/\d{6}\/$/);
+  assert.ok(await page.locator('#lien-partage').isVisible());
+  if (galerie) {
+    await page.goto(site + '/ecoles/' + galerie + '/');
+    const reponse = await page.request.get(await page.locator('[data-photo]').first().evaluate((a) => a.href));
+    assert.match(reponse.headers()['content-type'], /^image\//);
+  }
+  await fermer(page);
+});
+
+epreuve('Mouvement réduit : aucun déplacement sur la fiche', async () => {
+  const page = await ouvrir('/ecoles/' + (grande ?? galerie ?? (await premiere())) + '/', { ...appareils[1], reducedMotion: 'reduce' });
+  const durees = await page.evaluate(() => [...document.querySelectorAll('.fiche *')].filter((e) => {
+    const s = getComputedStyle(e);
+    return s.animationName !== 'none' || (s.transitionProperty.includes('transform') && parseFloat(s.transitionDuration) > 0.01);
+  }).length);
+  assert.equal(durees, 0);
+  await fermer(page);
+});
+
+epreuve('Zoom à 200 % et 320 px : rien ne dépasse, tout s’atteint au doigt', async () => {
+  const numero = grande ?? galerie ?? (await premiere());
+  for (const viewport of [{ width: 320, height: 640 }, { width: 756, height: 398 }]) {
+    const page = await ouvrir('/ecoles/' + numero + '/', { viewport });
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'Déborde à ' + viewport.width);
+    const petits = await page.evaluate(() => [...document.querySelectorAll('.fiche :is(a,button,summary)')].filter((e) => {
+      const r = e.getBoundingClientRect();
+      return r.width && r.height < 43.5 && !e.matches('h3 a, .fiche p:not(.preuves) a, .niveau-lien');
+    }).map((e) => e.textContent.trim().slice(0, 40) + ' ' + Math.round(e.getBoundingClientRect().height)));
+    assert.deepEqual(petits, []);
+    await fermer(page);
+  }
+});
+
 let echecs = 0;
 for (const [titre, essai] of epreuves) {
   if (seulement && !titre.includes(seulement)) continue;

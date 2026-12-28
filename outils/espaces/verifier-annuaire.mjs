@@ -99,7 +99,7 @@ async function verifier(profil) {
   assert.ok(await p.locator('[data-zone]').isHidden());
   await p.locator('[data-oublier]').click();
   await p.locator('[data-apercu] a').click();
-  await p.getByText('Retour à la carte',{exact:true}).click();
+  await p.locator('[data-retour]:not([hidden])').click();
   assert.match(p.url(),/ecole=700001/);
   assert.ok(!requetes.some(u=>/262118|262112/.test(u)));
   await contexte.close();

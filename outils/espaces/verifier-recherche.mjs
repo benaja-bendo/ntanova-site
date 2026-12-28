@@ -177,7 +177,7 @@ for (const appareil of appareils) {
     // La fiche, puis le retour au même endroit.
     await Promise.all([p.waitForURL(new RegExp(numero)), appuyer(p.locator('[data-apercu] .actions a').first())]);
     assert.equal(await p.locator('h1').innerText(), nom);
-    await Promise.all([p.waitForURL(/vue=carte/), appuyer(p.getByText('Retour à la carte', { exact: true }))]);
+    await Promise.all([p.waitForURL(/vue=carte/), appuyer(p.locator('[data-retour]:not([hidden])'))]);
     await cartePrete(p);
     assert.equal(await p.locator('[data-apercu] h3').innerText(), nom);
     assert.equal(criteres(p).page, page);
