@@ -196,6 +196,8 @@ try {
   // Villes : la liste et le dessin se désignent, puis suivent les mots cherchés.
   page = await ouvrir(1512, 797);
   const ville = page.locator('.lieux a').first();
+  const [titre, liste] = [await page.locator('#titre-villes').boundingBox(), await page.locator('.lieux').boundingBox()];
+  assert.ok(liste.y - (titre.y + titre.height) >= 20, 'la liste des villes colle à son titre');
   const point = page.locator(`.point-ville[data-lieu="${await ville.getAttribute('data-lieu')}"]`);
   await ville.hover();
   assert.match(await point.getAttribute('class'), /est-lie/);

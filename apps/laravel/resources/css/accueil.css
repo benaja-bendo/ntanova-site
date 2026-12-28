@@ -135,7 +135,7 @@
 .lieux a.est-lie { color: #ffd17d; }
 .filtre-villes { display: flex; flex-wrap: wrap; align-items: center; gap: 0 .75rem; margin-top: .75rem; }
 .filtre-villes button { color: #ffdb83; min-height: 2.75rem; text-decoration: underline; text-underline-offset: .25em; }
-.filtre-villes + .lieux { margin-top: .5rem; }
+.filtre-villes:not([hidden]) + .lieux { margin-top: .5rem; }
 /* Aucune ville ne répond : il reste le titre, la note et le moyen d’effacer. */
 .explorer.sans-ville :is(.lieux,.dessin-congo,.actions) { display: none; }
 .explorer.sans-ville .territoire { display: block; }
