@@ -37,6 +37,7 @@
 .vitrine .criteres-actifs a { display: inline-flex; align-items: center; gap: .4rem; min-height: 2.75rem; padding: .3rem .85rem; font-size: .94rem; background: var(--vert-pale); border-radius: 2rem; }
 .vitrine .criteres-actifs .tout-effacer { background: none; padding-inline: .35rem; text-decoration: underline; text-underline-offset: .2em; }
 .criteres-actifs svg { width: 1rem; }
+.vitrine [data-choix-rayon][aria-pressed=true] { background: var(--marque); color: white; }
 .an-resultats > :is(.alerte,.note) { margin-block: .6rem; }
 .vitrine .an-resultats .alerte a { text-decoration: underline; text-underline-offset: .2em; }
 

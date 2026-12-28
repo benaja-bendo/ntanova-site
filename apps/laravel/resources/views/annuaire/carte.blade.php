@@ -1,8 +1,7 @@
 @use('App\Http\Controllers\CarteController')
 @use('App\Enums\NiveauPage')
 @php($tuiles = CarteController::urlTuiles())
-<section class="exploration" data-exploration data-source="/carte/ecoles.geojson?{{ Arr::query(Arr::except($criteres->valeurs,['page','ecole'])) }}" data-ecole="{{ $criteres->valeur('ecole') }}"
-    data-rayon="{{ $criteres->valeur('rayon') }}" aria-label="Explorer les résultats">
+<section class="exploration" data-exploration data-source="/carte/ecoles.geojson?{{ Arr::query(Arr::except($criteres->valeurs,['page','ecole'])) }}" data-ecole="{{ $criteres->valeur('ecole') }}" aria-label="Explorer les résultats">
     <noscript>Activez JavaScript pour la carte et les distances. Toutes les fiches sont accessibles dans la liste.</noscript>
     @foreach(NiveauPage::cases() as $niveau)<template data-pastille="{{ $niveau->value }}"><x-niveau :niveau="$niveau"/></template>@endforeach
     @foreach(['fermer','liste','fleche'] as $picto)<template data-trace="{{ $picto }}"><x-public.icone :nom="$picto"/></template>@endforeach

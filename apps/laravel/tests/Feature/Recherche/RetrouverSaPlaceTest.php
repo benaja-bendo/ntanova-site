@@ -147,6 +147,22 @@ it('nomme la zone et la distance parmi les critères, et les retire sans perdre 
         ->toMatchArray(['q' => 'Primaire', 'ou' => 'Tié-Tié', 'tri' => 'nom']);
 })->with(['liste', 'carte']);
 
+it('tient prête la pastille du rayon là où le lecteur peut le changer sur place', function () {
+    foreach (['vue=carte', 'tri=proches'] as $vue) {
+        $page = placePage('/ecoles/?'.$vue);
+        expect($page->querySelector('.criteres-actifs')->hasAttribute('hidden'))->toBeTrue()
+            ->and($page->querySelector('[data-pastille-rayon]')->hasAttribute('hidden'))->toBeTrue()
+            ->and($page->querySelector('[data-attente-gps]')->hasAttribute('hidden'))->toBe($vue === 'vue=carte');
+        $choisi = placePage('/ecoles/?rayon=1000&'.$vue);
+        expect($choisi->querySelector('.criteres-actifs')->hasAttribute('hidden'))->toBeFalse()
+            ->and($choisi->querySelector('[data-pastille-rayon]')->hasAttribute('hidden'))->toBeFalse()
+            ->and($choisi->querySelector('[data-pastille-rayon]')->textContent)->toContain('À moins de 1 km')
+            ->and($choisi->querySelector('[data-attente-gps]')->textContent)->toContain('Tous les résultats sont affichés');
+    }
+    // La liste ordinaire ne calcule aucune distance : elle n’a rien à préparer.
+    expect(placePage('/ecoles/')->querySelector('.criteres-actifs, [data-attente-gps]'))->toBeNull();
+});
+
 it('propose, sans rien élargir seule, de garder le lieu ou la matière, avec le nombre que chaque lien ouvre', function () {
     $page = placePage('/ecoles/?q=Anglais&ou=Ti%C3%A9-Ti%C3%A9');
     expect(placeNumeros($page))->toBe([])->and($page->querySelector('.aucun h2')->textContent)->toContain('Anglais', 'Tié-Tié')

@@ -49,7 +49,7 @@
         </details>
     </div>
     <div class="filtres-pied">
-        <a class="lien-icone" href="{{ $criteres->affiner($aucun) }}">Effacer</a>
+        <a class="lien-icone" data-sans-rayon href="{{ $criteres->affiner($aucun) }}">Effacer</a>
         <button class="bouton" type="submit" form="recherche">Appliquer</button>
     </div>
 </section>

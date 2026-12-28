@@ -2,6 +2,8 @@
     $carte = $criteres->carte();
     $gps = $criteres->valeur('rayon') || $criteres->valeur('tri')==='proches';
     $assets = ['resources/css/recherche.css','resources/css/annuaire.css','resources/js/recherche.js'];
+    // Là où la page peut classer les écoles par distance, sur l’appareil du lecteur.
+    $proximite = ($carte || $gps) && $sites->total();
     if ($carte || $gps) $assets[]='resources/js/carte.js';
 @endphp
 <x-public.page vitrine :titre="$titre" :description="$description" rubrique="ecoles" :canonique="$canonique" :indexable="$indexable" :assets="$assets">
@@ -28,15 +30,15 @@
                 @if($criteres->valeur('cadre'))
                     <p class="note">Dans une zone de la carte, seules les fiches avec un point sont retenues.</p>
                 @endif
-                @if($gps)
-                    <p class="alerte" data-attente-gps>Distances non calculées. La liste présente tous les résultats tant que votre position manque.</p>
+                @if($gps || $proximite)
+                    <p class="alerte" data-attente-gps @if(!$gps) hidden @endif>Tous les résultats sont affichés, sans calcul de distance : NTanova ne garde pas votre position d’une page à l’autre. Touchez «&nbsp;Utiliser ma position&nbsp;».</p>
                 @endif
                 @if($criteres->texte->debut)
                     <p class="alerte">Seuls les groupes dont chaque séance commence {{ $criteres->texte->strict?'après':'à partir de' }} {{ str_replace(':',' h ',$criteres->texte->debut) }} sont retenus. Demandez si une place est disponible.
                         <a class="lien-icone" href="{{ $criteres->affiner(['q'=>implode(' ',$criteres->texte->termes)]) }}">Voir aussi tous les cours de cette recherche (sans limite d’heure)</a></p>
                 @endif
                 @if($criteres->valeur('frais'))<p class="note">Le filtre compare le montant mensuel le plus bas indiqué pour chaque site. Consultez la classe, l’année et les frais annexes sur sa page.</p>@endif
-                @if(($carte || $gps) && $sites->total())
+                @if($proximite)
                     @include('annuaire.carte')
                 @endif
                 <div class="lignes-ecoles" data-liste>

@@ -1,4 +1,5 @@
 import { apercu, ligneEcole, ligneSansPoint, suivreLaListe } from './carte/liste.js';
+import { choisirRayon, rayonChoisi } from './recherche/rayon.js';
 
 // Les coordonnées du lecteur ne quittent jamais cette fonction. Aucune sauvegarde.
 const bloc = document.querySelector('[data-exploration]');
@@ -44,7 +45,10 @@ async function explorer(bloc) {
         return;
     }
 
-    let rayon = Number(bloc.dataset.rayon) || 0;
+    const total = sites.length + horsCarte.length;
+    const titre = document.querySelector('#resultats');
+    const titreComplet = titre.textContent;
+    const parDistance = new URLSearchParams(location.search).get('tri') === 'proches';
     let dernierePosition = null;
     const liste = document.querySelector('[data-liste]');
     const pages = document.querySelectorAll('.pagination, .an-page, .an-haut');
@@ -63,7 +67,8 @@ async function explorer(bloc) {
         carte?.actualiser(selection, actif, pos);
         if (el('fond')) info.textContent = actif ? selection.length + ' sur la carte · distances à vol d’oiseau.' : bilan;
         liste.hidden = actif;
-        if (attente) attente.hidden = actif;
+        if (attente) attente.hidden = actif || !(rayonChoisi() || parDistance);
+        if (!actif) titre.textContent = titreComplet;
         for (const element of pages) element.hidden = actif;
         el('oublier').hidden = !actif;
         if (blocRayons) blocRayons.hidden = !actif;
@@ -73,13 +78,21 @@ async function explorer(bloc) {
     }
 
     function appliquerPosition(coords) {
+        const rayon = rayonChoisi();
         const trouves = sites.map((p) => ({ ...p, distance: metres(coords, p.geometry.coordinates) }))
             .filter((p) => !rayon || p.distance <= rayon)
             .sort((a, b) => a.distance - b.distance);
         afficher(trouves, true);
-        el('distance').textContent = (trouves.length ? trouves.length + (trouves.length > 1 ? ' sites classés' : ' site classé') + ' par distance' : 'Aucun site situé dans ce rayon')
-            + (rayon ? ' à moins de ' + rayon / 1000 + ' km' : '') + '. Précision de votre position estimée à '
-            + Math.round(coords.accuracy) + ' m. Les sites sans position sont exclus.';
+        // Le titre compte ce qui est classé ; la phrase dit sur combien, et pourquoi le reste n’y est pas.
+        const portee = rayon ? ' à moins de ' + rayon / 1000 + ' km' : '';
+        titre.textContent = trouves.length + (trouves.length > 1 ? ' résultats' : ' résultat') + portee;
+        const absents = [
+            trouves.length < sites.length && sites.length - trouves.length + ' plus loin',
+            horsCarte.length && horsCarte.length + ' sans point sur la carte',
+        ].filter(Boolean).join(', ');
+        el('distance').textContent = (trouves.length ? trouves.length + ' sur ' : 'Aucune école' + portee + ', sur ') + total + (total > 1 ? ' résultats' : ' résultat')
+            + (trouves.length ? ', de la plus proche à la plus éloignée' : '') + '. ' + (absents ? 'Non comptées : ' + absents + '. ' : '')
+            + 'Votre position est estimée à ' + Math.round(coords.accuracy) + ' m près.';
         if (blocRayons) {
             for (const btn of blocRayons.querySelectorAll('[data-choix-rayon]')) {
                 btn.setAttribute('aria-pressed', Number(btn.dataset.choixRayon) === rayon ? 'true' : 'false');
@@ -90,7 +103,7 @@ async function explorer(bloc) {
     if (blocRayons) {
         for (const btn of blocRayons.querySelectorAll('[data-choix-rayon]')) {
             btn.addEventListener('click', () => {
-                rayon = Number(btn.dataset.choixRayon) || 0;
+                choisirRayon(Number(btn.dataset.choixRayon));
                 if (dernierePosition) appliquerPosition(dernierePosition);
             });
         }
