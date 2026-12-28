@@ -32,9 +32,11 @@ async function visite(p) {
   await bouton(p, 'Chercher').click();
   const liste = await mesurer(p, 'liste');
   assert.equal(await p.locator('article').count(), 3);
-  await p.locator('details.filtres summary').click();
+  // Au téléphone, les filtres sont un panneau ; la ville est dans la suite des choix.
+  if (await p.locator('.ouvrir-filtres').isVisible()) await p.locator('.ouvrir-filtres').click();
+  await p.locator('.filtres details summary').click();
   await p.locator('#ville').selectOption({ label: 'Brazzaville' });
-  await bouton(p, 'Rechercher').click();
+  await Promise.all([p.waitForURL(/ville=/), bouton(p, 'Appliquer').click()]);
   assert.equal(await p.locator('article').count(), 2);
   await largeur(p);
   await p.locator('article a').filter({ hasText: '458201' }).click();
