@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { instance, lire, version } from './environnement.mjs';
 import { dansChrome, entree, site, ecole, bureau, tel, largeur } from './chrome.mjs';
 
-assert.ok(['reprise', 'atelier'].includes(instance));
+assert.ok(['reprise', 'atelier', 'recette'].includes(instance));
 if (instance === 'reprise') {
   assert.equal(JSON.parse(lire('restauration.json')).version, version);
 }
@@ -20,6 +20,7 @@ await dansChrome(async (profil) => {
   await visite.locator('[name=accord]').check();
   await largeur(visite);
   await visite.getByRole('button', { name: 'Envoyer la question' }).click();
+  await visite.waitForURL((url) => /\/messages\/[0-9a-f-]{36}/.test(url.pathname));
 
   // 2. Contexte de classe CM2 sur 700003 conservé dans le formulaire de question
   await visite.goto(site + '/ecoles/700003/?classe=primaire-cm2');

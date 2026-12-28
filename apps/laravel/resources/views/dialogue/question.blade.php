@@ -45,7 +45,7 @@
         @elseif ($message->closed_at)
             <p class="indication">Échange clos le {{ $jour($message->closed_at) }}. Cet échange reste dans votre compte.</p>
         @elseif ($message->peutSuivreVisiteur() && ! ($bloqueDialogue ?? false))
-            <form method="post" action="{{ route('dialogue.suivre', $message) }}" class="dossier" autocomplete="off">
+            <form method="post" action="{{ route('dialogue.suivre', $message) }}" class="dossier" autocomplete="off" data-connecte>
                 @csrf
                 <label for="precision">Poser une autre question</label>
                 <p id="aide-precision" class="indication">800 caractères maximum. Évitez les noms, coordonnées et détails personnels.</p>

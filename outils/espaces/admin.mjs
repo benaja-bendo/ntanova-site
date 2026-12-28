@@ -15,7 +15,7 @@ const bouton = (p, name) => p.getByRole('button', { name, exact: true });
 
 async function activer(p) {
   await entree(p, 'admin', site + '/admin');
-  assert.equal(p.url(), site + '/mon-compte');
+  assert.equal(p.url(), site + '/mon-compte/profil');
   await p.getByText(/administration exige la double/).waitFor();
   if (!(await p.locator('#code').count())) {
     await bouton(p, 'Activer la double vérification').click();
@@ -85,7 +85,7 @@ export async function administrer(p, { defi = false } = {}) {
     if (!(await p.locator('#code').count())) break;
   }
   await p.waitForURL(site + '/admin');
-  await p.getByRole('heading', { name: 'Administration', exact: true }).waitFor();
+  await p.getByRole('heading', { name: 'À traiter', exact: true }).waitFor();
   console.log(
     defi
       ? 'E · mot de passe seul et mauvais code refusés, défi réel accepté.'

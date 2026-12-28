@@ -127,6 +127,25 @@ test('sans réponse du site, rien ne part, le bouton revient et la panne se dit'
     assert.doesNotMatch(page.formulaire.textContent, /Le site ne répond pas/);
 });
 
+test('une session finie retient le texte et propose de se reconnecter, sans rien envoyer', async () => {
+    globalThis.location = { href: 'https://ntanova.test/ecoles/1/poser-une-question' };
+    for (const [reponse, retenu] of [[{ status: 401 }, true], [{ status: 419 }, true], [{ type: 'opaqueredirect', status: 0 }, true], [{ status: 200 }, false], [{ status: 405 }, false]]) {
+        const demandes = [];
+        const page = await monter({ attributs: { method: 'post', 'data-connecte': '' }, reseau: (...demande) => { demandes.push(demande); return Promise.resolve(reponse); } });
+        page.formulaire.elements._token = { value: 'jeton' };
+        page.saisir('Ma question');
+        page.appuyer();
+        await attendre();
+        await attendre();
+        assert.deepEqual(page.formulaire.envois, retenu ? [] : ['approuver']);
+        assert.equal(page.champ.value, 'Ma question');
+        assert.equal(/Votre connexion a pris fin/.test(page.formulaire.textContent), retenu);
+        // Ni texte ni compte dans la demande : seulement l'adresse de la page et son jeton.
+        assert.equal(demandes[0][0], location.href);
+        assert.doesNotMatch(JSON.stringify(demandes), /Ma question/);
+    }
+});
+
 test('arrêté par la validation ou retrouvé par « Précédent », le bouton redevient utilisable', async () => {
     const page = await monter();
     page.saisir('Nouveau');

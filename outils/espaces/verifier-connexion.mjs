@@ -9,6 +9,7 @@ import {
   relais,
   entree,
   remplirConnexion,
+  sortir,
 } from './chrome.mjs';
 import { sql } from './verifier-catalogue.mjs';
 
@@ -160,8 +161,10 @@ export async function verifierConnexion() {
     assert.equal(new URL(voisin.url()).origin, relais);
     await p.goto(compte);
     const ancien = await a.newPage();
-    await ancien.goto(compte);
-    await p.getByRole('button', { name: 'Se déconnecter', exact: true }).click();
+    // Au téléphone, la sortie est dans « Plus » : l’ancien onglet y reste ouvert avec son jeton périmé.
+    await ancien.goto(compte + '/plus');
+    await sortir(p);
+    await p.waitForURL((url) => url.pathname !== '/mon-compte/plus');
     await p.goto(ecole + '/');
     assert.equal(p.url(), site + '/login');
     await remplirConnexion(p, 'visite');

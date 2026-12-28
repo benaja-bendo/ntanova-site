@@ -7,7 +7,7 @@
 @elseif ($message->closed_at)
     <p class="indication">Échange terminé le {{ $jour($message->closed_at) }}.</p>
 @elseif ($message->peutRepondreEcole())
-    <form method="post" action="{{ AdressesEcole::questionRepondre($mandat, $message) }}" autocomplete="off" class="repondre-fil">
+    <form method="post" action="{{ AdressesEcole::questionRepondre($mandat, $message) }}" autocomplete="off" class="repondre-fil" data-connecte>
         @csrf
         <label for="reponse">Votre réponse</label>
         <textarea id="reponse" name="reponse" rows="4" required maxlength="1200" aria-describedby="aide-reponse erreur-reponse"

@@ -1,6 +1,6 @@
 import { randomBytes } from 'node:crypto';
 import assert from 'node:assert/strict';
-import { bureau, dansChrome, site, ecole, remplirConnexion, largeur } from './chrome.mjs';
+import { bureau, dansChrome, site, ecole, remplirConnexion, largeur, sortir } from './chrome.mjs';
 import { sql } from './verifier-catalogue.mjs';
 
 export async function ouvrirCourrier(page, texte) {
@@ -30,7 +30,9 @@ export async function inscription(page, second, email, secret) {
   await page.getByRole('button', { name: 'Créer mon compte' }).click();
   assert.equal(page.url(), site + '/email/verify');
   await second.goto(site + '/simulation/courrier');
-  assert.match(await second.locator('main').innerText(), /Aucun message/);
+  const courrierVoisin = await second.locator('main').innerText();
+  assert.match(courrierVoisin, /Connecte-toi pour lire/);
+  assert.ok(!courrierVoisin.includes(email));
   const retour = await ouvrirCourrier(page, 'Confirmer mon adresse');
   await retour.waitForURL(ecole + '/**');
   await largeur(retour);
@@ -61,7 +63,8 @@ export async function verifierCompte() {
     const email = 'inscription-' + randomBytes(6).toString('hex') + '@exemple.test';
     const secret = randomBytes(18).toString('hex') + 'Aa!';
     await inscription(page, autre, email, secret);
-    await page.getByRole('button', { name: 'Se déconnecter', exact: true }).click();
+    await sortir(page);
+    await page.waitForURL((url) => url.pathname !== '/mon-compte/plus');
     await page.goto(site + '/forgot-password');
     await page.locator('#email').fill(email);
     await page.getByRole('button', { name: 'Envoyer le lien' }).click();

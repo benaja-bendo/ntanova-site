@@ -2,6 +2,7 @@
 // Sans ce script, les formulaires marchent comme avant. Rien n'est gardé dans le navigateur.
 const ENVOI = 'Envoi en cours…';
 const PANNE = 'Le site ne répond pas. Rien n’est parti, votre texte est toujours là. Réessayez dans un moment.';
+const FERMEE = 'Votre connexion a pris fin. Rien n’est parti. Copiez votre texte, puis reconnectez-vous.';
 const NON_ENVOYE = 'Modification pas encore envoyée.';
 const TROP_TOT = 'Seul ton premier appui a compté. Relis, puis attends que le bouton prenne sa couleur pour appuyer.';
 const PATIENCE = 20_000;
@@ -65,21 +66,38 @@ const surveiller = (formulaire, envoi) => {
     envoi.abandon.unref?.();
 };
 
-const direLaPanne = (formulaire) => {
+const direLaPanne = (formulaire, fermee) => {
     const message = document.createElement('p');
     message.setAttribute('role', 'alert');
     message.className = 'erreur alerte';
-    message.textContent = PANNE;
+    message.textContent = fermee ? FERMEE : PANNE;
+    if (fermee) {
+        // La même adresse mène à la connexion, puis revient à ce formulaire, vide.
+        const lien = document.createElement('a');
+        lien.href = location.href;
+        lien.textContent = 'Se reconnecter';
+        message.append(' ', lien);
+    }
     formulaire.append(message);
     pannes.set(formulaire, message);
 };
 
-// Une question minuscule avant l'envoi d'un texte : un site coupé laisserait une page d'erreur à sa place.
-const joindre = async () => {
+// Une question minuscule avant l'envoi d'un texte : un site coupé, ou une session finie, laisserait une autre page à sa place.
+// `data-connecte` : le formulaire d'une personne connectée. Répond « vrai » quand sa session ne vaut plus.
+const joindre = async (formulaire) => {
     const arret = new AbortController();
     const delai = setTimeout(() => arret.abort(), PATIENCE);
     try {
-        await fetch('/favicon.ico', { method: 'HEAD', cache: 'no-store', signal: arret.signal });
+        if (!formulaire.hasAttribute('data-connecte')) {
+            await fetch('/favicon.ico', { method: 'HEAD', cache: 'no-store', signal: arret.signal });
+            return false;
+        }
+        const jeton = formulaire.elements._token?.value ?? '';
+        const reponse = await fetch(location.href, {
+            method: 'HEAD', cache: 'no-store', redirect: 'manual', signal: arret.signal,
+            headers: { Accept: 'application/json', 'X-CSRF-TOKEN': jeton },
+        });
+        return reponse.type === 'opaqueredirect' || reponse.status === 401 || reponse.status === 419;
     } finally {
         clearTimeout(delai);
     }
@@ -141,8 +159,13 @@ document.addEventListener('submit', (evenement) => {
         return;
     }
     evenement.preventDefault();
-    joindre().then(() => {
+    joindre(formulaire).then((fermee) => {
         if (enCours.get(formulaire) !== envoi) return;
+        if (fermee) {
+            liberer(formulaire);
+            direLaPanne(formulaire, true);
+            return;
+        }
         autorises.add(formulaire);
         formulaire.requestSubmit(bouton ?? undefined);
         // Aucun second passage : la validation du navigateur a arrêté l'envoi.

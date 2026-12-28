@@ -26,7 +26,7 @@ async function depuisLaFiche(profil, taille) {
     await capture(p, 'p11-' + nom + '-' + taille.width);
   };
   await p.goto(site + '/ecoles/458201/');
-  await lien(p, 'Mon compte').click();
+  await p.locator('header a.compte').click();
   await remplirConnexion(p, 'alex');
   await p.waitForURL(site + '/mon-compte');
   await etape('compte');
@@ -70,7 +70,7 @@ async function depuisLaFiche(profil, taille) {
   // Chrome conserve la section React dans le fragment local lors de la redirection.
   await p.waitForURL((url) => url.origin === site && url.pathname === '/login' && !url.search);
   assert.ok(['', '#/missions'].includes(new URL(p.url()).hash), p.url());
-  await p.getByRole('heading', { name: 'Connexion', exact: true }).waitFor();
+  await p.getByRole('heading', { name: 'Se connecter', exact: true }).waitFor();
   assert.doesNotMatch(await p.locator('body').innerText(), /Alex Atelier|Pirogues/);
   await perso.goto(prive);
   await perso.waitForURL(site + '/login');

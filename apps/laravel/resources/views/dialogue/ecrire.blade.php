@@ -19,7 +19,7 @@
     @endif
     <p>NTanova ne joint ni votre nom ni vos coordonnées. Aucun délai de réponse n’est garanti : si l’établissement répond, vous serez prévenu par courriel (sans contenu sensible) et retrouverez sa réponse dans <a href="{{ route('dialogue.index') }}">vos messages</a>.</p>
 
-    <form method="post" action="{{ route('dialogue.envoyer', $site->public_number) }}" class="dossier" autocomplete="off">
+    <form method="post" action="{{ route('dialogue.envoyer', $site->public_number) }}" class="dossier" autocomplete="off" data-connecte>
         @csrf
         <input type="hidden" name="envoi" value="{{ $envoi }}">
         <label for="sujet">Sujet</label>
