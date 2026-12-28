@@ -1,0 +1,154 @@
+/* « S’orienter » dans le cadre refait : ouverture, lignes, cartes d’activités, questions et parcours. */
+.or-intro { background: var(--papier); border-bottom: 1px solid var(--trait); }
+.or-intro .cadre { padding-block: 1.1rem 2.4rem; }
+.or-intro .chemin { margin: 0; }
+.or-intro .chemin :is(a,span) { display: inline-flex; align-items: center; min-height: 2.75rem; }
+.or-intro .chemin :is(a + a, a + span)::before { content: '›'; padding-right: .45rem; color: var(--texte-doux); }
+.or-titre { display: flex; align-items: center; justify-content: space-between; gap: clamp(1rem,4vw,3rem); margin-top: .75rem; }
+.or-titre h1 { font: 650 clamp(2.06rem,4.2vw,4rem)/1.05 var(--police-titre); letter-spacing: -.048em; }
+.or-titre p { max-width: 40ch; margin-top: .9rem; font-size: clamp(1rem,1.3vw,1.2rem); color: #3e5a50; text-wrap: pretty; }
+.vitrine .or-titre p a { text-decoration: underline; text-underline-offset: .2em; }
+.or-titre > img { flex: none; width: clamp(7rem,21vw,16rem); height: auto; margin-right: clamp(0rem,4vw,3.5rem); }
+
+.or-portes { padding-block: 2.2rem .5rem; }
+.or-portes .pistes { margin-top: 0; }
+.or-bloc { padding-block: clamp(1.75rem,3.6vw,3rem); }
+.or-chapo { margin-block: .5rem 1.25rem; color: #3e5a50; }
+.or-colonnes { display: grid; grid-template-columns: minmax(0,1.35fr) minmax(0,1fr); gap: clamp(1.75rem,6.5vw,6.875rem); align-items: start; }
+.or-colonnes > div { min-width: 0; }
+.or-colonnes h3 { margin-top: 1.75rem; font: 650 1.3rem/1.2 var(--police-titre); }
+.or-colonnes :is(h2,h3) + p, .or-colonnes .actions { margin-top: .75rem; }
+.or-colonnes .alerte + .actions { margin-block: .9rem 1.5rem; }
+
+/* Les lignes : toute la ligne se touche, le chevron dit qu’elle mène ailleurs. */
+.or-lignes { margin-block: .25rem 0; }
+.vitrine .or-ligne { display: flex; align-items: center; gap: .9rem; min-height: 4.5rem; padding-block: .75rem; border-bottom: 1px solid #bccbbe; color: var(--texte); }
+.or-ligne > span { display: grid; flex: 1; min-width: 0; gap: .1rem; }
+.or-ligne strong { font: 650 1.25rem/1.22 var(--police-titre); letter-spacing: -.02em; }
+.or-ligne small { font-size: .94rem; font-weight: 400; color: #415d54; }
+.or-ligne > svg { width: 1.35rem; color: var(--marque); }
+.or-ligne > svg:last-child { width: 1.1rem; }
+.or-rythmes { align-items: start; padding-bottom: .25rem; }
+.or-rythmes > svg, .or-rythmes > svg:last-child { width: 1.35rem; margin-top: .15rem; }
+.or-rythmes > span > span { display: flex; flex-wrap: wrap; column-gap: 1.5rem; }
+.vitrine .or-rythmes a { display: inline-flex; align-items: center; min-height: 2.75rem; text-decoration: underline; text-underline-offset: .2em; }
+.or-panneau { background: #edf3e9; border: 1px solid #d3ddce; border-radius: 1.125rem; padding: clamp(1.1rem,2.6vw,2.3rem); }
+.or-panneau h2 { font-size: clamp(1.35rem,1.9vw,1.8rem); }
+.or-panneau > * + h2 { margin-top: 1.5rem; }
+.or-panneau p { margin-top: .75rem; }
+.or-panneau .lien-icone { margin-top: .5rem; margin-right: 1.25rem; }
+.vitrine .or-panneau p a { text-decoration: underline; text-underline-offset: .2em; }
+.or-exemples { margin-top: .75rem; padding-left: 1.2rem; list-style: disc; }
+.or-exemples li + li { margin-top: .4rem; }
+
+/* Les activités : une carte par geste, une ou deux pistes. */
+.or-activites { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 1rem; margin-bottom: 1.25rem; }
+.or-carte { position: relative; display: flex; align-items: center; gap: 1rem; padding: 1.1rem 1rem; background: var(--papier); border: 1px solid var(--trait); border-radius: .875rem; }
+.or-carte > img { flex: none; width: 5.25rem; height: auto; }
+.or-carte > div { flex: 1; min-width: 0; }
+.or-carte h3 { font: 650 1.12rem/1.22 var(--police-titre); letter-spacing: -.02em; text-wrap: pretty; }
+.or-carte ul { margin-top: .2rem; }
+.vitrine .or-carte a { display: inline-flex; align-items: center; gap: .35rem; min-height: 2.75rem; color: var(--marque); font-size: .94rem; }
+.or-carte a svg { width: 1rem; }
+.or-carte:not(.or-carte-unique) a { text-decoration: underline; text-underline-offset: .2em; }
+.or-carte-unique a::after { content: ''; position: absolute; inset: 0; border-radius: inherit; }
+/* Sans cela, l’enfoncement du lien pressé ramène la zone à lui seul et l’appui sur le reste de la carte se perd. */
+.or-carte-unique a:active { transform: none; }
+.or-carte:focus-within { border-color: var(--marque); }
+
+.or-quiz { max-width: 40rem; margin-inline: auto; padding: clamp(1rem,3vw,2rem); text-align: center; background: var(--papier); border: 1px solid var(--trait); border-radius: 1.125rem; }
+.or-question progress { height: .6rem; width: min(100%,16rem); accent-color: var(--marque); }
+.or-question img { display: block; margin: .9rem auto; }
+.or-question h3, .or-quiz [data-resultats] > h3 { font: 650 clamp(1.3rem,2vw,1.6rem)/1.2 var(--police-titre); }
+.or-question h3 { min-height: 2.4em; }
+.or-quiz .actions { justify-content: center; margin-top: 1rem; gap: .5rem; }
+.or-quiz .actions:has(> [hidden] + [hidden]) { display: none; }
+.or-retours button { color: var(--marque); text-decoration: underline; text-underline-offset: .2em; min-height: 2.75rem; }
+.or-piste { margin-top: 1rem; padding-top: 1rem; border-top: 1px solid var(--trait); text-align: start; }
+.or-piste li { display: grid; justify-items: start; padding-block: .25rem; }
+.vitrine .or-piste li a { display: inline-flex; align-items: center; gap: .35rem; min-height: 2.75rem; text-decoration: underline; text-underline-offset: .2em; }
+.or-piste a svg { width: 1rem; }
+.or-piste > p { margin-top: .5rem; }
+.or-quiz > .note { margin-top: .75rem; }
+
+/* Domaines : un groupe par bloc, les groupes sans fiche réunis à la fin. */
+.or-familles { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 2.5rem clamp(1.5rem,5vw,4.5rem); align-items: start; }
+.or-famille { display: flex; align-items: center; gap: 1rem; }
+.or-famille img { width: 5.25rem; height: auto; }
+.or-famille h2 { font-size: clamp(1.25rem,1.8vw,1.6rem); }
+.or-familles .lien-icone { margin-top: .5rem; }
+.or-autres { margin-top: 2rem; }
+.or-sans { margin-top: 2.5rem; }
+.or-sans ul { display: grid; grid-template-columns: repeat(auto-fill,minmax(min(100%,16rem),1fr)); gap: 0 1.5rem; margin-block: .75rem; }
+.vitrine .or-sans li a { display: flex; align-items: center; min-height: 2.75rem; text-decoration: underline; text-underline-offset: .2em; }
+.or-bloc > .note { margin-top: 2rem; }
+.or-ville { margin-top: 1.5rem; }
+.or-ville label { font-weight: 700; }
+.or-ville div { display: flex; gap: .6rem; margin-top: .4rem; max-width: 28rem; }
+.or-ville select { flex: 1; min-width: 0; }
+.or-ville .bouton { flex: none; white-space: nowrap; }
+
+/* Parcours scolaire et questions, repliés au repos. */
+.or-suite { padding-block: 1rem clamp(2.5rem,5vw,4rem); }
+.or-suite details { border-bottom: 1px solid var(--trait); }
+.or-suite details[open] { padding-bottom: 1rem; }
+.or-suite summary { padding-block: .8rem; }
+.or-suite details p { max-width: 45rem; margin-block: .5rem; }
+.vitrine .or-suite details :is(p,li) a { text-decoration: underline; text-underline-offset: .2em; }
+.or-parcours > summary h2 { display: inline; font-size: clamp(1.15rem,1.6vw,1.45rem); }
+.or-suite > section { margin-top: 2.5rem; }
+.or-suite > section h2 { margin-bottom: .75rem; }
+.or-tronc, .or-apres, .or-voies { display: grid; align-items: center; gap: .8rem; margin-block: 1rem; }
+.or-tronc, .or-apres { text-align: center; background: var(--papier); padding: clamp(.85rem,2.4vw,1.3rem); border-radius: var(--rayon-m); }
+.or-tronc { grid-template-columns: minmax(0,1.2fr) auto minmax(0,1.2fr) auto minmax(0,1fr); }
+.or-tronc > span { font-size: 1.4rem; color: var(--marque); }
+.or-apres { grid-template-columns: 1fr 1fr; text-align: start; border: 1px dashed #799e8e; }
+.or-tronc div > span, .or-voies div > span, .or-apres div > span { display: block; font-size: .94rem; }
+.or-niveau a { display: inline-flex; align-items: center; min-height: 2.75rem; flex-wrap: wrap; justify-content: center; }
+.or-voies { grid-template-columns: 1fr 1fr; align-items: stretch; }
+.or-voies > div { display: grid; align-content: start; gap: 1rem; padding: clamp(1rem,2.8vw,1.5rem); background: white; border: 1px solid var(--trait); border-top: .35rem solid var(--marque); border-radius: var(--rayon-m); }
+.or-voies > div.or-technique { border-top-color: #234768; }
+.or-voies .or-niveau a { justify-content: start; }
+.or-suite .or-diplome { display: flex; align-items: center; gap: .45rem; margin: 0; font-weight: 700; }
+.or-diplome::before { content: ''; width: .7rem; height: .7rem; background: var(--accent); transform: rotate(45deg); }
+.or-diplome::after { content: ''; flex-grow: 1; height: 1px; background: var(--trait); }
+.or-sources { padding-left: 1.25rem; list-style: disc; max-width: 45rem; }
+.or-sources li + li { margin-top: .5rem; }
+[id^=o-], #sources-parcours { scroll-margin-top: 1rem; }
+section:focus, aside:focus { outline: none; }
+
+@media (max-width: 68.75rem) {
+    .or-activites { grid-template-columns: repeat(2,minmax(0,1fr)); }
+}
+@media (max-width: 46.25rem) {
+    .or-intro .cadre { padding-block: .5rem 1.5rem; }
+    .or-titre { margin-top: .25rem; gap: .75rem; flex-wrap: wrap; position: relative; }
+    .or-titre > div { flex: 1 1 100%; }
+    .or-titre h1 { padding-right: 8.25rem; min-height: 4.5rem; display: flex; align-items: center; }
+    .or-titre > img { width: 7.5rem; margin: 0; position: absolute; right: -.25rem; top: 0; }
+    .or-portes { padding-block: 1.1rem 0; }
+    .or-colonnes { grid-template-columns: minmax(0,1fr); gap: 2rem; }
+    .or-activites, .or-familles, .or-voies, .or-apres { grid-template-columns: minmax(0,1fr); }
+    .or-activites { gap: .75rem; }
+    .or-carte { padding: .75rem; gap: .75rem; }
+    .or-carte > img { width: 4.5rem; }
+    .or-ligne strong { font-size: 1.125rem; }
+    .or-tronc { grid-template-columns: minmax(0,1fr); gap: .4rem; }
+    .or-tronc > span { transform: rotate(90deg); }
+    .or-quiz [data-questions] .actions { display: grid; }
+}
+@media (max-width: 23.45rem) {
+    .or-titre h1 { font-size: 1.75rem; padding-right: 6rem; }
+    .or-titre > img { width: 5.75rem; }
+    .or-carte > img { width: 3.5rem; }
+}
+
+@media (hover: hover) {
+    .vitrine .or-ligne:hover strong { color: var(--survol); }
+    .or-ligne:hover > svg:last-child, .or-carte-unique:hover a svg { transform: translateX(4px); }
+    .or-carte-unique:hover { border-color: var(--marque); }
+    .vitrine .or-carte a:hover, .vitrine .or-panneau .lien-icone:hover, .vitrine .or-bloc .lien-icone:hover { color: var(--survol); }
+}
+@media (prefers-reduced-motion: no-preference) {
+    .or-ligne > svg:last-child, .or-carte a svg { transition: transform .18s; }
+}

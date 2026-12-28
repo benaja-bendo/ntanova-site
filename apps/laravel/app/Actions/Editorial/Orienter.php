@@ -5,11 +5,16 @@ namespace App\Actions\Editorial;
 use App\Models\Campus;
 use App\Models\CampusProgram;
 use App\Support\AdressesPubliques;
+use App\Support\Enseignement;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
+/** Ce que la page « S’orienter » propose, à partir des seules formations publiées. */
 final readonly class Orienter
 {
+    /** Les domaines montrés tant que les fiches ne disent pas lesquels mettre en avant. */
+    private const EN_AVANT = ['informatique', 'gestion', 'btp', 'comptabilite-finance'];
+
     public function __construct(private Couverture $couverture) {}
 
     /** @return array<string,mixed> */
@@ -17,47 +22,15 @@ final readonly class Orienter
     {
         $niveaux = $this->couverture->niveaux();
         $offres = $this->offres();
-        $groupes = [];
-        foreach (config('orientation.groupes') as $code => [$titre, $exemples, $domaines]) {
-            $presents = array_filter($domaines, fn (string $domaine) => isset($offres['domaines'][$domaine]));
-            $groupes[] = [
-                ...compact('code', 'titre', 'exemples'),
-                ...$this->proposition($offres['groupes'][$code] ?? null, implode(',', $presents)),
-            ];
-        }
-        $activites = [];
-        foreach (config('orientation.activites') as $activite) {
-            $pistes = [];
-            foreach ($activite['pistes'] as $domaine => $nom) {
-                $offre = $offres['domaines'][$domaine] ?? null;
-                $pistes[$domaine] = [
-                    'titre' => $offre->nom ?? $nom,
-                    'exemple' => $offre->exemple ?? null,
-                    ...$this->proposition($offre, $domaine),
-                ];
-            }
-            $activites[] = [...$activite, 'pistes' => $pistes, 'aime' => Str::lcfirst($activite['texte'])];
-        }
-        $rythmes = $offres['rythmes'];
-        $situations = [];
-        foreach ([
-            ['Mon enfant entre à l’école', 'Maternelle et primaire', 'M,P'],
-            ['Après le CM2', 'Le collège', 'C'],
-            ['En 3e ou après le BEPC', 'Le lycée', 'L'],
-            ['Au lycée ou après le bac', 'Supérieur et formations', 'S'],
-        ] as [$titre, $detail, $niveau]) {
-            if ($niveaux[$niveau]) {
-                $situations[] = [$titre, $detail, $niveaux[$niveau], AdressesPubliques::annuaire(['niveau' => $niveau])];
-            }
-        }
-        foreach (['soir' => 'Cours du soir', 'weekend' => 'Cours du week-end'] as $rythme => $detail) {
-            if ($rythmes[$rythme]) {
-                $situations[] = ['Je travaille et je veux me former', $detail, $rythmes[$rythme], AdressesPubliques::annuaire(['rythme' => $rythme])];
-                break;
-            }
-        }
 
-        return compact('situations', 'niveaux', 'rythmes', 'groupes', 'activites');
+        return [
+            'niveaux' => $niveaux,
+            'rythmes' => $offres['rythmes'],
+            'groupes' => $this->groupes($offres),
+            'activites' => $this->activites($offres),
+            'situations' => $this->situations($niveaux, $offres['rythmes']),
+            'domaines' => $this->enAvant($offres),
+        ];
     }
 
     /**
@@ -66,11 +39,11 @@ final readonly class Orienter
      *
      * @return array{groupes:array<string,object>,domaines:array<string,object>,rythmes:array<string,int>}
      */
-    private function offres(): array
+    public function offres(): array
     {
         $clauses = [];
         $valeurs = [];
-        foreach (config('orientation.groupes') as $code => [, , $domaines]) {
+        foreach (config('orientation.groupes') as $code => [, $domaines]) {
             foreach ($domaines as $slug) {
                 $clauses[] = 'when ? then ?';
                 array_push($valeurs, $slug, (string) $code);
@@ -78,13 +51,13 @@ final readonly class Orienter
         }
         $programmes = CampusProgram::query()->actifs()
             ->whereIn('campus_id', Campus::query()->publiques()->select('id'))
-            ->select(['campus_id', 'domain', 'domain_name', 'schedules', 'title'])
+            ->select(['campus_id', 'domain', 'domain_name', 'schedules'])
             ->selectRaw('case domain '.implode(' ', $clauses).' end as famille', $valeurs);
         $lignes = DB::query()->fromSub($programmes, 'programmes')
             ->selectRaw(<<<'SQL'
                 famille, domain, grouping(famille, domain) as rang,
                 count(distinct campus_id) as sites, count(*) as formations,
-                min(domain_name) as nom, min(title) as exemple,
+                min(domain_name) as nom,
                 count(distinct campus_id) filter (where schedules @> '["soir"]') as soir,
                 count(distinct campus_id) filter (where schedules @> '["weekend"]') as weekend
                 SQL)
@@ -104,17 +77,120 @@ final readonly class Orienter
         return compact('groupes', 'domaines', 'rythmes');
     }
 
-    /** @return array{lien:?string,compte:?string} */
-    private function proposition(?object $offre, string $domaines): array
+    /** Le nom porté par les formations publiées, sinon celui du catalogue. */
+    public static function libelle(string $domaine, ?object $offre = null): string
     {
-        if (! $offre || $domaines === '') {
-            return ['lien' => null, 'compte' => null];
+        return $offre->nom ?? config('orientation.domaines.'.$domaine, 'Autres domaines');
+    }
+
+    /**
+     * Les dix groupes, leurs domaines et, quand il y en a, la liste qui les réunit.
+     *
+     * @param  array{groupes:array<string,object>,domaines:array<string,object>,rythmes:array<string,int>}  $offres
+     * @return list<array<string,mixed>>
+     */
+    public function groupes(array $offres): array
+    {
+        $groupes = [];
+        foreach (config('orientation.groupes') as $code => [$titre, $slugs, $dessin]) {
+            $domaines = [];
+            foreach ($slugs as $slug) {
+                $domaines[$slug] = $this->domaine($slug, $offres['domaines'][$slug] ?? null);
+            }
+            $presents = array_keys(array_filter($domaines, fn (array $domaine) => $domaine['sites'] > 0));
+            $offre = $offres['groupes'][$code] ?? null;
+            $groupes[] = compact('code', 'titre', 'dessin', 'domaines') + [
+                'sites' => (int) ($offre->sites ?? 0),
+                'lien' => $presents ? AdressesPubliques::annuaire(['domaine' => implode(',', $presents)]) : null,
+                'compte' => $offre ? self::compte($offre) : null,
+            ];
         }
 
-        return [
-            'lien' => AdressesPubliques::annuaire(['domaine' => $domaines]),
-            'compte' => $offre->formations.($offre->formations > 1 ? ' formations' : ' formation')
-                .' · '.$offre->sites.($offre->sites > 1 ? ' sites' : ' site'),
-        ];
+        return $groupes;
+    }
+
+    /**
+     * Les quatre domaines de la page d’entrée : les plus présents dans les fiches, complétés au besoin.
+     *
+     * @param  array{groupes:array<string,object>,domaines:array<string,object>,rythmes:array<string,int>}  $offres
+     * @return array<string,array{titre:string,sites:int}>
+     */
+    public function enAvant(array $offres, ?string $sauf = null): array
+    {
+        $connus = array_intersect_key($offres['domaines'], config('orientation.domaines'));
+        uasort($connus, fn (object $a, object $b) => $b->sites <=> $a->sites);
+        $slugs = array_values(array_diff(array_unique([...array_keys($connus), ...self::EN_AVANT]), [$sauf]));
+        $domaines = [];
+        foreach (array_slice($slugs, 0, 4) as $slug) {
+            $domaines[$slug] = $this->domaine($slug, $offres['domaines'][$slug] ?? null);
+        }
+
+        return $domaines;
+    }
+
+    /** @return array{titre:string,sites:int} */
+    private function domaine(string $slug, ?object $offre): array
+    {
+        return ['titre' => self::libelle($slug, $offre), 'sites' => (int) ($offre->sites ?? 0)];
+    }
+
+    /**
+     * @param  array{groupes:array<string,object>,domaines:array<string,object>,rythmes:array<string,int>}  $offres
+     * @return list<array<string,mixed>>
+     */
+    private function activites(array $offres): array
+    {
+        $activites = [];
+        foreach (config('orientation.activites') as $activite) {
+            $pistes = [];
+            foreach ($activite['pistes'] as $slug) {
+                $offre = $offres['domaines'][$slug] ?? null;
+                $pistes[$slug] = $this->domaine($slug, $offre) + ['compte' => $offre ? self::compte($offre) : null];
+            }
+            $activites[] = [...$activite, 'pistes' => $pistes, 'aime' => Str::lcfirst($activite['texte'])];
+        }
+
+        return $activites;
+    }
+
+    /**
+     * Les étapes de la scolarité. Une étape sans école publiée ne s’affiche pas.
+     *
+     * @param  array<string,int>  $niveaux
+     * @param  array<string,int>  $rythmes
+     * @return list<array{titre:string,detail:string,icone:string,choix:list<array{libelle:?string,sites:int,lien:string}>}>
+     */
+    private function situations(array $niveaux, array $rythmes): array
+    {
+        $situations = [];
+        foreach ([
+            ['Première rentrée', 'Crèche, maternelle ou primaire', 'batiment', 'M,P'],
+            ['Après le CM2', 'Les collèges', 'livre', 'C'],
+            ['En 3e ou après le BEPC', 'Les lycées', 'ecole', 'L'],
+            ['Voie technique et professionnelle', 'Lycées et centres techniques', 'filtre', 'T'],
+            ['Au lycée ou après le bac', 'Supérieur et autres formations', 'ecole', 'S'],
+        ] as [$titre, $detail, $icone, $niveau]) {
+            if ($niveaux[$niveau]) {
+                $situations[] = compact('titre', 'detail', 'icone')
+                    + ['choix' => [['libelle' => null, 'sites' => $niveaux[$niveau], 'lien' => AdressesPubliques::annuaire(['niveau' => $niveau])]]];
+            }
+        }
+        $choix = [];
+        foreach (['soir', 'weekend'] as $rythme) {
+            if ($rythmes[$rythme]) {
+                $choix[] = ['libelle' => Enseignement::RYTHMES[$rythme], 'sites' => $rythmes[$rythme], 'lien' => AdressesPubliques::annuaire(['rythme' => $rythme])];
+            }
+        }
+        if ($choix) {
+            $situations[] = ['titre' => 'Je travaille et je veux me former', 'detail' => 'Des cours hors de la journée', 'icone' => 'soir', 'choix' => $choix];
+        }
+
+        return $situations;
+    }
+
+    private static function compte(object $offre): string
+    {
+        return Enseignement::nombre((int) $offre->formations, 'formation', 'formations')
+            .' · '.Enseignement::nombre((int) $offre->sites, 'site', 'sites');
     }
 }

@@ -1,89 +1,76 @@
 @use(App\Support\AdressesPubliques)
 @use(App\Support\Enseignement)
 
-<x-public.page titre="S’orienter au Congo-Brazzaville, du primaire à la formation professionnelle"
-    description="Repérez les étapes du parcours scolaire au Congo, explorez dix domaines et trouvez des formations à partir de six activités du quotidien."
-    rubrique="orienter" :assets="['resources/css/editorial.css', 'resources/js/orientation.js']">
-    <div class="ed-page">
-        <header class="cadre ed-entree">
-            <div>
-                <p class="ed-kicker">S’orienter au Congo-Brazzaville</p>
-                <h1 id="titre-orienter">Quelle suite pour vos études&nbsp;?</h1>
-                <p>Pour vous ou pour un proche, partez de votre niveau actuel ou de ce que vous aimez faire.</p>
-                <div class="actions">
-                    <a class="bouton" href="#o-activites">Explorer mes goûts</a>
-                    <a class="bouton secondaire" href="#o-parcours">Comprendre le parcours</a>
-                </div>
-            </div>
-            <img src="/dessins/orienter-carrefour.svg" width="370" height="270" alt="">
-        </header>
+<x-public.page vitrine titre="S’orienter au Congo-Brazzaville, du primaire à la formation professionnelle"
+    description="Partez de ce que vous aimez faire, de votre niveau ou d’un domaine, et trouvez où vous former au Congo-Brazzaville."
+    rubrique="orienter" :assets="['resources/css/orientation.css', 'resources/js/orientation.js']" data-reprise>
+    <x-orientation.intro titre="Quelle voie choisir ?" courant="S’orienter">
+        <p>Partez de <a href="#o-activites">vos goûts</a>, de <a href="#o-situation">votre niveau d’études</a> ou des <a href="#o-domaines">domaines de formation</a>.</p>
+        <x-slot:image>
+            <img src="/build/assets/orientation/boussole.webp" width="490" height="327" alt="" fetchpriority="high">
+        </x-slot:image>
+    </x-orientation.intro>
 
-        <nav class="ed-liens" aria-label="Dans cette page">
-            <div class="cadre">
-                <a href="#o-situation">Votre situation</a>
-                <a href="#o-parcours">Le parcours</a>
-                <a href="#o-activites">Les activités</a>
-                <a href="#o-domaines">Les domaines</a>
-                <a href="#o-faq">Vos questions</a>
-            </div>
-        </nav>
+    <div class="cadre or-portes">
+        <x-public.pistes :pistes="[
+            ['voie', 'Trouver ma voie', 'À partir de mes goûts', '#o-activites'],
+            ['enfant', 'Pour un enfant', 'De la maternelle au lycée', '/orienter/pour-un-enfant/'],
+            ['bac', 'Après le bac', 'BTS, licence, master', '/orienter/apres-le-bac/'],
+            ['metiers', 'Me former', 'Langues et métiers', '/orienter/me-former/'],
+        ]"/>
+    </div>
 
-        <div class="ed-bande">
-            <section class="cadre ed-section" id="o-situation" aria-labelledby="titre-situation">
-                <h2 id="titre-situation">Où en êtes-vous&nbsp;?</h2>
-                @if($situations)
-                    <p>Ouvrez une liste pour choisir une ville et regarder les formations de chaque site.</p>
-                    <ul class="ed-situations">
-                        @foreach($situations as [$titre, $detail, $nombre, $lien])
-                            <li>
-                                <a class="panneau" href="{{ $lien }}">
-                                    <strong>{{ $titre }}</strong>
-                                    <span>{{ $detail }}</span>
-                                    <b>{{ $nombre }} {{ $nombre > 1 ? 'sites' : 'site' }} <span aria-hidden="true">→</span></b>
-                                </a>
-                            </li>
-                        @endforeach
-                    </ul>
-                @else
-                    <p>Les listes par situation se remplissent au fil des publications. Vous pouvez déjà consulter <a href="#o-parcours">les étapes de la scolarité</a> ou <a href="{{ route('annuaire') }}/">parcourir l’annuaire</a>.</p>
-                @endif
-            </section>
-        </div>
+    @include('editorial.activites')
 
-        @include('editorial.parcours')
-        @include('editorial.activites')
-
-        <div class="ed-bande">
-            <section class="ed-section cadre" id="o-domaines" aria-labelledby="titre-domaines">
-                <h2 id="titre-domaines">Les dix grands domaines de formation</h2>
-                <p>Chaque lien mène aux formations publiées. Un domaine sans fiche reste une piste à explorer auprès des écoles.</p>
-                <ol class="ed-domaines">
-                    @foreach($groupes as $groupe)
+    <div class="cadre or-colonnes or-bloc">
+        <section id="o-situation" aria-labelledby="titre-situation" tabindex="-1">
+            <h2 id="titre-situation">Les étapes de la scolarité</h2>
+            @if($situations)
+                <ul class="or-lignes">
+                    @foreach($situations as $situation)
                         <li>
-                            <img src="/dessins/domaine-{{ $groupe['code'] }}.svg" width="80" height="80" loading="lazy" alt="">
-                            <div>
-                                <h3>
-                                    @if($groupe['lien'])
-                                        <a href="{{ $groupe['lien'] }}">{{ $groupe['titre'] }}</a>
-                                    @else
-                                        {{ $groupe['titre'] }}
-                                    @endif
-                                </h3>
-                                <p>{{ $groupe['exemples'] }}</p>
-                                @if($groupe['lien'])
-                                    <p class="ed-kicker">{{ $groupe['compte'] }} <span aria-hidden="true">→</span></p>
-                                @else
-                                    <p class="note">Aucune formation publiée pour le moment. <a href="{{ route('annuaire') }}/">Parcourir tout l’annuaire</a> · <a href="/contribuer/?type=manque">Signaler une école</a></p>
-                                @endif
-                            </div>
+                            @if($situation['choix'][0]['libelle'] === null)
+                                <x-orientation.ligne :href="$situation['choix'][0]['lien']" :titre="$situation['titre']" :icone="$situation['icone']"
+                                    :detail="$situation['detail'].' · '.Enseignement::nombre($situation['choix'][0]['sites'], 'site', 'sites')"/>
+                            @else
+                                <div class="or-ligne or-rythmes">
+                                    <x-public.icone :nom="$situation['icone']"/>
+                                    <span>
+                                        <strong>{{ $situation['titre'] }}</strong>
+                                        <span>
+                                            @foreach($situation['choix'] as $choix)
+                                                <a href="{{ $choix['lien'] }}">{{ $choix['libelle'] }} · {{ Enseignement::nombre($choix['sites'], 'site', 'sites') }}</a>
+                                            @endforeach
+                                        </span>
+                                    </span>
+                                </div>
+                            @endif
                         </li>
                     @endforeach
-                </ol>
-                <p class="note">Comptage du {{ Enseignement::date(now()) }}. NTanova rapproche les domaines de son annuaire des grands domaines de la CITE-F 2013 de l’UNESCO. Un site compte une seule fois dans chaque domaine.</p>
-            </section>
-        </div>
+                </ul>
+            @else
+                <p>Les listes par étape se remplissent au fil des publications. Vous pouvez déjà <a href="{{ AdressesPubliques::annuaire() }}">parcourir l’annuaire</a>.</p>
+            @endif
+        </section>
 
-        <section class="ed-section cadre ed-article" id="o-faq" aria-labelledby="titre-faq">
+        <aside class="or-panneau" id="o-domaines" aria-labelledby="titre-domaines" tabindex="-1">
+            <h2 id="titre-domaines">Explorer les domaines</h2>
+            <ul class="or-lignes">
+                @foreach($domaines as $slug => $domaine)
+                    <li>
+                        <x-orientation.ligne :href="route('orienter.domaine', $slug).'/'" :titre="$domaine['titre']"
+                            :detail="$domaine['sites'] ? Enseignement::nombre($domaine['sites'], 'site', 'sites') : null"/>
+                    </li>
+                @endforeach
+            </ul>
+            <a class="lien-icone" href="{{ route('orienter.domaines') }}/">Voir tous les domaines <x-public.icone nom="fleche"/></a>
+        </aside>
+    </div>
+
+    <div class="cadre or-suite">
+        @include('editorial.parcours')
+
+        <section id="o-faq" aria-labelledby="titre-faq" tabindex="-1">
             <h2 id="titre-faq">Les questions des familles, des élèves et des adultes</h2>
             <details>
                 <summary>Le CEPE existe-t-il encore&nbsp;?</summary>
@@ -107,14 +94,14 @@
             <details>
                 <summary>Après le bac, comment comparer un BTS, une licence et une formation courte&nbsp;?</summary>
                 <p>Partez du métier ou des études que vous envisagez. Demandez qui délivre le diplôme, ce que vous saurez faire à la sortie et si vous pourrez poursuivre ailleurs. Comparez ensuite la durée, les frais et les conditions d’entrée.</p>
-                <p><a href="#o-domaines">Explorer les domaines</a></p>
+                <p><a href="{{ route('orienter.domaines') }}/">Explorer les domaines</a></p>
             </details>
             <details>
                 <summary>Je travaille. Puis-je reprendre une formation&nbsp;?</summary>
                 <p>Vérifiez les jours de cours, l’heure de fin, les stages et les horaires d’examen. Ils peuvent différer d’un groupe à l’autre.</p>
                 @foreach(['soir' => 'Cours du soir', 'weekend' => 'Cours du week-end'] as $rythme => $titre)
                     @if($rythmes[$rythme])
-                        <p><a href="{{ AdressesPubliques::annuaire(['rythme' => $rythme]) }}">{{ $titre }} · {{ $rythmes[$rythme] }} {{ $rythmes[$rythme] > 1 ? 'sites' : 'site' }}</a></p>
+                        <p><a href="{{ AdressesPubliques::annuaire(['rythme' => $rythme]) }}">{{ $titre }} · {{ Enseignement::nombre($rythmes[$rythme], 'site', 'sites') }}</a></p>
                     @endif
                 @endforeach
                 @unless(array_sum($rythmes))

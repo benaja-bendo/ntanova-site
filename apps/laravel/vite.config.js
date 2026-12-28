@@ -19,6 +19,7 @@ export default defineConfig({
             apply: 'build',
             closeBundle() {
                 cpSync('resources/accueil', 'public/build/assets', { recursive: true });
+                cpSync('resources/orientation', 'public/build/assets/orientation', { recursive: true });
                 cpSync('../../src/partage/polices', 'resources/polices', { recursive: true });
                 const lire = (nom) => readFileSync('../../src/' + nom, 'utf8');
                 const style = styleDuFond(lire('ui/jetons.css'), { adresseDesTuiles: '/carte/congo.pmtiles' });

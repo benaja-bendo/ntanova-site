@@ -1,5 +1,5 @@
 @use(App\Support\AdressesPubliques)
-<div class="ed-niveau">
+<div class="or-niveau">
     @if($niveaux[$niveau])
         <a href="{{ AdressesPubliques::annuaire(['niveau' => $niveau]) }}">
             {{ $titre }} <span>· {{ $niveaux[$niveau] }} {{ $niveaux[$niveau] > 1 ? 'sites' : 'site' }}</span>

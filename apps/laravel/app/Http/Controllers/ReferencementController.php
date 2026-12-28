@@ -11,7 +11,11 @@ use XMLWriter;
 
 final class ReferencementController extends Controller
 {
-    private const PAGES = ['/', '/ecoles/', '/orienter/', '/villes/', '/pour-les-ecoles/', '/a-propos/', '/donnees/', '/methode/', '/confidentialite/', '/mentions-legales/'];
+    /** Les noms que l’adresse ne suffit pas à dire. */
+    private const NOMS = ['/orienter/domaines/' => 'Domaines d’études', '/orienter/pour-un-enfant/' => 'Trouver une école pour un enfant',
+        '/orienter/apres-le-bac/' => 'Étudier après le bac', '/orienter/me-former/' => 'Se former'];
+
+    private const PAGES = ['/', '/ecoles/', '/orienter/', '/orienter/domaines/', '/orienter/pour-un-enfant/', '/orienter/apres-le-bac/', '/orienter/me-former/', '/villes/', '/pour-les-ecoles/', '/a-propos/', '/donnees/', '/methode/', '/confidentialite/', '/mentions-legales/'];
 
     public function robots(): Response
     {
@@ -67,7 +71,7 @@ final class ReferencementController extends Controller
             array_push($fixes, '/contact/', '/contribuer/');
         }
         foreach ($fixes as $page) {
-            yield $page => Str::ucfirst(str_replace('-', ' ', trim($page, '/'))) ?: 'Accueil';
+            yield $page => self::NOMS[$page] ?? (Str::ucfirst(str_replace('-', ' ', trim($page, '/'))) ?: 'Accueil');
         }
         foreach ($localites->tous() as $lieu) {
             if ($lieu['total'] > 0) {

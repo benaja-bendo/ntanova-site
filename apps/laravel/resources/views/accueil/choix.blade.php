@@ -11,8 +11,8 @@
     </div>
     <x-public.pistes :pistes="[
         ['voie', 'Trouver ma voie', 'À partir de mes goûts', '/orienter/#o-activites'],
-        ['enfant', 'Pour un enfant', 'De la maternelle au lycée', '/ecoles/?niveau=M,P,C,L'],
-        ['bac', 'Après le bac', 'BTS, licence, master', '/ecoles/?diplome=bts,licence,master'],
-        ['metiers', 'Me former', 'Langues et métiers', '/orienter/#o-domaines'],
+        ['enfant', 'Pour un enfant', 'De la maternelle au lycée', '/orienter/pour-un-enfant/'],
+        ['bac', 'Après le bac', 'BTS, licence, master', '/orienter/apres-le-bac/'],
+        ['metiers', 'Me former', 'Langues et métiers', '/orienter/me-former/'],
     ]"/>
 </section>

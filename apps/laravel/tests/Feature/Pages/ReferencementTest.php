@@ -116,7 +116,7 @@ it('tient les contrôles U00c : fusion, filtres, en-têtes sécurité, CSP, favi
     $this->get('/ecoles/?niveau=P')->assertOk()->assertSee('712360')->assertDontSee('712361');
 
     // En-têtes de sécurité, CSP et absence de Set-Cookie sur le public et JSON de préremplissage.
-    foreach (['/', '/ecoles/', $cibleS, '/villes/', '/orienter/', '/pour-les-ecoles/', '/a-propos/', '/methode/', '/donnees/', '/confidentialite/', '/mentions-legales/', '/contribuer/fiche/712360.json'] as $url) {
+    foreach (['/', '/ecoles/', $cibleS, '/villes/', '/orienter/', '/orienter/domaines/', '/orienter/domaines/gestion/', '/orienter/pour-un-enfant/', '/orienter/apres-le-bac/', '/orienter/me-former/', '/pour-les-ecoles/', '/a-propos/', '/methode/', '/donnees/', '/confidentialite/', '/mentions-legales/', '/contribuer/fiche/712360.json'] as $url) {
         $reponse = $this->get($url)
             ->assertOk()
             ->assertHeaderMissing('Set-Cookie')
