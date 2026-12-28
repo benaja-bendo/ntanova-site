@@ -2,7 +2,7 @@
 
 <x-public.page titre="Contacter NTanova au Congo-Brazzaville"
     description="Écrivez à NTanova au sujet d’une fiche, d’une formation, de votre établissement ou des données de l’annuaire."
-    :assets="['resources/css/editorial.css', 'resources/js/contributions.js']"
+    vitrine :assets="['resources/css/editorial.css', 'resources/js/contributions.js']"
     :canonique="AdressesPubliques::absolue('contact/')" :indexable="! $erreurs && ! $fiche && ! $motif">
     <div class="ed-page cadre">
         <header class="ed-entree">

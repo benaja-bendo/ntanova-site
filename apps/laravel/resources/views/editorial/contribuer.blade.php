@@ -2,7 +2,7 @@
 @use(App\Support\AdressesPubliques)
 <x-public.page titre="Proposer une école, corriger une fiche ou demander un retrait"
     description="Signalez à NTanova une école absente au Congo-Brazzaville, une erreur sur une fiche ou une information à retirer. Ces démarches se font sans compte."
-    :assets="['resources/css/editorial.css', 'resources/js/contributions.js']"
+    vitrine :assets="['resources/css/editorial.css', 'resources/js/contributions.js']"
     :canonique="AdressesPubliques::absolue('contribuer/')" :indexable="$ouvertes && ! $erreurs && ! $fiche">
     <div class="ed-page cadre">
         <header class="ed-entree">

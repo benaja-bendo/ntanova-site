@@ -1,6 +1,6 @@
 @use(App\Support\AdressesPubliques)
 <x-public.page titre="Message reçu" description="NTanova a bien reçu votre demande. Gardez sa référence pour un prochain échange."
-    :indexable="false" :canonique="AdressesPubliques::absolue($nature === 'contact' ? 'contact/' : 'contribuer/')"
+    vitrine :indexable="false" :canonique="AdressesPubliques::absolue($nature === 'contact' ? 'contact/' : 'contribuer/')"
     :assets="['resources/css/editorial.css','resources/js/contributions.js']">
     <div class="cadre ed-article ed-page">
         <header class="ed-entree" data-recu="{{ $brouillon }}">
