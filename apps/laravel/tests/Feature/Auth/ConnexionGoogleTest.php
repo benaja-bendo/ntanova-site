@@ -71,6 +71,14 @@ test('Google demande aussi la double vérification', function () {
     $this->assertAuthenticatedAs($user);
 });
 
+test('Google n’ouvre pas un compte fermé : il mène à la page qui permet de le rouvrir', function () {
+    $compte = User::factory()->create(['google_subject' => 'connu', 'closed_at' => now()]);
+    simulerGoogle('connu', $compte->email);
+    $this->get(route('google.retour'))->assertRedirect(route('mon-compte'));
+    $this->get(route('mon-compte'))->assertRedirect(route('compte.ferme'));
+    $this->get(route('mon-compte.profil'))->assertRedirect(route('compte.ferme'));
+});
+
 test('seul un oui franc ouvre la connexion Google', function (string $valeur, bool $ouverte) {
     $avant = $_SERVER['GOOGLE_LOGIN_ENABLED'] ?? null;
     $_SERVER['GOOGLE_LOGIN_ENABLED'] = $valeur;
