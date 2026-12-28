@@ -23,7 +23,7 @@
                 <a class="lien-icone" href="{{ $criteres->lien() }}"><x-public.icone nom="filtre"/>Filtrer</a>
                 @if($lieu['situes'])<a class="bouton secondaire" href="{{ $criteres->lien(['vue'=>'carte']) }}"><x-public.icone nom="carte"/>Voir la carte</a>@endif
             </div>
-            <div class="lignes-ecoles">
+            <div class="lignes-ecoles" data-origine="{{ url($lieu['lien']).'/'.($sites->currentPage()>1 ? '?page='.$sites->currentPage() : '') }}">
                 @foreach($sites as $site)@include('annuaire.resultat', ['origine' => $criteres])@endforeach
             </div>
             {{ $sites->links('annuaire.pagination') }}
