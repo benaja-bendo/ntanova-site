@@ -1,0 +1,38 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="246" height="172" viewBox="0 0 246 172">
+<title>Une directrice tenant un dossier devant l’établissement</title>
+<circle fill="#ffdb83" cx="98" cy="86" r="73"/>
+<circle fill="#e84b22" cx="190" cy="40" r="18"/>
+<path fill="#fff5d8" d="M56 66q10-9 24-5t22-6q15-8 22 3l29 4-9 4z"/>
+<path fill="#52813a" d="M110 101q5-29 28-29 3-13 18-11 13-9 20 3 19-4 21 11 20 1 19 24zM22 133Q-1 116 10 92q10-13 18-12 3-20 23-22 4-12 14-8 18 2 17 20 20 4 22 19 9 23-25 46Z"/>
+<path fill="#124e40" d="M30 90q14-21 32-16 7-11 17-11 11 4 5 20 19 2 13 25l-76 21z"/>
+<path fill="#fbf4df" d="M87 85l39-17 99 10v60H87z"/>
+<path fill="#e99511" d="M85 88l41-24 103 11 6 9-110-12-40 23z"/>
+<path fill="#1c3559" d="M111 90l15-11 98 11v48H109z"/>
+<path fill="#ffb628" d="M117 103h109v6H117z"/>
+<path stroke="#fff4d6" stroke-width="5" d="M136 79v57m25-54v54m24-51v51m23-49v49"/>
+<path stroke="#ffe8aa" stroke-width="3" d="M173 115v12m20-11v11m7-11v11m17-10v10"/>
+<path fill="#104c40" d="M115 143q14-22 46-12 6-14 19-2 17-6 28 3 11-16 23-7 12 4 9 15z"/>
+<path fill="#55862f" d="M194 141q-9-10-10-22 12 6 16 17-1-15 12-18 1 6-4 16 18-12 29-8-10 14-26 16z"/>
+<path fill="#1c3559" d="M7 143l91-6 137 4-13 4-113 1 55 5-110 3-15-6z"/>
+<!-- Portrait -->
+<path fill="#172f4d" d="M61 50Q47 47 52 33q-1-9 9-13l9-2q2-9 14-10 12-2 22 5 7 3 7 10 14 4 14 20l-5 25-43 11-16-16z"/>
+<path fill="#aa4a26" d="M79 51l6 33-16 9 24 32 28-32-14-12 2-23z"/>
+<path fill="#7b301c" d="M83 64q2 13 24 19l1-15z"/>
+<path fill="#c36530" d="M82 34q13 6 33-6 8 7 7 17l-2 14q-4 18-18 18-16-2-22-17-12 0-11-9 1-7 9-4z"/>
+<path fill="#ab4726" d="M114 32l-7 13 5 11-6 4 2 15q13-8 13-24l1-10z"/>
+<path d="M86 46q6-4 12 0m11-1 8 1" stroke="#1c3559" stroke-width="2.2" stroke-linecap="round" fill="none"/>
+<g fill="none" stroke="#192e48" stroke-width="2"><path d="M81 49l5 2m15 1 6-1m14-2 3-1"/><rect x="85" y="48" width="16" height="10" rx="4"/><rect x="107" y="48" width="13" height="9" rx="4"/></g>
+<circle cx="95" cy="52.5" r="1.8" fill="#192e48"/><circle cx="113" cy="52.5" r="1.8" fill="#192e48"/>
+<path d="M96 64q7 2 15-1-5 9-15 1Z" fill="#fff4da"/>
+<circle cx="76" cy="61" r="3" fill="#ffb719"/>
+<path d="M45 150l-9-10q-2-30 12-40l29-14 19 21 19-21q32 8 38 33l4 28-38 10-56 1z" fill="#163459"/>
+<path fill="#fff5d8" d="M80 80l16 16 14-14 7 5-17 50-24-50z"/>
+<path fill="#e84b22" d="M96 96l6 5-4 6 7 18-6 17-9-19 4-16-4-7z"/>
+<path d="M79 81l-17 15 11 2-7 8 34 39-21-64m32 3 19 14-10 2 4 9-24 36z" fill="#0d6250"/>
+<path d="M52 120l3 15 28 8m-11-36 18 23M57 98l8-6M47 135l2 5m1-8 2 6" fill="none" stroke="#fcdf94" stroke-width="1.6"/>
+<g transform="rotate(10 132 122)"><rect x="113" y="100" width="50" height="57" rx="3" fill="#df4824"/><path d="M118 103h44v49h-44z" fill="#ffb624"/><path d="M125 111h27v11h-27z" fill="#fff3cd"/><path stroke="#0c4e44" stroke-width="2" d="M128 115h17m-17 4h11"/></g>
+<path d="M72 151l30-13 12-10q8-2 4 4l-3 4 16-2q10 3 2 10l-18 8-29 5z" fill="#c36530"/>
+<path d="M72 137l23 1 5 17-20 4z" fill="#182f53"/>
+<path d="M16 150q0-12-9-23 13 2 18 14 1-15 10-18 2 12-5 20l16-7-9 15z" fill="#618937"/>
+<path d="M27 158l74-3 78 1-57 4 17 3-79-1z" fill="#0b4538"/>
+</svg>

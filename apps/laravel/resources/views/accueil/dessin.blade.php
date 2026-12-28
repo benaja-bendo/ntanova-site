@@ -14,5 +14,4 @@
             <span>{{ $point['ville']['nom'] }}</span>
         </a>
     @endforeach
-    <img alt="" class="famille" width="252" height="300" src="/dessins/accueil-famille.svg">
 </figure>

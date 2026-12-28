@@ -27,5 +27,8 @@
         @case('alerte') <path d="M12 3 2 21h20ZM12 10v4m0 3v.2"/> @break
         @case('chevron') <path d="m9 5 7 7-7 7"/> @break
         @case('fermer') <path d="m6 6 12 12M6 18 18 6"/> @break
+        @case('soir') <path d="M20 15A9 9 0 0 1 9 4a9 9 0 1 0 11 11Z"/> @break
+        @case('position') <circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="2"/><path d="M12 1v5m0 12v5M1 12h5m12 0h5"/> @break
+        @case('de') <rect x="3" y="3" width="18" height="18" rx="4"/><path stroke-width="3" d="M8 8h.1M16 8h.1M12 12h.1M8 16h.1M16 16h.1"/> @break
     @endswitch
 </svg>

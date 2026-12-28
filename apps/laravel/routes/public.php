@@ -32,6 +32,7 @@ Route::controller(PartageController::class)->prefix('partage')->where(['numero' 
 
 Route::get('/carte/ecoles.geojson', [CarteController::class, 'ecoles']);
 Route::get('/carte/{fichier}', [CarteController::class, 'fond'])->whereIn('fichier', ['style.json', 'zones.geojson', 'congo.pmtiles']);
+Route::get('/suggestions.json', [AccueilController::class, 'suggestions'])->name('accueil.suggestions');
 Route::get('/recherche.json', [CarteController::class, 'index']);
 Route::get('/', AccueilController::class)->name('accueil');
 Route::get('/villes', [LieuController::class, 'villes'])->name('villes');

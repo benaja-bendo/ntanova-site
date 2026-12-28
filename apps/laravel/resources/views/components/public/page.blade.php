@@ -1,13 +1,14 @@
 @props([
     'titre', 'description', 'rubrique' => null, 'assets' => [], 'indexable' => true,
     'canonique' => null, 'donnees' => null, 'image' => null,
-    'racine' => '', 'avant' => null,
+    'accueil' => false, 'racine' => '', 'avant' => null,
 ])
 {{-- « avant » : une page privée rendue comme la page publique (aperçu) ; ce bandeau dit où l'on est, et l'accès se revérifie. --}}
 @php
     use App\Support\AdressesPubliques;
     $canonique ??= AdressesPubliques::absolue(trim(request()->path(), '/').'/');
     $image ??= AdressesPubliques::absolue('partage/ntanova.png');
+    $proposerConnexion = $accueil && ! request()->hasCookie(config('session.cookie'));
     $navigation = [
         'ecoles' => [$racine.'/ecoles/', 'Écoles et formations'],
         'orienter' => [$racine.'/orienter/', 'S’orienter'],
@@ -46,7 +47,7 @@
         @vite('resources/js/app.js')
     @endif
 </head>
-<body>
+<body @if($accueil)class="accueil"@endif>
     <a href="#contenu" class="evitement">Aller au contenu</a>
     <header class="bandeau">
         <nav class="cadre" aria-label="Navigation principale">
@@ -56,16 +57,25 @@
                     <a href="{{ $url }}" @if($rubrique === $cle) aria-current="true" @endif>{{ $libelle }}</a>
                 @endforeach
             </div>
-            <span class="pays">Congo-Brazzaville</span>
-            <a class="compte" href="{{ route('mon-compte') }}"><x-public.icone nom="compte"/>Mon compte</a>
+            {{-- Le site public ne démarre pas de session. Seul Mon compte vérifie les accès. --}}
+            @if($proposerConnexion)
+                <a class="compte" href="{{ route('mon-compte') }}"><x-public.icone nom="compte"/>Connexion</a>
+                <a class="inscription" href="{{ route('register') }}">Créer un compte</a>
+            @else
+                @unless($accueil)<span class="pays">Congo-Brazzaville</span>@endunless
+                <a class="compte" href="{{ route('mon-compte') }}"><x-public.icone nom="compte"/>Mon compte</a>
+            @endif
             <details class="menu">
-                <summary><x-public.icone nom="menu"/>Menu</summary>
+                <summary><x-public.icone nom="menu"/><span>Menu</span></summary>
                 <div>
                     @foreach($navigation as $cle => [$url, $libelle])
                         <a href="{{ $url }}" @if($rubrique === $cle) aria-current="true" @endif>{{ $libelle }}</a>
                     @endforeach
                     <a href="{{ $racine }}/villes/">Villes et quartiers</a>
                     <a href="{{ Illuminate\Support\Facades\Route::has('ecole.entree') ? route('ecole.entree') : route('mon-compte') }}">Espace école</a>
+                    @if($proposerConnexion)
+                        <a href="{{ route('register') }}">Créer un compte</a>
+                    @endif
                     <a href="{{ $racine }}/contact/">Contacter NTanova</a>
                 </div>
             </details>
@@ -78,6 +88,9 @@
     <main id="contenu" tabindex="-1">
         {{ $slot }}
     </main>
+    @if($accueil)
+        @include('accueil.pied')
+    @else
     <footer class="pied">
         <div class="cadre">
             <a href="{{ $racine }}/" class="marque"><x-public.marque/>NTanova</a>
@@ -93,6 +106,7 @@
             </nav>
         </div>
     </footer>
+    @endif
     @if($avant)<x-coupure/>@endif
 </body>
 </html>

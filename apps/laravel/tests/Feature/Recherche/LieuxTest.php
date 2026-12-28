@@ -15,7 +15,7 @@ it('donne dès l’accueil les deux entrées de recherche et les lieux publiés,
     $site->forceFill(['latitude' => -4.25, 'longitude' => 15.28, 'position_source' => 'ecole'])->save();
     DB::enableQueryLog();
     $page = $this->get('/')->assertOk()->assertHeader('Referrer-Policy', 'no-referrer')
-        ->assertSeeText('Trouvez une école ou une formation au')->assertSeeText('Congo-Brazzaville.')
+        ->assertSeeText('Trouvez une école ou une formation.')->assertSeeText('Congo-Brazzaville.')
         ->assertSee('action="/ecoles/"', false)->assertSee('name="q"', false)->assertSee('name="ou"', false)
         ->assertSee('name="vue" value="carte"', false)->assertSee('href="/ecoles/brazzaville/"', false)
         ->assertSee('href="/ecoles/pointe-noire/"', false)->assertSee('point-ville')

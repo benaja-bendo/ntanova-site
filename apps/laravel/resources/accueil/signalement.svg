@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="220" height="148" viewBox="0 0 220 148">
+<title>Une école au coin d’une rue avec un repère de localisation</title>
+<circle cx="86" cy="72" r="56" fill="#ffe2a1"/>
+<path d="M12 101Q3 79 21 77q-4-13 14-16 10-13 20 1 22 2 22 18l10-25q18-20 33-1 21-4 25 15 16-12 29 6 17-1 19 22z" fill="#508234"/>
+<path fill="#144e40" d="M144 109q-4-28 15-33 10-2 17 6 12-9 23 10l-1 22zM12 97q5-17 25-15 18-11 29 14z"/>
+<path fill="#ffd47f" d="M24 64h129v45H24z"/>
+<path fill="#1c3559" d="M24 66h127v38H24z"/>
+<path stroke="#fef3cf" stroke-width="6" d="M31 69v37m20-37v37m72-37v37m20-37v37"/>
+<path stroke="#ffd785" stroke-width="2" d="M38 81h6m-6 5h6m85-5h7m-7 5h7"/>
+<path fill="#f3a90f" d="M18 68l18-21h96l23 21z"/>
+<path fill="#fff4d7" d="M60 64l26-25 28 23v47H60z"/>
+<path d="M58 62l28-28 31 27" fill="none" stroke="#124e40" stroke-width="7"/>
+<path d="M76 110V89a11 11 0 0 1 22 0v21z" fill="#174336"/>
+<path d="M87 33V14" stroke="#1c3559" stroke-width="3"/>
+<path d="M88 13q6-4 11 0l11 1-1 12q-9 2-13-1t-8-1z" fill="#e84b22"/>
+<path d="M86 52v13m-7-6h14" stroke="#f7ad21" stroke-width="3"/>
+<path d="M79 59h14" stroke="#fff4d7" stroke-width="4"/>
+<circle cx="86" cy="59" r="7" fill="#ffb520"/><path d="M86 54v5l4 2" stroke="#143b4a" stroke-width="2" fill="none"/>
+<path fill="#0c493c" d="M4 109l70-5 35 1 65-1 33 6-12 5H30z"/>
+<path fill="#ffb520" d="M77 104h19q-17 7 9 11l42 4 47-7-73 26-86-8q9-12 37-11-17-5 5-15z"/>
+<path fill="#fff4dc" d="M78 109q-11 6 14 9l21 6q-61 1-67 4 4-5 41-6-35-9-9-13z"/>
+<path fill="#184e3a" d="M22 115L20 64l8-3 1 54Z"/>
+<path fill="#588133" d="M24 66Q6 61 4 46q8-2 17 8-9-12-7-23 10 5 13 19 3-14 16-19-2 12-9 19 12-8 18-4-12 17-28 20Z"/>
+<path d="M105 134l90-17 12 3-38 14-37 3z" fill="#1c3559"/>
+<g transform="translate(165 54) rotate(9)">
+<path d="M0 54Q-12 38-25 12A32 32 0 1 1 26 12Q20 24 0 54Z" fill="#e84b22" stroke="#fffae9" stroke-width="3"/>
+<circle cx="0" cy="-6" r="18" fill="#fff8df"/><circle cx="-2.5" cy="-8.5" r="7" stroke="#133d35" stroke-width="4" fill="none"/><path d="M3-3l7 7" stroke="#133d35" stroke-width="4" stroke-linecap="round"/>
+</g>
+<path d="M181 120q6-16 1-23 8 1 10 14 3-11 17-13-3 9-17 17l19-5-7 10z" fill="#577c32"/>
+</svg>

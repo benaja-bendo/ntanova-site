@@ -17,9 +17,6 @@ final class PlacerLesNoms
 
     private const HAUTEUR = 8.2;
 
-    /** La place du dessin de la famille, en grand écran puis en écran moyen (`accueil.css`). */
-    private const FAMILLE = [[57.0, 53.0, 100.0, 99.0], [55.0, 40.0, 98.0, 86.0]];
-
     /**
      * De la ville la plus fournie à la moins fournie : chacune prend la première place libre, quitte à déplacer une
      * ville déjà posée. Sinon elle ne paraît pas dans le dessin ; la liste des villes la donne toujours.
@@ -27,7 +24,7 @@ final class PlacerLesNoms
      * @param  list<array{x:float,y:float,ville:array<string,mixed>}>  $villes
      * @return list<array{x:float,y:float,ville:array<string,mixed>,place:string}>
      */
-    public function placer(array $villes, int $maximum = 5): array
+    public function placer(array $villes, int $maximum = 8): array
     {
         $posees = [];
         foreach ($villes as $ville) {
@@ -96,8 +93,7 @@ final class PlacerLesNoms
     private function libre(array $ville, string $place, array $posees): bool
     {
         $nom = $this->nom($ville, $place);
-        if ($nom[0] < 0 || $nom[1] < 0 || $nom[2] > 100 || $nom[3] > 100
-            || array_any(self::FAMILLE, fn (array $famille): bool => $this->seTouchent($nom, $famille))) {
+        if ($nom[0] < 0 || $nom[1] < 0 || $nom[2] > 100 || $nom[3] > 100) {
             return false;
         }
 

@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" aria-hidden="true" viewBox="0 0 62 60" width="58" height="56">
+<circle cx="27" cy="33" r="20" fill="#ffda80">
+</circle>
+<g class="bas" style="transform-origin: 31px 31px;">
+<path fill="#ed633d" d="M22 30h25l-1 6H21l-6-3z">
+</path>
+</g>
+<path fill="#174c41" d="M31 53h4V9h-4zM17 51h29l8 3H9z">
+</path>
+<g class="haut" style="transform-origin: 31px 21px;">
+<path d="M19 16h26l7 6-7 6H19z" fill="#194b70">
+</path>
+<path d="M25 22h19m-4-3 4 3-4 3" stroke="#fff9de" stroke-width="2" fill="none">
+</path>
+</g>
+<path d="M12 52q-9-9-8-16 9 2 12 13-1-8 7-11-1 8-11 14m32-1q3-13 13-14-2 9-13 14" fill="#5b883c">
+</path>
+</svg>
