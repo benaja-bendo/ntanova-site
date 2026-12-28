@@ -51,5 +51,5 @@
         @endif
         <button type="submit">Envoyer la question</button>
     </form>
-    <a class="lien-compte" href="{{ $site->adressePublique() }}/">Revenir à la page de l’établissement</a>
+    <a class="lien-compte" href="{{ \App\Actions\Dialogue\ResoudreContexteQuestion::adresse($site, $contexteSelection['retour_query']) }}">Revenir à la page de l’établissement</a>
 </x-mise-en-page>

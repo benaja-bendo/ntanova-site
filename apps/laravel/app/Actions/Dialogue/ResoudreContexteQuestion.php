@@ -3,6 +3,7 @@
 namespace App\Actions\Dialogue;
 
 use App\Actions\Pages\OffresPubliques;
+use App\Actions\Pages\RenseignementsPublics;
 use App\Enums\Publication;
 use App\Enums\RubriquePublique;
 use App\Models\Campus;
@@ -155,7 +156,7 @@ final class ResoudreContexteQuestion
             ];
         }
 
-        $baseUrl = $site->adressePublique().'/';
+        $baseUrl = self::adresse($site, []);
         $kind = $message->context_kind ?? ($message->program_id ? 'formation' : 'site');
 
         if ($kind === 'site') {
@@ -187,7 +188,7 @@ final class ResoudreContexteQuestion
                 $session = $this->sessionActive($programme, $message->group_code);
                 if (! $session) {
                     return [
-                        'url' => $baseUrl.'?'.Arr::query(['formation' => $programme->public_code]),
+                        'url' => self::adresse($site, ['formation' => $programme->public_code]),
                         'libelle_lien' => 'Voir la formation actuelle',
                         'alerte' => 'Le groupe concerné n’est plus affiché sur la page actuelle.',
                         'disponible' => false,
@@ -203,7 +204,7 @@ final class ResoudreContexteQuestion
                     || (isset($snap['groupe']) && $snap['groupe'] !== $nomActuel);
 
                 return [
-                    'url' => $baseUrl.'?'.Arr::query(['formation' => $programme->public_code, 'groupe' => $message->group_code]),
+                    'url' => self::adresse($site, ['formation' => $programme->public_code, 'groupe' => $message->group_code]),
                     'libelle_lien' => 'Voir ce groupe sur la page actuelle',
                     'alerte' => $modifie ? 'Les informations actuelles de ce groupe (horaires ou disponibilité) ont changé depuis votre question.' : null,
                     'disponible' => true,
@@ -211,7 +212,7 @@ final class ResoudreContexteQuestion
             }
 
             return [
-                'url' => $baseUrl.'?'.Arr::query(['formation' => $programme->public_code]),
+                'url' => self::adresse($site, ['formation' => $programme->public_code]),
                 'libelle_lien' => 'Voir cette formation sur la page actuelle',
                 'alerte' => null,
                 'disponible' => true,
@@ -230,7 +231,7 @@ final class ResoudreContexteQuestion
             }
 
             return [
-                'url' => $baseUrl.'?'.Arr::query(['classe' => $message->class_code]),
+                'url' => self::adresse($site, ['classe' => $message->class_code]),
                 'libelle_lien' => 'Voir cette classe sur la page actuelle',
                 'alerte' => null,
                 'disponible' => true,
@@ -243,6 +244,14 @@ final class ResoudreContexteQuestion
             'alerte' => null,
             'disponible' => true,
         ];
+    }
+
+    /** L'adresse de la page avec le choix, en codes publics seulement.
+     * @param  array<string,string>  $codes
+     */
+    public static function adresse(Campus $site, array $codes): string
+    {
+        return $site->adressePublique().'/'.($codes ? '?'.Arr::query($codes) : '');
     }
 
     /** @return array<string,mixed>|null */
@@ -317,7 +326,7 @@ final class ResoudreContexteQuestion
         if ($accordFrais && $accordFrais->intact() && ! $accordFrais->expire()) {
             foreach ($accordFrais->payload['tarifs'] ?? [] as $tarif) {
                 if (filled($tarif['classe'] ?? null)) {
-                    $cle = ($tarif['cycle'] ?? 'autre').'-'.Str::slug((string) $tarif['classe']);
+                    $cle = RenseignementsPublics::codeClasse($tarif['cycle'] ?? 'autre', (string) $tarif['classe']);
                     $classes[$cle] = (string) $tarif['classe'];
                 }
             }
