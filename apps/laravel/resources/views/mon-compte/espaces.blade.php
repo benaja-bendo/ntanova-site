@@ -6,6 +6,9 @@
                 <x-ui.place :href="$fonction['url']" :nom="$fonction['nom']" :detail="$fonction['detail']" icone="ecole"/>
             @endforeach
         </div>
+        @foreach ($ecole->campuses as $site)
+            <p><a class="lien-compte" href="{{ $site->adressePublique() }}/">Voir la page publique · {{ $site->label ?: $site->city }} (nº {{ $site->public_number }})</a></p>
+        @endforeach
     @empty
         <h2>Mes écoles</h2>
         @if ($fermees->isEmpty())

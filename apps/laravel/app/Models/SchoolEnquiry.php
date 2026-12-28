@@ -156,6 +156,17 @@ class SchoolEnquiry extends Model
     }
 
     /**
+     * Même règle que `estNonLuPourVisiteur`, pour trier sans tout charger.
+     *
+     * @param  Builder<SchoolEnquiry>  $query
+     */
+    #[Scope]
+    protected function nonLuesParVisiteurDAbord(Builder $query): void
+    {
+        $query->orderByRaw("(visitor_read_at is null or coalesce((select max(created_at) from school_enquiry_messages where enquiry_id = school_enquiries.id and sender_side = 'ecole'), answered_at) > visitor_read_at) desc");
+    }
+
+    /**
      * Échanges ouverts dont la dernière intervention vient de l'établissement
      * (réponse initiale ou complément après une précision du visiteur).
      *

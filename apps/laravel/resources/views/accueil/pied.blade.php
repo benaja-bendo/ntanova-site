@@ -1,37 +1,38 @@
+@php($racine ??= '')
 <footer class="pied-accueil">
     <div class="cadre">
         <div class="signature">
-            <a href="/" class="marque"><x-public.marque/>NTanova</a>
+            <a href="{{ $racine }}/" class="marque"><x-public.marque/>NTanova</a>
             <p>Rapprocher les écoles de celles et ceux qui veulent apprendre.</p>
             <strong>République du Congo</strong>
         </div>
         <nav aria-label="Explorer">
             <h2>Explorer</h2>
-            <a href="/ecoles/">Écoles et formations</a>
-            <a href="/villes/">Villes et quartiers</a>
-            <a href="/ecoles/?vue=carte">Carte des écoles</a>
-            <a href="/orienter/">S’orienter</a>
+            <a href="{{ $racine }}/ecoles/">Écoles et formations</a>
+            <a href="{{ $racine }}/villes/">Villes et quartiers</a>
+            <a href="{{ $racine }}/ecoles/?vue=carte">Carte des écoles</a>
+            <a href="{{ $racine }}/orienter/">S’orienter</a>
         </nav>
         <nav aria-label="Participer">
             <h2>Participer</h2>
-            <a href="/pour-les-ecoles/">Pour les écoles</a>
-            <a href="/contribuer/?type=manque">Signaler une école</a>
-            <a href="/contribuer/">Contribuer</a>
-            <a href="/guide-relais/">Guide des relais</a>
-            <a href="/donnees/">Données</a>
+            <a href="{{ $racine }}/pour-les-ecoles/">Pour les écoles</a>
+            <a href="{{ $racine }}/contribuer/?type=manque">Signaler une école</a>
+            <a href="{{ $racine }}/contribuer/">Contribuer</a>
+            <a href="{{ $racine }}/guide-relais/">Guide des relais</a>
+            <a href="{{ $racine }}/donnees/">Données</a>
         </nav>
         <nav aria-label="NTanova">
             <h2>NTanova</h2>
-            <a href="/a-propos/">Qui sommes-nous ?</a>
+            <a href="{{ $racine }}/a-propos/">Qui sommes-nous ?</a>
             <a href="{{ route('mon-compte') }}">Mon compte</a>
-            <a href="/contact/">Aide et contact</a>
-            <a href="/contribuer/?type=erreur">Corriger une fiche</a>
-            <a href="/contribuer/?type=retrait">Demander un retrait</a>
+            <a href="{{ $racine }}/contact/">Aide et contact</a>
+            <a href="{{ $racine }}/contribuer/?type=erreur">Corriger une fiche</a>
+            <a href="{{ $racine }}/contribuer/?type=retrait">Demander un retrait</a>
         </nav>
         <div class="mentions">
             @if(App\Support\Demonstration::active())<span>Démonstration · Données fictives</span>@endif
-            <a href="/confidentialite/">Confidentialité</a>
-            <a href="/mentions-legales/">Mentions et crédits</a>
+            <a href="{{ $racine }}/confidentialite/">Confidentialité</a>
+            <a href="{{ $racine }}/mentions-legales/">Mentions et crédits</a>
         </div>
     </div>
 </footer>

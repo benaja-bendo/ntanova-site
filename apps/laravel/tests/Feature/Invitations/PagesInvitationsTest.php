@@ -63,7 +63,7 @@ it('réserve /admin/invitations à l\'administration, comme /admin', function ()
     $this->actingAs($directeur)->post('/admin/invitations', [])->assertForbidden();
 
     $sansSecondFacteur = compteAdministrateur();
-    $this->actingAs($sansSecondFacteur)->get('/admin/invitations')->assertRedirect(route('mon-compte'));
+    $this->actingAs($sansSecondFacteur)->get('/admin/invitations')->assertRedirect(route('mon-compte.profil'));
 });
 
 it('montre à l\'administrateur le formulaire, les sites de chaque école et les invitations, adresse comprise', function () {
@@ -301,7 +301,7 @@ it('montre à une personne ses seules invitations en attente et valables, sur un
 
     $this->actingAs($compte)->get('/mon-compte')
         ->assertOk()
-        ->assertSee('Invitations reçues')
+        ->assertSee('Une invitation à examiner')
         ->assertSee('Palmiers Centre')
         ->assertSee('proposer des changements sur la page')
         ->assertDontSee('Gestionnaire de page')

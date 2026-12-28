@@ -204,11 +204,15 @@ test('deux fonctions dans la même école : le menu garde la fonction choisie', 
 test('un compte sans aucun espace a ses cinq entrées, et chacune s’ouvre', function () {
     $visiteur = User::factory()->create();
     $menu = menuDuCadre(documentDuCadre($this->actingAs($visiteur)->get(route('mon-compte'))));
-    expect(array_keys($menu))->toBe(['Accueil', 'Messages', 'Demandes', 'Espaces', 'Plus']);
-    foreach ($menu as $libelle => $entree) {
-        $page = $this->get($entree['url']);
-        expect(array_keys(array_filter(array_map(fn ($e) => $e['courant'], menuDuCadre(documentDuCadre($page))))))->toBe([$libelle]);
+    // « Plus » n'existe qu'au téléphone, où il remplace le profil et l'aide : jamais plus de cinq entrées dans la barre.
+    expect(array_keys($menu))->toBe(['Accueil', 'Messages', 'Demandes', 'Espaces', 'Profil et sécurité', 'Aide', 'Plus'])
+        ->and(array_keys(array_filter($menu, fn ($e) => $e['classe'] !== 'large')))->toBe(['Accueil', 'Messages', 'Demandes', 'Espaces', 'Plus']);
+    foreach (array_diff_key($menu, ['Plus' => 1]) as $libelle => $entree) {
+        $ouvert = menuDuCadre(documentDuCadre($this->get($entree['url'])));
+        expect(array_keys(entreesCourantes($ouvert)))->toBe([$libelle])
+            ->and($ouvert['Plus']['courant'] !== null)->toBe(in_array($libelle, ['Profil et sécurité', 'Aide'], true));
     }
+    $this->get($menu['Plus']['url'])->assertOk()->assertSee(route('mon-compte.profil'))->assertSee(route('aide.index'));
     $this->get(route('mon-compte.espaces'))->assertSeeText('Aucun accès actif')->assertDontSeeText('Administration')->assertDontSeeText('Espace relais');
 });
 

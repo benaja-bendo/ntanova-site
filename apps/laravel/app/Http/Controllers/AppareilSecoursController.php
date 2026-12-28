@@ -25,7 +25,7 @@ class AppareilSecoursController extends Controller
             'expiration' => now()->addMinutes(5)->timestamp,
         ]);
 
-        return redirect()->route('mon-compte');
+        return redirect()->route('mon-compte.profil');
     }
 
     public function confirmer(Request $request): RedirectResponse
@@ -45,7 +45,7 @@ class AppareilSecoursController extends Controller
         });
         $request->session()->forget('appareil');
 
-        return redirect()->route('mon-compte')->with('status', 'Appareil de secours confirmé.');
+        return redirect()->route('mon-compte.profil')->with('status', 'Appareil de secours confirmé.');
     }
 
     /** Le seul appareil conservé est celui qui vient de réussir le défi. */
@@ -65,7 +65,7 @@ class AppareilSecoursController extends Controller
         });
         $request->session()->forget(['appareil', ExigerAdministration::CLE_SESSION]);
 
-        return redirect()->route('mon-compte')->with('status', 'L’autre appareil a été retiré. Celui qui vient de servir devient l’appareil principal.');
+        return redirect()->route('mon-compte.profil')->with('status', 'L’autre appareil a été retiré. Celui qui vient de servir devient l’appareil principal.');
     }
 
     private function verifier(Request $request): User

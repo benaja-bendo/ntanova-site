@@ -10,7 +10,7 @@ use App\Models\TeachingAssignment;
 use App\Support\AdressesEcole;
 use Illuminate\Http\Request;
 
-/** Les mêmes cinq entrées pour tous ; seules les pages de cours d'un professeur ont leur propre départ. */
+/** Les mêmes entrées pour tous, cinq au téléphone ; seules les pages de cours d'un professeur ont leur propre départ. */
 final class MenuCompte
 {
     private const MESSAGES = ['dialogue.*'];
@@ -21,7 +21,9 @@ final class MenuCompte
     private const ESPACES = ['mon-compte.espaces', 'acces.*', 'ecole.*', 'promoteur.*', 'equipe.*', 'fonctions.*', 'accords.*', 'horaires.*', 'aide.direction.*',
         'enseignement.equipe', 'scolarite.etudiant', 'scolarite.document', 'scolarite.gestion', 'famille.enfant', 'famille.avis', 'archives.voir', 'archives.document', 'archives.gestion'];
 
-    private const PLUS = ['mon-compte.plus', 'mon-compte.fermer', 'aide.index'];
+    private const PROFIL = ['mon-compte.profil', 'mon-compte.fermer'];
+
+    private const AIDE = ['aide.index'];
 
     private const COURS = ['enseignement.index', 'enseignement.cours'];
 
@@ -65,7 +67,7 @@ final class MenuCompte
 
     public static function concerne(Request $request): bool
     {
-        return $request->routeIs('mon-compte', ...self::MESSAGES, ...self::DEMANDES, ...self::ESPACES, ...self::PLUS);
+        return $request->routeIs('mon-compte', 'mon-compte.plus', ...self::MESSAGES, ...self::DEMANDES, ...self::ESPACES, ...self::PROFIL, ...self::AIDE);
     }
 
     /** @return list<Entree> */
@@ -73,14 +75,17 @@ final class MenuCompte
     {
         $entrees = [];
         foreach ([
-            ['accueil', 'Accueil', 'mon-compte', 'accueil', ['mon-compte']],
-            ['messages', 'Messages', 'dialogue.index', 'message', self::MESSAGES],
-            ['demandes', 'Demandes', 'mon-compte.demandes', 'liste', self::DEMANDES],
-            ['espaces', 'Espaces', 'mon-compte.espaces', 'ecole', self::ESPACES],
-            ['plus', 'Plus', 'mon-compte.plus', 'menu', self::PLUS],
-        ] as [$cle, $libelle, $route, $icone, $routes]) {
+            ['accueil', 'Accueil', 'mon-compte', 'accueil', ['mon-compte'], null],
+            ['messages', 'Messages', 'dialogue.index', 'message', self::MESSAGES, null],
+            ['demandes', 'Demandes', 'mon-compte.demandes', 'liste', self::DEMANDES, null],
+            ['espaces', 'Espaces', 'mon-compte.espaces', 'ecole', self::ESPACES, null],
+            ['profil', 'Profil et sécurité', 'mon-compte.profil', 'acces', self::PROFIL, 'large'],
+            ['aide', 'Aide', 'aide.index', 'telephone', self::AIDE, 'large'],
+            // Au téléphone, une seule entrée mène aux deux précédentes.
+            ['plus', 'Plus', 'mon-compte.plus', 'menu', ['mon-compte.plus', ...self::PROFIL, ...self::AIDE], 'etroit'],
+        ] as [$cle, $libelle, $route, $icone, $routes, $largeur]) {
             $url = route($route);
-            $entrees[] = new Entree($cle, $libelle, $url, $icone, Cadre::courant($request, $url, $request->routeIs($routes)));
+            $entrees[] = new Entree($cle, $libelle, $url, $icone, Cadre::courant($request, $url, $request->routeIs($routes)), $largeur);
         }
 
         return $entrees;

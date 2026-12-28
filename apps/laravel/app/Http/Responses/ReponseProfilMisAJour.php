@@ -16,7 +16,7 @@ class ReponseProfilMisAJour implements ProfileInformationUpdatedResponse
             return new JsonResponse('', 200);
         }
 
-        return to_route('mon-compte')->with('status', Str::lower($request->user()->email) === Str::lower(trim((string) $request->input('email', $request->user()->email)))
+        return to_route('mon-compte.profil')->with('status', Str::lower($request->user()->email) === Str::lower(trim((string) $request->input('email', $request->user()->email)))
             ? 'Votre nom est à jour.'
             : 'Votre adresse n’a pas encore changé. Si la nouvelle peut servir, un courrier vient d’y partir : ouvrez son lien dans l’heure.');
     }

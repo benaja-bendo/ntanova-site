@@ -71,6 +71,7 @@ Route::middleware(['auth', 'verified'])->group(function () {
         Route::get('/espaces', 'espaces')->name('espaces');
         Route::get('/plus', 'plus')->name('plus');
     });
+    Route::get('/mon-compte/profil', [MonCompteController::class, 'profil'])->name('mon-compte.profil');
     Route::post('/mon-compte/sessions/autres', [MonCompteController::class, 'fermerAutresSessions'])
         ->middleware('throttle:10,1')->name('mon-compte.sessions.fermer');
 

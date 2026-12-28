@@ -20,4 +20,10 @@
             <x-ui.place :href="route('candidature.index')" nom="Devenir relais" detail="Proposer votre candidature ou la suivre"/>
         @endunless
     </div>
+    @if ($demarches->isNotEmpty())
+        <h2 id="suivi">Suivi de mes démarches actives et passées</h2>
+        <ul>
+            @foreach ($demarches as $demarche)<x-demarche :$demarche/>@endforeach
+        </ul>
+    @endif
 </x-mise-en-page>

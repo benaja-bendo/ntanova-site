@@ -93,7 +93,7 @@ test('un compte sans mot de passe apprend comment en choisir un, sans qu’un co
     Notification::fake();
     $user = User::factory()->create(['password' => null, 'google_subject' => 'connu']);
 
-    $this->actingAs($user)->get(route('mon-compte'))->assertOk()
+    $this->actingAs($user)->get(route('mon-compte.profil'))->assertOk()
         ->assertSee('déconnectez-vous')->assertSee('Mot de passe oublié')->assertDontSee('lien de récupération envoyé');
     Notification::assertNothingSent();
 });

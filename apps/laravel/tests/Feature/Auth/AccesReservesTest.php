@@ -42,7 +42,7 @@ test('un administrateur sans double vérification est renvoyé vers Mon compte',
     $admin = administrateur(avecTotp: false);
 
     $this->actingAs($admin)->get('/admin')
-        ->assertRedirect(route('mon-compte'))
+        ->assertRedirect(route('mon-compte.profil'))
         ->assertSessionHas('status');
     $this->assertAuthenticatedAs($admin);
 });
@@ -51,7 +51,7 @@ test('un administrateur dont le TOTP est en attente de confirmation est aussi re
     $admin = administrateur(avecTotp: false);
     $admin->forceFill(['two_factor_secret' => encrypt('SECRET')])->save();
 
-    $this->actingAs($admin)->get('/admin')->assertRedirect(route('mon-compte'));
+    $this->actingAs($admin)->get('/admin')->assertRedirect(route('mon-compte.profil'));
 });
 
 test('un administrateur sans preuve du second facteur dans la session est déconnecté puis renvoyé à la connexion', function () {

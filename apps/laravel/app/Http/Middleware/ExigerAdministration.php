@@ -39,7 +39,7 @@ class ExigerAdministration
         abort_unless($compte->peutEnInterne($geste), 403);
 
         if (! $compte->hasEnabledTwoFactorAuthentication()) {
-            return redirect()->route('mon-compte')
+            return redirect()->route('mon-compte.profil')
                 ->with('status', 'L’administration exige la double vérification : activez-la ici, puis revenez.');
         }
 

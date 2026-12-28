@@ -25,10 +25,10 @@ test('un compte confirmé voit son nom, son adresse, sa sortie et le chemin du s
         ->get(route('mon-compte'))
         ->assertOk()
         ->assertSee('<meta name="robots" content="noindex">', false)
-        ->assertSee('NTanova, accueil du site')
+        ->assertSee('NTanova, accueil')
         ->assertSee('href="'.route('accueil').'"', false)
-        ->assertSeeText('Voir le site')
-        ->assertDontSeeText('Espace école')
+        ->assertSeeText(['Écoles et formations', 'S’orienter', 'Profil et sécurité'])
+        ->assertSee('href="'.route('mon-compte.profil').'"', false)
         ->assertSee('Personne Fictive')
         ->assertSee('personne.fictive@example.test')
         ->assertSee('Se déconnecter');

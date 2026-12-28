@@ -16,8 +16,12 @@ final class AccesEcoles
 {
     public function __construct(private readonly AccesScolaires $scolarite) {}
 
-    /** @return Collection<string,Collection<int,array<string,mixed>>> */
-    public function fonctions(User $compte): Collection
+    /**
+     * L'adresse de chaque espace se calcule une par une : sans `$adresses`, une page qui ne les montre pas s'en passe.
+     *
+     * @return Collection<string,Collection<int,array<string,mixed>>>
+     */
+    public function fonctions(User $compte, bool $adresses = true): Collection
     {
         $choix = $this->scolarite->contextes($compte);
         $titres = SchoolOwnership::query()->enExercice()->where('user_id', $compte->id)->with('campus')->orderBy('id')->get();
@@ -26,7 +30,7 @@ final class AccesEcoles
         }
         $mandats = SchoolMembership::query()->disponibles($compte)->with(['campus', 'fonction'])->orderBy('role')->orderBy('id')->get();
         foreach ($mandats as $mandat) {
-            $choix->push(['ecole' => $mandat->institution_id, 'nom' => $mandat->libelle(), 'detail' => $mandat->campus?->nomEtVille($mandats->pluck('campus')) ?? 'Tout l’établissement', 'url' => AdressesEcole::espace($mandat)]);
+            $choix->push(['ecole' => $mandat->institution_id, 'nom' => $mandat->libelle(), 'detail' => $mandat->campus?->nomEtVille($mandats->pluck('campus')) ?? 'Tout l’établissement', 'url' => $adresses ? AdressesEcole::espace($mandat) : null]);
         }
 
         return $choix->groupBy('ecole');

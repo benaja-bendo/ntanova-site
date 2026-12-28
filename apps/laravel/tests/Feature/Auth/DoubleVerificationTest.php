@@ -18,7 +18,7 @@ test('l’activation passe par la confirmation du mot de passe puis par un code 
     expect($user->two_factor_secret)->not->toBeNull()
         ->and($user->two_factor_confirmed_at)->toBeNull();
 
-    $this->actingAs($user)->get(route('mon-compte'))->assertOk()->assertSee('<svg', false);
+    $this->actingAs($user)->get(route('mon-compte.profil'))->assertOk()->assertSeeText('Pas de caméra ?');
 
     $this->actingAs($user)->post(route('two-factor.confirm'), ['code' => '000000'])
         ->assertSessionHasErrors('code', errorBag: 'confirmTwoFactorAuthentication');
@@ -70,12 +70,12 @@ test('un deuxième appareil confirmé remplace le téléphone perdu sans réutil
     $ancien = $user->two_factor_secret;
     $this->actingAs($user)->withSession(['auth.password_confirmed_at' => time()])
         ->post(route('appareil.preparer'))->assertForbidden();
-    $this->withSession(preuveDeSecondFacteur($user))->post(route('appareil.preparer'))->assertRedirect(route('mon-compte'));
+    $this->withSession(preuveDeSecondFacteur($user))->post(route('appareil.preparer'))->assertRedirect(route('mon-compte.profil'));
     $cle = decrypt(session('appareil.cle'));
     $code = app(Google2FA::class)->getCurrentOtp($cle);
-    $this->get(route('mon-compte'))->assertOk()->assertSee($cle)->assertHeader('Cache-Control', 'no-store, private');
+    $this->get(route('mon-compte.profil'))->assertOk()->assertSee($cle)->assertHeader('Cache-Control', 'no-store, private');
     $this->post(route('appareil.confirmer'), ['code' => $code])->assertSessionHasNoErrors();
-    $this->get(route('mon-compte'))->assertDontSee($cle);
+    $this->get(route('mon-compte.profil'))->assertDontSee($cle);
     $this->post(route('logout'));
 
     $this->post(route('login.store'), ['email' => $user->email, 'password' => 'password']);
@@ -84,7 +84,7 @@ test('un deuxième appareil confirmé remplace le téléphone perdu sans réutil
     $suivant = app(Google2FA::class)->oathTotp($cle, app(Google2FA::class)->getTimestamp() + 1);
     $this->post(route('two-factor.login.store'), ['code' => $suivant, 'appareil' => 'secours'])->assertRedirect(route('mon-compte'));
     $this->assertAuthenticatedAs($user);
-    $this->withSession(['auth.password_confirmed_at' => time()])->post(route('appareil.perte'))->assertRedirect(route('mon-compte'));
+    $this->withSession(['auth.password_confirmed_at' => time()])->post(route('appareil.perte'))->assertRedirect(route('mon-compte.profil'));
     expect(decrypt($user->refresh()->two_factor_secret))->toBe($cle);
     expect($user->backup_two_factor_secret)->toBeNull();
     expect($user->two_factor_secret)->not->toBe($ancien);

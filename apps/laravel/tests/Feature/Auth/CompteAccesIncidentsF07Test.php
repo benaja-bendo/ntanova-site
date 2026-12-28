@@ -15,6 +15,8 @@ it('F07.1 : un compte neuf reste neutre, une adresse réattribuée ne récupère
     $this->actingAs($compteNeuf)->get(route('mon-compte'))
         ->assertOk()
         ->assertDontSeeText('Mes écoles')
+        ->assertSee(route('mon-compte.demandes'));
+    $this->get(route('mon-compte.demandes'))->assertOk()
         ->assertSee(route('signalements.index'))
         ->assertSee(route('representation.index'))
         ->assertSee(route('candidature.index'));
@@ -45,7 +47,7 @@ it('F07.1 : un compte neuf reste neutre, une adresse réattribuée ne récupère
     ]);
     $this->actingAs($compteB)->get(route('mon-compte'))
         ->assertOk()
-        ->assertSeeText('Suivi de mes démarches actives et passées')
+        ->assertSeeText('Représentation d’école à compléter')
         ->assertSeeText('Représentation d’école')
         ->assertSeeText('Précision attendue de votre part');
 
@@ -77,7 +79,7 @@ it('F07.2 : fermer mes autres sessions révoque les sessions distantes sans coup
     config(['session.driver' => 'database']);
     $this->actingAs($compte)->post(route('mon-compte.sessions.fermer'), [
         'mot_de_passe_sessions' => 'Secret-NTanova-2026!',
-    ])->assertRedirect(route('mon-compte'))->assertSessionHas('status');
+    ])->assertRedirect(route('mon-compte.profil'))->assertSessionHas('status');
 
     expect(DB::table('sessions')->where('id', 'autre-appareil-f072')->exists())->toBeFalse();
 });
@@ -110,5 +112,5 @@ it('F07.3 : la seule direction active demande une fermeture : vacance anticipée
     // Une promotion en administrateur exige toujours la 2FA et la session courte de 2 h
     Role::Administrateur->preparer();
     $directeur->user->assignRole(Role::Administrateur->value);
-    $this->actingAs($directeur->user)->get(route('admin'))->assertRedirect(route('mon-compte'));
+    $this->actingAs($directeur->user)->get(route('admin'))->assertRedirect(route('mon-compte.profil'));
 });

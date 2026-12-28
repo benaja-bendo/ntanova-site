@@ -23,7 +23,7 @@ beforeEach(fn () => Notification::fake());
 
 function demanderAdresse(User $compte, string $adresse, string $motDePasse = 'password'): TestResponse
 {
-    return test()->actingAs($compte)->from(route('mon-compte'))
+    return test()->actingAs($compte)->from(route('mon-compte.profil'))
         ->put('/user/profile-information', ['email' => $adresse, 'current_password' => $motDePasse]);
 }
 
@@ -70,7 +70,7 @@ function reglageOuvert(TestResponse $page): array
 }
 
 test('la sécurité montre trois réglages fermés, avec les règles du mot de passe avant toute erreur', function () {
-    $page = $this->actingAs(User::factory()->create())->get(route('mon-compte'));
+    $page = $this->actingAs(User::factory()->create())->get(route('mon-compte.profil'));
 
     expect(reglageOuvert($page))->toBe([]);
     $page->assertSeeText('Changer mon nom')->assertSeeText('Changer mon adresse e-mail')
@@ -81,7 +81,7 @@ test('le nom change partout, sans mot de passe', function () {
     $compte = User::factory()->create(['name' => 'Ancien Nom']);
 
     $this->actingAs($compte)->put('/user/profile-information', ['name' => '  Nouveau   Nom '])
-        ->assertRedirect(route('mon-compte'))->assertSessionHas('status', 'Votre nom est à jour.');
+        ->assertRedirect(route('mon-compte.profil'))->assertSessionHas('status', 'Votre nom est à jour.');
 
     expect($compte->fresh())->name->toBe('Nouveau Nom')->email->toBe($compte->email)
         ->and($compte->fresh()->hasVerifiedEmail())->toBeTrue();
@@ -91,7 +91,7 @@ test('le nom change partout, sans mot de passe', function () {
 
 test('un nom vide rouvre son seul réglage', function () {
     $compte = User::factory()->create();
-    $page = $this->actingAs($compte)->from(route('mon-compte'))->followingRedirects()->put('/user/profile-information', ['name' => ' ']);
+    $page = $this->actingAs($compte)->from(route('mon-compte.profil'))->followingRedirects()->put('/user/profile-information', ['name' => ' ']);
 
     expect(reglageOuvert($page))->toBe(['reglage-nom'])->and($compte->fresh()->name)->toBe($compte->name);
 });
@@ -119,9 +119,9 @@ test('sans mot de passe actuel, ni l’adresse ni le mot de passe ne changent', 
 test('l’ancienne adresse ouvre le compte jusqu’à la confirmation, puis plus jamais', function () {
     $compte = User::factory()->create(['email' => 'ancienne@example.test']);
 
-    demanderAdresse($compte, 'Nouvelle@Example.test')->assertRedirect(route('mon-compte'))->assertSessionHas('status', PHRASE_ADRESSE);
+    demanderAdresse($compte, 'Nouvelle@Example.test')->assertRedirect(route('mon-compte.profil'))->assertSessionHas('status', PHRASE_ADRESSE);
     expect($compte->fresh())->email->toBe('ancienne@example.test')->email_verified_at->not->toBeNull();
-    $this->get(route('mon-compte'))->assertOk()->assertSeeText('nouvelle@example.test');
+    $this->get(route('mon-compte.profil'))->assertOk()->assertSeeText('nouvelle@example.test');
 
     $this->post(route('logout'));
     $this->post(route('login.store'), ['email' => 'nouvelle@example.test', 'password' => 'password'])->assertSessionHasErrors('email');
@@ -129,7 +129,7 @@ test('l’ancienne adresse ouvre le compte jusqu’à la confirmation, puis plus
     $this->post(route('login.store'), ['email' => 'ancienne@example.test', 'password' => 'password'])->assertRedirect(route('mon-compte'));
 
     $lien = lienPour('nouvelle@example.test');
-    $this->get($lien)->assertRedirect(route('mon-compte'))->assertSessionHas('status');
+    $this->get($lien)->assertRedirect(route('mon-compte.profil'))->assertSessionHas('status');
     expect($compte->fresh())->email->toBe('nouvelle@example.test')->email_verified_at->not->toBeNull();
     $this->get($lien)->assertSessionHasNoErrors()->assertSessionHas('status');
 
@@ -157,7 +157,7 @@ test('une adresse déjà prise se lit comme une adresse libre, et aucun lien n�
         $compte = User::factory()->create(['name' => 'Même Personne', 'email' => 'moi@example.test']);
         $reponse = demanderAdresse($compte, $adresse);
         $lu = [$reponse->status(), $reponse->headers->get('Location'), session('status'), session('errors')?->all()];
-        $page = HTMLDocument::createFromString($this->get(route('mon-compte'))->getContent(), LIBXML_NOERROR)->querySelector('main')->textContent;
+        $page = HTMLDocument::createFromString($this->get(route('mon-compte.profil'))->getContent(), LIBXML_NOERROR)->querySelector('main')->textContent;
         $compte->forceFill(['email' => Str::uuid().'@example.test'])->save();
 
         return [...$lu, str_replace($adresse, 'ADRESSE', $page)];
@@ -201,7 +201,7 @@ test('une personne déconnectée se connecte, puis son lien confirme', function 
 
     $this->get($lien)->assertRedirect(route('login'));
     $suite = $this->post(route('login.store'), ['email' => $compte->email, 'password' => 'password'])->headers->get('Location');
-    $this->get($suite)->assertRedirect(route('mon-compte'));
+    $this->get($suite)->assertRedirect(route('mon-compte.profil'));
     expect($compte->fresh()->email)->toBe('nouvelle@example.test');
 });
 
@@ -245,11 +245,11 @@ test('le nouveau mot de passe ferme les autres appareils et garde celui-ci', fun
     $ailleurs = connecterAppareil($compte);
     appareil($ailleurs)->get(route('mon-compte'))->assertOk();
 
-    appareil($ici)->from(route('mon-compte'))->put('/user/password', [
+    appareil($ici)->from(route('mon-compte.profil'))->put('/user/password', [
         'current_password' => 'password', 'password' => 'une-autre-phrase', 'password_confirmation' => 'une-autre-phrase',
-    ])->assertRedirect(route('mon-compte'))->assertSessionHasNoErrors();
+    ])->assertRedirect(route('mon-compte.profil'))->assertSessionHasNoErrors();
 
-    appareil($ici)->get(route('mon-compte'))->assertOk()->assertSeeText('Votre mot de passe est changé.');
+    appareil($ici)->get(route('mon-compte.profil'))->assertOk()->assertSeeText('Votre mot de passe est changé.');
     appareil($ailleurs)->get(route('mon-compte'))->assertRedirect(route('login'));
     expect($compte->fresh()->remember_token)->toBeNull()
         ->and(DB::table('sessions')->where('user_id', $compte->id)->pluck('id')->all())->toBe([$ici]);
@@ -263,10 +263,10 @@ test('un refus rouvre le mot de passe, dit pourquoi et ne ferme aucun appareil',
     $ici = connecterAppareil($compte);
     $ailleurs = connecterAppareil($compte);
 
-    appareil($ici)->from(route('mon-compte'))->put('/user/password', [
+    appareil($ici)->from(route('mon-compte.profil'))->put('/user/password', [
         'current_password' => 'password', 'password' => 'une-autre-phrase', 'password_confirmation' => 'une-autre-phrase', ...$champs,
-    ])->assertRedirect(route('mon-compte'));
-    $page = appareil($ici)->get(route('mon-compte'))->assertSeeText($phrase);
+    ])->assertRedirect(route('mon-compte.profil'));
+    $page = appareil($ici)->get(route('mon-compte.profil'))->assertSeeText($phrase);
 
     expect(reglageOuvert($page))->toBe(['reglage-mot-de-passe'])->and(Hash::check('password', $compte->fresh()->password))->toBeTrue();
     appareil($ailleurs)->get(route('mon-compte'))->assertOk();
@@ -298,7 +298,7 @@ test('les courriers d’un même compte sont limités', function () {
 
 test('un compte Google sans mot de passe lit quoi faire, et rien ne change sans mot de passe', function () {
     $compte = User::factory()->create(['password' => null, 'google_subject' => 'connu', 'email' => 'google@example.test']);
-    $this->actingAs($compte)->get(route('mon-compte'))->assertOk()
+    $this->actingAs($compte)->get(route('mon-compte.profil'))->assertOk()
         ->assertSeeText('Vous entrez avec Google')->assertSeeText('Mot de passe oublié ?')
         ->assertDontSee('name="current_password"', false);
 

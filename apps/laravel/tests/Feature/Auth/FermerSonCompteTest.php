@@ -35,7 +35,7 @@ test('une personne lit ce qui part et ce qui reste, ferme son compte, et son aut
     $mandat = SchoolMembership::factory()->gestionnaire($site)->create();
     $compte = $mandat->user;
     $question = SchoolEnquiry::factory()->pourSite($site)->create(['user_id' => $compte->id]);
-    $this->actingAs($compte)->get(route('mon-compte'))->assertSee(route('mon-compte.fermer'), false);
+    $this->actingAs($compte)->get(route('mon-compte.profil'))->assertSee(route('mon-compte.fermer'), false);
     $this->get(route('mon-compte.fermer'))->assertOk()->assertSeeText('Ce qui s’arrête tout de suite')->assertSeeText('Ce qui est effacé après 30 jours')
         ->assertSeeText('Ce qui reste')->assertSeeText('Une copie dans nos sauvegardes')->assertSeeText('Si vous changez d’avis');
 

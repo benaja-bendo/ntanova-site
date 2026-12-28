@@ -3,6 +3,10 @@
 @php
     // Une page connectée porte le menu de son espace ; les autres gardent l'en-tête du site.
     $cadre = \App\Support\Navigation\Cadre::pour(request(), $mandat, (bool) $public);
+    // Le cadre du site, sauf dans une école, l’administration, les cours et les relais, qui ont le leur.
+    $relais = request()->routeIs('relais', 'relais.*');
+    $commeLeSite = $cadre ? $cadre->espace === 'compte' : ! $relais;
+    $siteRacine = rtrim(route('accueil'), '/');
     $aVerifier = auth()->check() && ! $public && config('espaces.hotes');
 @endphp
 <!DOCTYPE html>
@@ -18,7 +22,7 @@
         <link rel="icon" href="/favicon.svg" type="image/svg+xml">
         <link rel="icon" href="/favicon-48.png" sizes="48x48">
         <link rel="apple-touch-icon" href="/apple-touch-icon.png">
-        @vite(['resources/css/app.css', 'resources/js/public.js'])
+        @vite(['resources/css/app.css', 'resources/js/public.js', ...($commeLeSite ? ['resources/css/vitrine.css', 'resources/css/compte.css'] : [])])
         @if ($aVerifier)
             <meta name="csrf-token" content="{{ csrf_token() }}">
             @vite('resources/js/app.js')
@@ -27,15 +31,24 @@
         @if ($cadre)@vite(['resources/js/manque.js', 'resources/js/revenir.js'])@endif
         @if ($errors->any())@vite('resources/js/erreur-visible.js')@endif
     </head>
-    <body @class(['app' => $cadre, 'personnel' => request()->routeIs('mon-compte')]) @if ($cadre?->espace === 'admin') data-tutoie @endif>
+    <body @class(['app' => $cadre, 'vitrine compte-perso' => $commeLeSite]) @if ($cadre?->espace === 'admin') data-tutoie @endif>
         <a class="evitement" href="#contenu">Aller au contenu</a>
+        @if ($commeLeSite)
+            <x-public.entete vitrine :racine="$siteRacine" :compte="[route('mon-compte'), 'Mon compte', $cadre !== null]"/>
+        @endif
         @if ($cadre)
             <x-ui.cadre :cadre="$cadre">
                 @include('components.mise-en-page.contenu')
             </x-ui.cadre>
+        @elseif ($commeLeSite)
+            @include('components.mise-en-page.contenu')
+            {{-- Hors du site, la sortie ferme aussi les autres espaces du navigateur. --}}
+            @if (auth()->check() && config('espaces.hotes') && request()->getHost() !== config('espaces.hotes.site'))
+                <div class="sortie-page"><x-ui.sortie/></div>
+            @endif
         @else
             @php
-                ['navigation' => $navigation, 'actionDeconnexion' => $actionDeconnexion, 'etendu' => $etendu, 'accueil' => $accueil, 'siteRacine' => $siteRacine] = \App\Support\NavigationEspaces::pour(request());
+                ['navigation' => $navigation, 'actionDeconnexion' => $actionDeconnexion, 'etendu' => $etendu, 'accueil' => $accueil] = \App\Support\NavigationEspaces::pour(request());
             @endphp
             <header @class(['bandeau', 'bandeau-etendu' => $etendu])>
                 <nav class="cadre" aria-label="Navigation principale">
@@ -49,22 +62,12 @@
                         <span class="pays">Congo-Brazzaville</span>
                     @endif
                     <div class="bandeau-actions">
-                        @if (auth()->check())
-                            <a class="compte" href="{{ route('mon-compte') }}">
-                                <x-public.icone nom="compte"/>Mon compte
-                            </a>
-                            @if ($actionDeconnexion)
-                                <form class="bandeau-sortie" method="POST" action="{{ $actionDeconnexion }}">
-                                    @csrf
-                                    <button type="submit" title="Fermer les trois espaces de ce navigateur">Se déconnecter</button>
-                                </form>
-                            @endif
-                        @elseif (request()->routeIs('two-factor.login'))
-                            {{-- Identifiant déjà vérifié : ne pas afficher « Se connecter » dans le bandeau. --}}
-                        @elseif (request()->routeIs('login') && \Illuminate\Support\Facades\Route::has('register'))
-                            <a class="compte" href="{{ route('register') }}"><x-public.icone nom="compte"/>Créer un compte</a>
-                        @elseif (! request()->routeIs('login'))
-                            <a class="compte" href="{{ route('login') }}"><x-public.icone nom="compte"/>Se connecter</a>
+                        <a class="compte" href="{{ route('mon-compte') }}"><x-public.icone nom="compte"/>Mon compte</a>
+                        @if ($actionDeconnexion)
+                            <form class="bandeau-sortie" method="POST" action="{{ $actionDeconnexion }}">
+                                @csrf
+                                <button type="submit" title="Fermer les trois espaces de ce navigateur">Se déconnecter</button>
+                            </form>
                         @endif
                     </div>
                     <details class="menu">
@@ -101,6 +104,9 @@
                     </nav>
                 </div>
             </footer>
+        @endif
+        @if ($commeLeSite)
+            @include('accueil.pied', ['racine' => $siteRacine])
         @endif
         @if ($aVerifier)
             <x-coupure/>

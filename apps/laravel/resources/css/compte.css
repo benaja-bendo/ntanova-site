@@ -1,0 +1,86 @@
+/* « Mon compte » dans le cadre du site : le menu personnel à gauche, puis ce qui attend, avant le reste. */
+.compte-perso { --fond-releve: #fffefa; }
+.compte-perso .bandeau, .compte-perso .pied-accueil { width: 100%; }
+.compte-perso main a:not(.bouton, .action, .action-secondaire, .choix, .place, .or-ligne) { text-decoration: underline; text-underline-offset: .2em; }
+.compte-perso h1 { font: 650 clamp(1.75rem,3.4vw,2.9rem)/1.1 var(--police-titre); letter-spacing: -.045em; text-wrap: balance; overflow-wrap: anywhere; }
+.compte-perso:not(.app) main { width: min(46rem, 100% - 2.5rem); margin-inline: auto; padding-block: clamp(1.5rem,4vw,3.5rem) 3rem; }
+.sortie-page { width: min(46rem, 100% - 2.5rem); margin: -1.5rem auto 2.5rem; }
+
+/* Une ligne qui s’ouvre : la même que sur S’orienter et Pour les écoles. */
+.compte-perso .or-ligne { display: grid; grid-template-columns: auto minmax(0,1fr) auto; align-items: center; gap: .15rem .9rem; min-height: 3.5rem; padding: .85rem 0; border-bottom: 1px solid var(--trait); color: var(--texte); text-decoration: none; }
+.compte-perso .or-ligne > svg { width: 1.375rem; height: 1.375rem; color: var(--marque); }
+.compte-perso .or-ligne > svg:last-child { width: 1.125rem; }
+.compte-perso .or-ligne strong { display: block; font: 700 1.125rem/1.3 var(--police-titre); letter-spacing: -.02em; overflow-wrap: anywhere; }
+.compte-perso .or-ligne small { display: block; margin-top: .15rem; font: 400 .95rem/1.4 var(--police-texte); color: #3e5a50; overflow-wrap: anywhere; }
+
+/* app.css met chaque `nav` en ligne et donne des marges aux titres : le pied du site n’en veut pas. */
+.compte-perso .pied-accueil nav { display: block; }
+.compte-perso .pied-accueil h2 { margin-top: 0; }
+.compte-perso .marque { white-space: nowrap; }
+.compte-perso main h2 { font-size: clamp(1.375rem,1.9vw,1.625rem); }
+.gestes-invitation { display: flex; flex-wrap: wrap; gap: .25rem .75rem; }
+
+.co-tete { display: flex; justify-content: space-between; align-items: center; gap: 1.5rem; margin-bottom: 1.5rem; }
+.co-tete h1 { margin: 0; }
+.co-tete p { margin: .4rem 0 0; color: #3e5a50; }
+.co-tete img { width: 12.8rem; height: auto; border-radius: .35rem; }
+.co-suivre { background: #edf2e8; border: 1px solid var(--trait); border-radius: 1.0625rem; padding: 1.1rem clamp(1.1rem,2.6vw,2rem) .5rem; }
+.compte-perso .co-suivre h2 { font: 700 1rem/1.35 var(--police-texte); letter-spacing: 0; margin: 0; color: var(--marque); }
+.co-suivre > :last-child { border-bottom: 0; }
+/* Deux lignes suffisent pour reconnaître une réponse : elle se lit dans la conversation. */
+.compte-perso .co-suivre small { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.co-suivre .co-nouveau strong { color: #a93313; }
+.co-chercher { background: #fbf3df; border: 1px solid var(--trait); border-radius: 1.0625rem; padding: clamp(1.25rem,2.6vw,2rem); }
+.co-chercher h2 { margin-top: 0; }
+.co-chercher .bouton { display: inline-flex; align-items: center; gap: .55rem; padding: .7rem 1.2rem; color: var(--texte-sur-marque); background: var(--marque); text-decoration: none; }
+.co-deux { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%,20rem),1fr)); gap: 0 2rem; margin-block: 1.75rem; }
+.co-deux > section { border-top: 1px solid var(--trait); padding-top: 1.1rem; min-width: 0; }
+.co-deux h2 { margin-top: 0; }
+.co-qui { display: grid; gap: .1rem; overflow-wrap: anywhere; }
+.co-qui span { color: #3e5a50; }
+.co-demarches { margin: 0; padding: 0; list-style: none; }
+.compte-perso .co-demarches li { margin: 0; padding: .85rem 0; border: 0; border-bottom: 1px solid var(--trait); }
+
+.compte-perso .rond-personne { width: 2.875rem; height: 2.875rem; background: #f8dc95; font-size: 1.125rem; }
+
+/* Le cadre : trois rangées, en-tête, travail, pied. Même largeur que le site. */
+.compte-perso.app { --bord: clamp(1.25rem,5.6vw,5.375rem); background: #fffefa; grid-template: auto minmax(0,1fr) auto / minmax(var(--bord),1fr) minmax(0,16.25rem) minmax(0,60.625rem) minmax(var(--bord),1fr); }
+.compte-perso.app > :is(.bandeau,.pied-accueil) { grid-column: 1 / -1; }
+.compte-perso .cote { grid-area: 2 / 2; height: auto; align-self: start; max-height: 100dvh; padding: 3rem .25rem 2rem; color: var(--texte); background: none; --focus: #ca510e; }
+.compte-perso .cote-personne { display: flex; align-items: center; gap: .75rem; margin: 0; padding: 0 .6rem 1.1rem; border-bottom: 1px solid var(--trait); min-width: 0; }
+.compte-perso .cote-personne strong { font: 700 1.125rem/1.25 var(--police-titre); overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow-wrap: anywhere; }
+.compte-perso .menu-local a { font-weight: 700; }
+.compte-perso .menu-local [aria-current] { background: var(--marque); color: #fffefa; box-shadow: none; }
+.compte-perso .dehors { margin-top: .25rem; border-top-color: var(--trait); }
+.compte-perso .dehors .sortie-espace button { color: var(--marque); border-color: #9fb0a6; }
+.compte-perso .droite { grid-area: 2 / 3; padding-left: clamp(1.5rem,5vw,5.5rem); }
+.compte-perso.app main { width: 100%; max-width: 50.625rem; padding: 3rem 0 4rem; }
+.compte-perso.app .simulation { margin: 1rem 0 -1.5rem; }
+.compte-perso.app main > :is(.co-tete,.co-suivre,.co-chercher,.co-deux,#demandes) { max-width: none; }
+
+@media (max-width: 63.99rem) {
+    .compte-perso.app { grid-template: auto auto minmax(0,1fr) auto / minmax(0,1fr); padding-inline: 0; }
+    .compte-perso .cote-personne { display: none; }
+    .compte-perso .menu-local { grid-area: 2 / 1; }
+    .compte-perso .menu-local a { font-weight: 400; }
+    .compte-perso .menu-local [aria-current] { background: none; color: var(--marque); font-weight: 700; box-shadow: inset 0 3px var(--marque); }
+    .compte-perso.app .droite { grid-area: 3 / 1; padding-inline: 1.25rem; }
+    .compte-perso.app main { max-width: none; padding: 1.25rem 0 2.5rem; }
+    .compte-perso.app .simulation { margin: .6rem 0 0; }
+    .compte-perso.app > .pied-accueil { grid-row: 4; }
+}
+@media (max-width: 46.25rem) {
+    .co-tete { margin-bottom: 1.1rem; gap: 1rem; }
+    .co-tete img { width: 5.75rem; }
+    .co-deux { margin-block: 1.5rem .5rem; }
+    .compte-perso .pied-accueil :is(.signature,nav:last-of-type) { display: grid; }
+}
+@media (max-width: 23.45rem) {
+    .compte-perso.app .droite { padding-inline: 1rem; }
+    .co-tete img { display: none; }
+}
+@media (hover: hover) {
+    .compte-perso .or-ligne:hover strong { text-decoration: underline; text-underline-offset: .2em; }
+    .compte-perso .menu-local a:not([aria-current]):hover { background: #edf2e8; }
+}
+@media print { .compte-perso > :is(.bandeau,.pied-accueil) { display: none; } }
