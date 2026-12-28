@@ -24,20 +24,9 @@
                         <li><x-orientation.ligne :href="$ville['lien']" :titre="$ville['nom']" icone="lieu" :detail="Enseignement::nombre($ville['sites'], 'site', 'sites')"/></li>
                     @endforeach
                 </ul>
-                @if($ailleurs)
-                    <form class="or-ville" method="get">
-                        <label for="ville">Votre ville n’est pas dans la liste&nbsp;?</label>
-                        <div>
-                            <select id="ville" name="ville" required>
-                                <option value="">Choisir une ville</option>
-                                @foreach($ailleurs as $nom)
-                                    <option @selected($nom === $demandee)>{{ $nom }}</option>
-                                @endforeach
-                            </select>
-                            <button class="bouton secondaire">Voir</button>
-                        </div>
-                    </form>
-                @endif
+                @unless($demandee)
+                    <p class="note">Aucune autre ville n’a de formation en {{ $dans }} publiée pour le moment.</p>
+                @endunless
             @else
                 <h2>Aucune formation en {{ $dans }} publiée pour le moment</h2>
                 <p>L’annuaire se complète au fil des publications. Une autre piste peut déjà vous mener à une offre.</p>

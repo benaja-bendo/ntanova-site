@@ -4,6 +4,7 @@
     <p class="or-chapo">Choisissez une activité pour voir où elle peut mener. Essayez-en autant que vous voulez.</p>
 
     <div data-direct>
+        <button class="bouton secondaire or-guider" type="button" data-guider hidden>Répondre à six questions</button>
         <ul class="or-activites">
             @foreach($activites as $activite)
                 <li @class(['or-carte', 'or-carte-unique' => count($activite['pistes']) === 1])>
@@ -19,8 +20,13 @@
                 </li>
             @endforeach
         </ul>
+        <div class="actions or-directs">
+            <span>Ou directement&nbsp;:</span>
+            @foreach($directs as $slug => $titre)
+                <a href="{{ route('orienter.domaine', $slug) }}/">{{ $titre }}</a>
+            @endforeach
+        </div>
         <div class="actions">
-            <button class="bouton secondaire" type="button" data-guider hidden>Répondre à six questions</button>
             <a class="lien-icone" href="{{ route('orienter.domaines') }}/">Tous les domaines <x-public.icone nom="fleche"/></a>
         </div>
     </div>

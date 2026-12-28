@@ -23,8 +23,7 @@ final readonly class ExplorerDomaine
     public function handle(string $domaine, ?string $ville = null): array
     {
         [$total, $villes] = $this->villes($domaine);
-        $publiees = $this->villesPubliees();
-        $demandee = $ville === null ? null : ($publiees[TexteRecherche::normaliser($ville)] ?? null);
+        $demandee = $ville === null ? null : $this->villePubliee($ville);
         $exemples = $total ? $this->exemples($domaine) : [];
         $titre = Orienter::libelle($domaine, $exemples[0] ?? null);
         $activite = collect(config('orientation.activites'))->first(fn (array $activite) => in_array($domaine, $activite['pistes'], true));
@@ -44,7 +43,6 @@ final readonly class ExplorerDomaine
             'total' => $total,
             'lien' => AdressesPubliques::annuaire(['domaine' => $domaine]),
             'villes' => $villes,
-            'ailleurs' => array_values(array_diff_key($publiees, $villes)),
             'demandee' => $demandee,
             'demandeeAvecOffres' => $demandee === null ? null : ($villes[TexteRecherche::normaliser($demandee)]['lien'] ?? null),
             'exemples' => array_map(fn (object $formation) => $formation->title, $exemples),
@@ -85,12 +83,10 @@ final readonly class ExplorerDomaine
         return [$total, $villes];
     }
 
-    /** @return array<string,string> les villes qui portent au moins une fiche publiée, par clé de comparaison */
-    private function villesPubliees(): array
+    /** Le nom de la ville demandée, écrit comme dans les fiches publiées ; une autre saisie n’est jamais répétée. */
+    private function villePubliee(string $ville): ?string
     {
-        $noms = Campus::query()->publiques()->whereNotNull('city')->select('city')->distinct()->orderBy('city')->pluck('city');
-
-        return $noms->filter()->mapWithKeys(fn (string $nom) => [TexteRecherche::normaliser($nom) => $nom])->all();
+        return Campus::query()->publiques()->whereRaw(TexteRecherche::sql('city').' = ?', [TexteRecherche::normaliser($ville)])->min('city');
     }
 
     /**

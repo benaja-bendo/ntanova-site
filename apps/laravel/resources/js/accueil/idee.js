@@ -1,23 +1,16 @@
-// « Idée au hasard » : une envie tirée au sort, puis un lien vers les écoles de ce domaine.
+// « Idée au hasard » : une envie tirée au sort, puis la page de ce domaine. Les idées viennent de l’orientation.
 const ouvrir = document.querySelector('[aria-controls="idee"]');
 const idee = document.querySelector('#idee');
-const pistes = [
-    ['Réparer une machine', 'Mécanique et maintenance', 'mecanique-maintenance'],
-    ['Soigner et accompagner', 'Santé', 'sante'],
-    ['Imaginer et construire', 'Bâtiment et travaux publics', 'btp'],
-    ['Travailler avec les langues', 'Lettres et langues', 'lettres-langues'],
-    ['Organiser des comptes', 'Comptabilité et finance', 'comptabilite-finance'],
-    ['Résoudre des problèmes sur ordinateur', 'Informatique', 'informatique'],
-];
+const pistes = JSON.parse(idee.dataset.idees);
 let derniere;
 function proposer() {
     const autres = pistes.filter(piste => piste !== derniere);
     derniere = autres[Math.floor(Math.random() * autres.length)];
-    const [question, titre, domaine] = derniere;
+    const { envie, titre, lien } = derniere;
     idee.hidden = false;
     ouvrir.setAttribute('aria-expanded', 'true');
-    idee.querySelector('strong').textContent = question + ' ?';
-    idee.querySelector('a').href = '/ecoles/?domaine=' + encodeURIComponent(domaine);
+    idee.querySelector('strong').textContent = envie + ' ?';
+    idee.querySelector('a').href = lien;
     idee.querySelector('a span').textContent = 'Explorer · ' + titre;
 }
 function fermer() {

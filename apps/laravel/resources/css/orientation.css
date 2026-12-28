@@ -32,6 +32,7 @@
 .or-rythmes > svg, .or-rythmes > svg:last-child { width: 1.35rem; margin-top: .15rem; }
 .or-rythmes > span > span { display: flex; flex-wrap: wrap; column-gap: 1.5rem; }
 .vitrine .or-rythmes a { display: inline-flex; align-items: center; min-height: 2.75rem; text-decoration: underline; text-underline-offset: .2em; }
+.or-lignes + .note { margin-top: .9rem; }
 .or-panneau { background: #edf3e9; border: 1px solid #d3ddce; border-radius: 1.125rem; padding: clamp(1.1rem,2.6vw,2.3rem); }
 .or-panneau h2 { font-size: clamp(1.35rem,1.9vw,1.8rem); }
 .or-panneau > * + h2 { margin-top: 1.5rem; }
@@ -50,7 +51,15 @@
 .or-carte ul { margin-top: .2rem; }
 .vitrine .or-carte a { display: inline-flex; align-items: center; gap: .35rem; min-height: 2.75rem; color: var(--marque); font-size: .94rem; }
 .or-carte a svg { width: 1rem; }
-.or-carte:not(.or-carte-unique) a { text-decoration: underline; text-underline-offset: .2em; }
+/* Deux pistes : deux lignes distinctes, chacune touchée sur toute la largeur de la carte. */
+.or-carte:not(.or-carte-unique) { display: grid; grid-template-columns: auto minmax(0,1fr); align-content: start; padding-bottom: .35rem; }
+.or-carte:not(.or-carte-unique) > div { display: contents; }
+.or-carte:not(.or-carte-unique) ul { grid-column: 1 / -1; margin-top: 0; }
+.vitrine .or-carte:not(.or-carte-unique) a { display: flex; justify-content: space-between; border-top: 1px solid var(--trait); }
+.or-carte:not(.or-carte-unique) a:focus-visible { outline-offset: -2px; }
+.or-guider { margin-bottom: 1rem; }
+.or-directs { gap: .25rem 1.25rem; }
+.vitrine .or-directs a { display: inline-flex; align-items: center; min-height: 2.75rem; text-decoration: underline; text-underline-offset: .2em; }
 .or-carte-unique a::after { content: ''; position: absolute; inset: 0; border-radius: inherit; }
 /* Sans cela, l’enfoncement du lien pressé ramène la zone à lui seul et l’appui sur le reste de la carte se perd. */
 .or-carte-unique a:active { transform: none; }
@@ -81,11 +90,6 @@
 .or-sans ul { display: grid; grid-template-columns: repeat(auto-fill,minmax(min(100%,16rem),1fr)); gap: 0 1.5rem; margin-block: .75rem; }
 .vitrine .or-sans li a { display: flex; align-items: center; min-height: 2.75rem; text-decoration: underline; text-underline-offset: .2em; }
 .or-bloc > .note { margin-top: 2rem; }
-.or-ville { margin-top: 1.5rem; }
-.or-ville label { font-weight: 700; }
-.or-ville div { display: flex; gap: .6rem; margin-top: .4rem; max-width: 28rem; }
-.or-ville select { flex: 1; min-width: 0; }
-.or-ville .bouton { flex: none; white-space: nowrap; }
 
 /* Parcours scolaire et questions, repliés au repos. */
 .or-suite { padding-block: 1rem clamp(2.5rem,5vw,4rem); }
@@ -144,7 +148,7 @@ section:focus, aside:focus { outline: none; }
 
 @media (hover: hover) {
     .vitrine .or-ligne:hover strong { color: var(--survol); }
-    .or-ligne:hover > svg:last-child, .or-carte-unique:hover a svg { transform: translateX(4px); }
+    .or-ligne:hover > svg:last-child, .or-carte a:hover svg, .or-carte-unique:hover a svg { transform: translateX(4px); }
     .or-carte-unique:hover { border-color: var(--marque); }
     .vitrine .or-carte a:hover, .vitrine .or-panneau .lien-icone:hover, .vitrine .or-bloc .lien-icone:hover { color: var(--survol); }
 }

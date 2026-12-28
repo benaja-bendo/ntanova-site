@@ -85,15 +85,25 @@ async function revenir(page, appareil, depart) {
   return true;
 }
 
-/** Choisit dans la liste déroulante une ville sans offre, différente de celle déjà choisie. */
-async function choisirVilleSansOffre(page, appareil, ville) {
-  await page.locator('#ville').selectOption({ label: ville });
-  await appuyer(appareil, page.locator('.or-ville button'));
+/** Ouvre le lien direct d’une ville sans offre dans le même onglet : réponse nommée, élargissement qui garde le domaine. */
+async function ouvrirVilleSansOffre(page, ville) {
+  const adresse = new URL(page.url());
+  adresse.search = new URLSearchParams({ ville });
+  await page.evaluate((href) => { window.location.href = href; }, adresse.href);
   await page.waitForURL((url) => url.searchParams.get('ville') === ville);
   assert.match(await page.locator('main [role="status"]').innerText(), new RegExp('publiée à ' + ville));
+  const elargir = page.getByRole('link', { name: /dans toutes les villes$/ });
+  assert.equal(new URL(await elargir.evaluate((a) => a.href)).search, '?domaine=informatique');
 }
-const villesSansOffre = async (page) =>
-  (await page.locator('#ville option').allInnerTexts()).map((v) => v.trim()).slice(1);
+/** Les villes de l’accueil que la page du domaine ne propose pas. */
+async function villesSansOffre(page) {
+  const accueil = await (await page.request.get(new URL('/', depart).href)).text();
+  const proposees = await page.locator('.or-lignes strong').allInnerTexts();
+  const villes = await page.evaluate((html) =>
+    [...new DOMParser().parseFromString(html, 'text/html').querySelectorAll('.lieux a')]
+      .map((a) => (a.querySelector('strong') || a).textContent.trim()), accueil);
+  return villes.filter((ville) => !proposees.includes(ville));
+}
 
 try {
   // Au clavier seul : ouvrir le questionnaire, répondre six fois, le focus suit la question.
@@ -191,6 +201,29 @@ try {
   await page.mouse.click(coin.x + coin.width - 12, coin.y + coin.height - 8, { delay: 250 });
   await page.waitForURL((url) => url.href.startsWith(destination + '#depuis-mes-activites'));
   reussi('à la souris : un appui long dans un coin de la carte l’ouvre aussi');
+
+  // Deux pistes : deux lignes séparées, chacune touchée jusqu’au bord de la carte.
+  for (const appareil of appareils) {
+    page = await ouvrir(appareil.largeur, appareil.hauteur, appareil.options);
+    const double = page.locator('.or-carte:not(.or-carte-unique)').first();
+    await double.scrollIntoViewIfNeeded();
+    const cadre = await double.boundingBox();
+    const lignes = await double.locator('a').evaluateAll((liens) => liens.map((a) => {
+      const r = a.getBoundingClientRect();
+      return { haut: r.top, bas: r.bottom, large: r.width, href: a.href };
+    }));
+    assert.equal(lignes.length, 2);
+    assert.ok(lignes.every((l) => l.large > cadre.width - 40 && l.bas - l.haut >= 44), 'une piste n’occupe pas toute la carte');
+    assert.ok(lignes[1].haut >= lignes[0].bas, 'les deux pistes se touchent');
+    const guider = await page.getByRole('button', { name: 'Répondre à six questions' }).boundingBox();
+    const premiereCarte = await page.locator('.or-carte').first().boundingBox();
+    assert.ok(guider.y < premiereCarte.y, 'le questionnaire est après les activités');
+    const x = cadre.x + cadre.width - 22;
+    const y = lignes[1].haut + 22;
+    await (appareil.doigt ? page.touchscreen.tap(x, y) : page.mouse.click(x, y));
+    await page.waitForURL((url) => url.href.startsWith(lignes[1].href));
+  }
+  reussi('deux pistes : deux lignes touchées au bord de la carte ; questionnaire près du titre');
 
   // Ouvert seul, sans historique : le retour aux activités est un lien ordinaire.
   page = await ouvrir(390, 844, {}, destination);
@@ -344,10 +377,9 @@ try {
       const etat = await suivreInformatique(p, appareil);
       const villes = await villesSansOffre(p);
       assert.ok(villes.length, 'aucune ville sans offre sur cette cible');
-      const rang = await p.evaluate(() => window.navigation.currentEntry.index);
-      for (const ville of villes.slice(0, 3)) await choisirVilleSansOffre(p, appareil, ville);
-      console.log('  villes choisies : ' + villes.slice(0, 3).join(', '));
-      assert.equal(await p.evaluate(() => window.navigation.currentEntry.index), rang, 'chaque ville empile une page');
+      assert.equal(await p.locator('main select').count(), 0, 'la page propose un détour par une ville sans offre');
+      for (const ville of villes.slice(0, 3)) await ouvrirVilleSansOffre(p, ville);
+      console.log('  villes ouvertes : ' + villes.slice(0, 3).join(', '));
       assert.ok(await revenir(p, appareil, etat), 'page rechargée au lieu d’être rendue');
       // Rien des réponses dans l’adresse ni gardé par le navigateur.
       assert.equal(new URL(p.url()).search, '');
@@ -411,7 +443,7 @@ try {
       await p.goto(depart + '#o-activites');
       const etat = await suivreInformatique(p, appareil);
       const villes = await villesSansOffre(p);
-      await choisirVilleSansOffre(p, appareil, villes[0]);
+      await ouvrirVilleSansOffre(p, villes[0]);
       assert.equal(await revenir(p, appareil, etat), false, 'la page a été gardée : ce contrôle ne prouve rien');
       assert.ok(await p.locator('[data-direct]').isVisible());
       assert.ok(await p.locator('[data-quiz]').isHidden());

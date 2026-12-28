@@ -13,15 +13,6 @@ document.addEventListener('click', (evenement) => {
     if (cle) piste.hash = MARQUE + cle;
 });
 
-// Changer de ville remplace la page du domaine au lieu d’en empiler une : les activités restent juste derrière.
-// Plus elles sont loin, plus tôt un téléphone à court de mémoire les jette.
-document.querySelector('.or-ville')?.addEventListener('submit', (evenement) => {
-    evenement.preventDefault();
-    const adresse = new URL(window.location.href);
-    adresse.search = new URLSearchParams(new FormData(evenement.target));
-    window.location.replace(adresse);
-});
-
 const lien = document.querySelector('[data-revenir]');
 if (lien && recue && window.navigation?.entries().some((entree) => entree.key === recue)) {
     lien.addEventListener('click', (evenement) => {

@@ -144,7 +144,9 @@ it('dit où suivre un domaine, ville par ville, et comment en sortir quand la de
     $this->get('/orienter/domaines/gestion/')->assertOk()->assertCookieMissing(config('session.cookie'))
         ->assertSeeText(['Où souhaitez-vous apprendre', 'Tous les lieux', 'Brazzaville', 'Pointe-Noire', 'BTS Gestion fictif', 'Master Gestion fictif', 'ranger et suivre', 'Autre piste'])
         ->assertDontSeeText('BTS Comptabilité fictif')
-        ->assertSee('<option >Nkayi</option>', false);
+        // Aucun détour par une ville sans offre : les destinations et leur nombre suffisent.
+        ->assertSeeText('Aucune autre ville n’a de formation en gestion publiée pour le moment')
+        ->assertDontSeeText(['pas dans la liste', 'Nkayi'])->assertDontSee('<select', false);
 
     $this->get('/orienter/domaines/gestion/?ville=nkayi')->assertOk()
         ->assertSeeText(['Aucune formation en gestion publiée à Nkayi pour le moment', 'Voir les formations en gestion dans toutes les villes', 'Signaler une école'])
@@ -159,6 +161,17 @@ it('dit où suivre un domaine, ville par ville, et comment en sortir quand la de
         ->assertDontSee('?domaine=btp', false);
     $this->get('/orienter/domaines/inconnu/')->assertNotFound();
     $this->get('/orienter/domaines/autre/')->assertNotFound();
+});
+
+it('propose en lien direct les idées de l’accueil qu’aucune activité ne couvre, sans domaine inventé', function () {
+    $idees = config('orientation.idees');
+    expect(array_diff(array_keys($idees), array_keys(config('orientation.domaines'))))->toBe([]);
+    $couverts = collect(config('orientation.activites'))->pluck('pistes')->flatten();
+
+    $page = HTMLDocument::createFromString($this->get('/orienter/')->assertOk()->getContent(), LIBXML_NOERROR);
+    $directs = array_map(fn ($lien) => $lien->getAttribute('href'), iterator_to_array($page->querySelectorAll('#o-activites .or-directs a')));
+    expect($directs)->toBe(collect($idees)->keys()->diff($couverts)->map(fn ($slug) => route('orienter.domaine', $slug).'/')->values()->all())
+        ->and($directs)->toHaveCount(3);
 });
 
 it('distingue une panne d’un domaine sans offre', function () {

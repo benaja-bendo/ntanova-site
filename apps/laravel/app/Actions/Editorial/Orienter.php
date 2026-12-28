@@ -27,7 +27,8 @@ final readonly class Orienter
             'niveaux' => $niveaux,
             'rythmes' => $offres['rythmes'],
             'groupes' => $this->groupes($offres),
-            'activites' => $this->activites($offres),
+            'activites' => $activites = $this->activites($offres),
+            'directs' => $this->directs($activites),
             'situations' => $this->situations($niveaux, $offres['rythmes']),
             'domaines' => $this->enAvant($offres),
         ];
@@ -126,6 +127,31 @@ final readonly class Orienter
         }
 
         return $domaines;
+    }
+
+    /** @return list<array{envie:string,titre:string,lien:string}> les idées courtes que l’accueil tire au sort */
+    public static function idees(): array
+    {
+        $idees = [];
+        foreach (config('orientation.idees') as $slug => $envie) {
+            $idees[] = ['envie' => $envie, 'titre' => self::libelle($slug), 'lien' => route('orienter.domaine', $slug, false).'/'];
+        }
+
+        return $idees;
+    }
+
+    /**
+     * Les idées courtes qu’aucune des activités ne couvre, en accès direct.
+     *
+     * @param  list<array<string,mixed>>  $activites
+     * @return array<string,string> le titre de chaque domaine
+     */
+    private function directs(array $activites): array
+    {
+        $couverts = array_merge(...array_map(fn (array $activite) => array_keys($activite['pistes']), $activites));
+        $slugs = array_diff(array_keys(config('orientation.idees')), $couverts);
+
+        return array_combine($slugs, array_map(fn (string $slug) => self::libelle($slug), $slugs));
     }
 
     /** @return array{titre:string,sites:int} */

@@ -26,6 +26,16 @@ it('porte les quatre dessins dans la page, avec leurs sept pièces mobiles, sans
         ->and($page->querySelectorAll('.pistes img'))->toHaveCount(0);
 });
 
+it('tire ses idées des domaines de l’orientation, chacune vers une page qui répond même sans offre', function () {
+    $page = HTMLDocument::createFromString($this->get('/')->assertOk()->getContent(), LIBXML_NOERROR);
+    $idees = json_decode($page->querySelector('#idee')->getAttribute('data-idees'), true);
+    expect($idees)->toHaveCount(count(config('orientation.idees')));
+    foreach ($idees as $idee) {
+        expect(config('orientation.domaines'))->toContain($idee['titre']);
+        $this->get($idee['lien'])->assertOk()->assertSeeText($idee['titre']);
+    }
+});
+
 it('compte par ville les sites publiés qui répondent aux mots, comme la liste qu’ouvre le lien', function () {
     ecoleDAccueil(742001, 'Brazzaville');
     ecoleDAccueil(742002, 'Brazzaville');

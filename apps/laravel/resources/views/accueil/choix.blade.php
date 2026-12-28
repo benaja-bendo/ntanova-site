@@ -3,7 +3,7 @@
         <h2>Par où commencer ?</h2>
         <button type="button" aria-controls="idee" aria-expanded="false" class="lien-icone" hidden><x-public.icone nom="de"/>Idée au hasard</button>
     </div>
-    <div id="idee" class="actions" hidden>
+    <div id="idee" class="actions" data-idees="{{ json_encode($idees) }}" hidden>
         <div aria-live="polite"><span>Vous aimez…</span><strong></strong></div>
         <a class="bouton" href="/orienter/#o-domaines"><span>Explorer les domaines</span><x-public.icone nom="fleche"/></a>
         <button type="button" data-idee="autre"><x-public.icone nom="relancer"/>Autre idée</button>

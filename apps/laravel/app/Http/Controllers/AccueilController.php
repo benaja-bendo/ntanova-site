@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Actions\Editorial\Orienter;
 use App\Actions\Recherche\CompterParVille;
 use App\Actions\Recherche\LieuxPublics;
 use App\Actions\Recherche\Suggerer;
@@ -24,7 +25,7 @@ final class AccueilController extends Controller
         $suggestions = array_unique(array_column(array_filter($lieux, fn ($lieu) => $lieu['total'] > 0), 'nom'));
         $donnees = ['@context' => 'https://schema.org', '@type' => 'WebSite', 'url' => AdressesPubliques::absolue('/'), 'name' => 'NTanova', 'inLanguage' => 'fr-CG'];
 
-        return view('accueil', compact('villes', 'points', 'suggestions', 'donnees'));
+        return view('accueil', compact('villes', 'points', 'suggestions', 'donnees') + ['idees' => Orienter::idees()]);
     }
 
     /** Les nombres de « Explorer par ville » et du dessin, pour les mots en cours de saisie. */

@@ -41,6 +41,15 @@ return [
     ],
     // Quand un domaine a son propre dessin, il passe avant celui de son groupe.
     'dessins' => ['gestion' => 'gestion', 'comptabilite-finance' => 'gestion', 'mecanique-maintenance' => 'reparer'],
+    // Une envie courte par domaine : « Idée au hasard » de l’accueil, puis les liens directs que les six activités n’offrent pas.
+    'idees' => [
+        'mecanique-maintenance' => 'Réparer une machine',
+        'sante' => 'Soigner et accompagner',
+        'lettres-langues' => 'Travailler avec les langues',
+        'btp' => 'Imaginer et construire',
+        'comptabilite-finance' => 'Organiser des comptes',
+        'informatique' => 'Résoudre des problèmes sur ordinateur',
+    ],
     'activites' => [
         [
             'texte' => 'Réparer un téléphone qui ne charge plus',
