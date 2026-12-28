@@ -1,0 +1,138 @@
+/* Le cadre des pages publiques refaites : accueil et orientation. En-tête, menu, pied et les quatre portes dessinées. */
+@font-face {
+    font-family: Fraunces;
+    font-weight: 100 900;
+    font-display: swap;
+    src: url('/build/assets/fraunces.woff2') format('woff2');
+}
+.vitrine {
+    --police-titre: Fraunces, Georgia, serif;
+    --texte: #112f29;
+    --marque: #074739;
+    --accent: #ffbf3f;
+    --papier: #fbf6eb;
+    --trait: #d3d9cd;
+    --survol: #af3918;
+    --focus: #ca510e;
+    color: var(--texte);
+    background: #fffefa;
+}
+.vitrine .cadre { width: min(76.875rem, 100% - clamp(2.5rem,11.2vw,10.75rem)); }
+.vitrine h2 { font-size: clamp(1.5rem,2.2vw,2.06rem); letter-spacing: -.035em; text-wrap: pretty; }
+.vitrine .bouton { border-radius: .68rem; min-height: 2.875rem; padding-inline: 1.2rem; }
+.vitrine .bouton svg { width: 1.125rem; }
+.vitrine .bandeau { background: var(--papier); border-bottom: 1px solid var(--trait); }
+.vitrine .bandeau { color: var(--texte); --focus: #ca510e; }
+.vitrine .bandeau nav { min-height: 5.125rem; gap: 1.5rem; }
+.vitrine .portails { margin-inline: auto; gap: clamp(1rem,3vw,2.85rem); }
+.vitrine .marque { font-weight: 750; display: inline-flex; align-items: center; gap: .45rem; color: var(--marque); font-size: 1.8125rem; letter-spacing: -.05em; }
+.vitrine .symbole path { stroke: none; }
+.vitrine .barre-creme { fill: var(--marque); }
+.vitrine .inscription { border: 1px solid #799e8e; padding-inline: 1.125rem; font-size: .94rem; border-radius: .7rem; color: var(--marque); }
+.vitrine .bandeau .menu summary { color: inherit; }
+.vitrine .menu > div { background: var(--papier); }
+.vitrine .menu summary span { position: absolute; clip-path: inset(50%); }
+.vitrine .menu summary { display: grid; place-items: center; width: 2.75rem; }
+.vitrine .menu summary svg { display: block; width: 1.5rem; height: 1.5rem; }
+.vitrine a:not(.bouton) { text-decoration: none; }
+/* La rubrique survolée ou courante se souligne d’un trait qui se déroule. */
+.vitrine .portails a { position: relative; min-height: 2.75rem; box-shadow: none; }
+.vitrine .portails a:focus-visible { outline-offset: 3px; }
+.vitrine .portails a::after {
+    content: ''; position: absolute; left: 0; right: 0; bottom: 0; height: 3px;
+    border-radius: 40%; background: #e79c08; transform: scaleX(0); transform-origin: left;
+}
+.vitrine .portails a:is([aria-current],:focus-visible)::after { transform: none; }
+
+.pistes { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); margin-top: 1.375rem; }
+.piste-voie { --teinte: #ac5706; }
+.piste-enfant { --teinte: #b73c1a; }
+.piste-bac { --teinte: #457534; }
+.piste-metiers { --teinte: #234768; }
+.pistes a { display: grid; grid-template-columns: 1fr auto; align-content: start; align-items: center; gap: .18rem .5rem; padding-inline: 1.62rem; color: var(--texte); }
+.pistes a + a { border-left: 1px solid var(--trait); }
+.pistes a:first-child { padding-left: 0; }
+.pistes a:last-child { padding-right: 0; }
+.pistes .dessin { width: 3.875rem; height: 3.75rem; margin-bottom: .56rem; overflow: visible; }
+.pistes a > svg:not(.dessin) { width: 1.125rem; color: var(--marque); }
+.pistes strong { grid-column: 1/-1; font: 700 clamp(1.25rem,1.8vw,1.625rem)/1.2 var(--police-titre); letter-spacing: -.035em; }
+.pistes small { grid-column: 1/-1; font: 400 .94rem/1.35 var(--police-texte); color: #3e5a50; }
+.pistes a:focus-visible strong { color: var(--teinte); }
+.pistes a:focus-visible > svg:not(.dessin) { transform: translateX(4px); }
+
+.pied-accueil { background: #f1eee4; border-top: 1px solid var(--trait); }
+.pied-accueil .cadre { display: grid; grid-template-columns: 1.5fr 1fr 1fr auto; gap: 2.5rem 6%; padding-block: 2.5rem 1rem; }
+.pied-accueil a { display: flex; align-items: center; color: #354e45; font-weight: 400; font-size: .94rem; min-height: 2.75rem; }
+.pied-accueil h2 { font-size: 1.2rem; margin-bottom: .6rem; }
+.signature p { max-width: 30ch; margin-block: 1rem; color: #354e45; }
+.signature strong { display: flex; gap: .5rem; font-size: .875rem; align-items: center; }
+.signature strong::before { content: ''; width: 1.45rem; height: .95rem; background: linear-gradient(135deg,#13895c 38%,#ffcf40 38% 62%,#de4932 62%); }
+.mentions { grid-column: 1/-1; display: flex; flex-wrap: wrap; align-items: center; border-top: 1px solid #c9d1c3; gap: 0 1.5rem; padding-top: 1rem; }
+.mentions span { margin-right: auto; }
+.mentions, .mentions a { font-size: .88rem; }
+
+@media (max-width: 68.75rem) {
+    .pistes a { padding-inline: .8rem; }
+    .pistes strong { font-size: 1.19rem; }
+    .pistes small { font-size: .875rem; }
+    .vitrine .bandeau nav { gap: .85rem; font-size: .9rem; }
+    .vitrine .bandeau .marque { font-size: 1.5rem; }
+    .vitrine .inscription { padding-inline: .7rem; }
+}
+@media (max-width: 61rem) {
+    /* Avec un texte agrandi, l’en-tête passe à la ligne au lieu de déborder. */
+    .vitrine .bandeau nav { min-height: 4rem; flex-wrap: wrap; }
+    .vitrine .portails, .vitrine .inscription { display: none; }
+    .vitrine .compte { margin-left: auto; }
+    .vitrine .menu { display: block; }
+    .vitrine .bandeau { position: relative; }
+    .vitrine .bandeau nav { position: static; }
+    .vitrine .menu:not([open]) summary svg:nth-of-type(2), .vitrine .menu[open] summary svg:nth-of-type(1) { display: none; }
+    .vitrine .menu > div {
+        position: absolute; z-index: 30; left: 0; right: 0; top: 100%; width: auto; display: grid; grid-template-columns: 1fr 1fr; column-gap: 1.3rem;
+        padding: 0 clamp(1.25rem,5.6vw,5.375rem) .9rem; border-radius: 0; border-bottom: 1px solid var(--trait); box-shadow: 0 10px 24px #112f2922;
+    }
+    .vitrine .menu > div a { border-top: 1px solid var(--trait); padding-block: .75rem; color: var(--marque); font-size: 1.0625rem; }
+    .pied-accueil .cadre { gap: 1.5rem 3%; }
+}
+@media (max-width: 46.25rem) {
+    .vitrine .cadre { width: calc(100% - 2.5rem); }
+    .vitrine .bandeau nav { gap: .75rem; }
+    .vitrine .menu > div { grid-template-columns: 1fr; padding-inline: 1.25rem; }
+    .vitrine .compte { font-size: .875rem; gap: .35rem; }
+    .vitrine .compte svg { display: block; width: 1.125rem; }
+    .vitrine .marque { font-size: 1.5rem; }
+    .pistes { grid-template-columns: repeat(2,minmax(0,1fr)); gap: .125rem 1.125rem; margin-top: .5rem; }
+    .pistes a, .pistes a + a { padding: .625rem 0 .875rem; border-left: none; row-gap: .25rem; }
+    .pistes a:nth-child(n+3) { border-top: 1px solid var(--trait); }
+    .pistes .dessin { width: 2.875rem; height: 2.75rem; margin-bottom: .125rem; }
+    .pistes strong { font-size: clamp(1.0625rem,4.76vw,1.375rem); }
+    .pied-accueil .cadre { grid-template-columns: 1fr 1fr; gap: 1.375rem 1.125rem; padding-top: 1.25rem; }
+    .signature, .pied-accueil nav:last-of-type { grid-column: 1/-1; display: grid; grid-template-columns: inherit; column-gap: 1.125rem; }
+    .pied-accueil nav h2, .signature p { grid-column: 1/-1; }
+    .signature strong { grid-column: 2; grid-row: 1; font-size: .81rem; }
+    .signature p { margin: .25rem 0 1rem; }
+    .mentions span { width: 100%; }
+}
+@media (max-width: 23.45rem) {
+    .vitrine .cadre { width: calc(100% - 2rem); }
+    .vitrine .menu > div { padding-inline: 1rem; }
+    .vitrine .bandeau nav { gap: .25rem; }
+    .pied-accueil .marque { font-size: 1.28rem; }
+    .vitrine .bandeau .marque { font-size: 1.3rem; }
+    .pistes { column-gap: .75rem; }
+    .pistes small, .signature strong { font-size: .81rem; }
+}
+
+/* Survols : seulement avec une souris, pour qu’au doigt le premier appui suive le lien sans état collé. */
+@media (hover: hover) {
+    .vitrine .portails a:hover::after { transform: none; }
+    .vitrine .bandeau :is(.compte,.menu > div a):hover { color: var(--survol); text-decoration: none; }
+    .vitrine .bandeau .inscription:hover { background: #e2ecdf; }
+    .vitrine .pistes a:hover strong { color: var(--teinte); }
+    .pistes a:hover > svg:not(.dessin) { transform: translateX(4px); }
+    .vitrine .pied-accueil a:not(.marque):hover { color: #354e45; text-decoration: underline; text-underline-offset: .25em; }
+}
+@media (prefers-reduced-motion: no-preference) {
+    .vitrine .portails a::after, .pistes a > svg { transition: transform .18s; }
+}

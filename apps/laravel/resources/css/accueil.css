@@ -28,50 +28,8 @@
 .point-ville:focus-visible { outline: none; }
 .point-ville:focus-visible rect { stroke: var(--focus); stroke-width: 3; }
 
-@font-face {
-    font-family: Fraunces;
-    font-weight: 100 900;
-    font-display: swap;
-    src: url('/build/assets/fraunces.woff2') format('woff2');
-}
-.accueil {
-    --police-titre: Fraunces, Georgia, serif;
-    --texte: #112f29;
-    --marque: #074739;
-    --accent: #ffbf3f;
-    --papier: #fbf6eb;
-    --trait: #d3d9cd;
-    --survol: #af3918;
-    --focus: #ca510e;
-    color: var(--texte);
-    background: #fffefa;
-}
-.accueil .cadre { width: min(76.875rem, 100% - clamp(2.5rem,11.2vw,10.75rem)); }
-.accueil h2 { font-size: clamp(1.5rem,2.2vw,2.06rem); letter-spacing: -.035em; text-wrap: pretty; }
-.accueil .bouton { border-radius: .68rem; min-height: 2.875rem; padding-inline: 1.2rem; }
-.accueil .bouton svg, .raccourcis svg, .lieux svg { width: 1.125rem; }
-.accueil :is(.bandeau,.accueil-intro,.sources-accueil) { background: var(--papier); border-bottom: 1px solid var(--trait); }
-.accueil .bandeau { color: var(--texte); --focus: #ca510e; }
-.accueil .bandeau nav { min-height: 5.125rem; gap: 1.5rem; }
-.accueil .portails { margin-inline: auto; gap: clamp(1rem,3vw,2.85rem); }
-.accueil .marque { font-weight: 750; display: inline-flex; align-items: center; gap: .45rem; color: var(--marque); font-size: 1.8125rem; letter-spacing: -.05em; }
-.accueil .symbole path { stroke: none; }
-.accueil .barre-creme { fill: var(--marque); }
-.accueil .inscription { border: 1px solid #799e8e; padding-inline: 1.125rem; font-size: .94rem; border-radius: .7rem; color: var(--marque); }
-.accueil .bandeau .menu summary { color: inherit; }
-.accueil .menu > div { background: var(--papier); }
-.accueil .menu summary span { position: absolute; clip-path: inset(50%); }
-.accueil .menu summary { display: grid; place-items: center; width: 2.75rem; }
-.accueil .menu summary svg { display: block; width: 1.5rem; height: 1.5rem; }
-.accueil a:not(.bouton) { text-decoration: none; }
-/* La rubrique survolée ou courante se souligne d’un trait qui se déroule. */
-.accueil .portails a { position: relative; min-height: 2.75rem; box-shadow: none; }
-.accueil .portails a:focus-visible { outline-offset: 3px; }
-.accueil .portails a::after {
-    content: ''; position: absolute; left: 0; right: 0; bottom: 0; height: 3px;
-    border-radius: 40%; background: #e79c08; transform: scaleX(0); transform-origin: left;
-}
-.accueil .portails a:is([aria-current],:focus-visible)::after { transform: none; }
+.raccourcis svg, .lieux svg { width: 1.125rem; }
+.accueil :is(.accueil-intro,.sources-accueil) { background: var(--papier); border-bottom: 1px solid var(--trait); }
 
 .ouverture {
     display: grid; grid-template-columns: 54% 46%; grid-template-areas: 'titre livre' 'texte livre' 'recherche livre';
@@ -110,21 +68,6 @@
 #idee button { display: inline-flex; gap: .4rem; align-items: center; min-height: 2.75rem; color: var(--marque); font-size: .94rem; }
 #idee button svg { width: 1.125rem; }
 #idee [data-idee=fermer] { justify-content: center; min-width: 2.75rem; }
-.pistes { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); margin-top: 1.375rem; }
-.piste-voie { --teinte: #ac5706; }
-.piste-enfant { --teinte: #b73c1a; }
-.piste-bac { --teinte: #457534; }
-.piste-metiers { --teinte: #234768; }
-.pistes a { display: grid; grid-template-columns: 1fr auto; align-content: start; align-items: center; gap: .18rem .5rem; padding-inline: 1.62rem; color: var(--texte); }
-.pistes a + a { border-left: 1px solid var(--trait); }
-.pistes a:first-child { padding-left: 0; }
-.pistes a:last-child { padding-right: 0; }
-.pistes .dessin { width: 3.875rem; height: 3.75rem; margin-bottom: .56rem; overflow: visible; }
-.pistes a > svg:not(.dessin) { width: 1.125rem; color: var(--marque); }
-.pistes strong { grid-column: 1/-1; font: 700 clamp(1.25rem,1.8vw,1.625rem)/1.2 var(--police-titre); letter-spacing: -.035em; }
-.pistes small { grid-column: 1/-1; font: 400 .94rem/1.35 var(--police-texte); color: #3e5a50; }
-.pistes a:focus-visible strong { color: var(--teinte); }
-.pistes a:focus-visible > svg:not(.dessin) { transform: translateX(4px); }
 .explorer { background: var(--marque); color: var(--papier); --focus: var(--accent); }
 .territoire { display: grid; grid-template-columns: 47% 47%; gap: 6%; align-items: center; padding-block: 2.625rem; }
 .territoire .dessin-congo { width: min(100%,24.5rem); }
@@ -156,16 +99,6 @@
 .sources-accueil h2 { max-width: 20ch; }
 .sources-accueil h3 { display: flex; align-items: center; gap: .5rem; font: 700 1.06rem/1.25 var(--police-texte); margin-bottom: .56rem; }
 .sources-accueil p { color: #354e45; }
-.pied-accueil { background: #f1eee4; border-top: 1px solid var(--trait); }
-.pied-accueil .cadre { display: grid; grid-template-columns: 1.5fr 1fr 1fr auto; gap: 2.5rem 6%; padding-block: 2.5rem 1rem; }
-.pied-accueil a { display: flex; align-items: center; color: #354e45; font-weight: 400; font-size: .94rem; min-height: 2.75rem; }
-.pied-accueil h2 { font-size: 1.2rem; margin-bottom: .6rem; }
-.signature p { max-width: 30ch; margin-block: 1rem; color: #354e45; }
-.signature strong { display: flex; gap: .5rem; font-size: .875rem; align-items: center; }
-.signature strong::before { content: ''; width: 1.45rem; height: .95rem; background: linear-gradient(135deg,#13895c 38%,#ffcf40 38% 62%,#de4932 62%); }
-.mentions { grid-column: 1/-1; display: flex; flex-wrap: wrap; align-items: center; border-top: 1px solid #c9d1c3; gap: 0 1.5rem; padding-top: 1rem; }
-.mentions span { margin-right: auto; }
-.mentions, .mentions a { font-size: .88rem; }
 
 @media (max-width: 76rem) {
     .ouverture label { padding-inline: .62rem; font-size: .81rem; }
@@ -178,38 +111,13 @@
     .ouverture form { max-width: none; }
     .ouverture h1 { font-size: 5.25vw; }
     .ouverture p { margin-top: .875rem; }
-    .pistes a { padding-inline: .8rem; }
-    .pistes strong { font-size: 1.19rem; }
-    .pistes small { font-size: .875rem; }
     .territoire { grid-template-columns: 50% 46%; gap: 4%; }
-    .accueil .bandeau nav { gap: .85rem; font-size: .9rem; }
-    .accueil .bandeau .marque { font-size: 1.5rem; }
-    .accueil .inscription { padding-inline: .7rem; }
 }
 @media (max-width: 61rem) {
-    .accueil .bandeau nav { min-height: 4rem; }
-    .accueil .portails, .accueil .inscription { display: none; }
-    .accueil .compte { margin-left: auto; }
-    .accueil .menu { display: block; }
-    .accueil .bandeau { position: relative; }
-    .accueil .bandeau nav { position: static; }
-    .accueil .menu:not([open]) summary svg:nth-of-type(2), .accueil .menu[open] summary svg:nth-of-type(1) { display: none; }
-    .accueil .menu > div {
-        position: absolute; z-index: 30; left: 0; right: 0; top: 100%; width: auto; display: grid; grid-template-columns: 1fr 1fr; column-gap: 1.3rem;
-        padding: 0 clamp(1.25rem,5.6vw,5.375rem) .9rem; border-radius: 0; border-bottom: 1px solid var(--trait); box-shadow: 0 10px 24px #112f2922;
-    }
-    .accueil .menu > div a { border-top: 1px solid var(--trait); padding-block: .75rem; color: var(--marque); font-size: 1.0625rem; }
     .territoire .actions a { font-size: .95rem; }
     .territoire .actions { gap: .8rem; }
-    .pied-accueil .cadre { gap: 1.5rem 3%; }
 }
 @media (max-width: 46.25rem) {
-    .accueil .cadre { width: calc(100% - 2.5rem); }
-    .accueil .bandeau nav { gap: .75rem; }
-    .accueil .menu > div { grid-template-columns: 1fr; padding-inline: 1.25rem; }
-    .accueil .compte { font-size: .875rem; gap: .35rem; }
-    .accueil .compte svg { display: block; width: 1.125rem; }
-    .accueil .marque { font-size: 1.5rem; }
     .ouverture { grid-template-columns: 49% 51%; grid-template-areas: 'titre livre' 'texte texte' 'recherche recherche'; padding-block: 1.25rem .69rem; }
     .ouverture h1 { font-size: clamp(1.6rem,7.35vw,2.875rem); line-height: 1.07; letter-spacing: -.052em; text-wrap: wrap; }
     .ouverture br { display: none; }
@@ -234,11 +142,6 @@
     #idee strong { font-size: 1.125rem; }
     #idee [data-idee=autre] { justify-self: start; }
     #idee [data-idee=fermer] { position: absolute; top: .2rem; right: 0; }
-    .pistes { grid-template-columns: repeat(2,minmax(0,1fr)); gap: .125rem 1.125rem; margin-top: .5rem; }
-    .pistes a, .pistes a + a { padding: .625rem 0 .875rem; border-left: none; row-gap: .25rem; }
-    .pistes a:nth-child(n+3) { border-top: 1px solid var(--trait); }
-    .pistes .dessin { width: 2.875rem; height: 2.75rem; margin-bottom: .125rem; }
-    .pistes strong { font-size: clamp(1.0625rem,4.76vw,1.375rem); }
     .territoire { grid-template-columns: 100%; gap: 2rem; padding-block: 1.625rem; }
     .dessin-congo svg { max-height: 21.9rem; }
     .territoire h2 { font-size: clamp(2rem,9vw,2.5rem); }
@@ -252,25 +155,13 @@
     .demarche p { font-size: 1rem; }
     .direction img { width: 100%; }
     .sources-accueil .cadre { grid-template-columns: 100%; gap: 1.25rem; padding-block: 1.6rem; }
-    .pied-accueil .cadre { grid-template-columns: 1fr 1fr; gap: 1.375rem 1.125rem; padding-top: 1.25rem; }
-    .signature, .pied-accueil nav:last-of-type { grid-column: 1/-1; display: grid; grid-template-columns: inherit; column-gap: 1.125rem; }
-    .pied-accueil nav h2, .signature p { grid-column: 1/-1; }
-    .signature strong { grid-column: 2; grid-row: 1; font-size: .81rem; }
-    .signature p { margin: .25rem 0 1rem; }
-    .mentions span { width: 100%; }
 }
 @media (max-width: 23.45rem) {
-    .accueil .cadre { width: calc(100% - 2rem); }
-    .accueil .menu > div { padding-inline: 1rem; }
-    .accueil .compte svg, .raccourcis svg, .depart .lien-icone svg { display: none; }
-    .accueil .bandeau nav { gap: .25rem; }
-    .pied-accueil .marque { font-size: 1.28rem; }
-    .accueil .bandeau .marque { font-size: 1.3rem; }
+    .raccourcis svg, .depart .lien-icone svg { display: none; }
     .ouverture h1 { font-size: 7.35vw; }
-    .raccourcis :is(a,button), .pistes small, .signature strong { font-size: .81rem; }
+    .raccourcis :is(a,button) { font-size: .81rem; }
     .depart h2 { font-size: 1.18rem; }
     .depart .lien-icone { font-size: .75rem; }
-    .pistes { column-gap: .75rem; }
     .territoire .actions a { font-size: .86rem; }
     .lieux a { font-size: .97rem; }
     .demarche h2 { font-size: 1.3rem; }
@@ -311,27 +202,21 @@
 
 /* Survols : seulement avec une souris, pour qu’au doigt le premier appui suive le lien sans état collé. */
 @media (hover: hover) {
-    .accueil .portails a:hover::after { transform: none; }
-    .accueil .bandeau :is(.compte,.menu > div a):hover { color: var(--survol); text-decoration: none; }
-    .accueil .bandeau .inscription:hover { background: #e2ecdf; }
     .accueil .ouverture .bouton:hover { background: #ffcf61; color: #112e26; }
     .accueil .raccourcis a:hover, .raccourcis button:hover, .accueil .depart .lien-icone:hover, #idee button:hover {
         color: var(--survol); text-decoration: underline; text-underline-offset: .3em;
     }
     .raccourcis button:last-child:hover { color: var(--marque); text-decoration-color: #c99a36; }
-    .accueil .pistes a:hover strong { color: var(--teinte); }
-    .pistes a:hover > svg:not(.dessin) { transform: translateX(4px); }
     .accueil .lieux a:hover { color: #ffc557; }
     .accueil .territoire .actions a:hover { color: #ffc557; text-decoration: underline; text-underline-offset: .3em; }
     .accueil #idee .bouton:hover, .accueil .demarche .bouton:not(.secondaire):hover { background: #09634b; color: white; }
     .accueil .demarche .bouton.secondaire:hover { background: #edf4e9; color: #0b5c45; border-color: #548a76; }
     .accueil .sources-accueil .lien-icone:hover { color: var(--survol); text-decoration: underline; text-underline-offset: .3em; }
     .sources-accueil .lien-icone:hover svg { transform: translateX(4px); }
-    .accueil .pied-accueil a:not(.marque):hover { color: #354e45; text-decoration: underline; text-underline-offset: .25em; }
 }
 
 @media (prefers-reduced-motion: no-preference) {
-    .accueil .portails a::after, .pistes a > svg, .sources-accueil .lien-icone svg { transition: transform .18s; }
+    .sources-accueil .lien-icone svg { transition: transform .18s; }
     .point-ville:not(.est-lie) .halo { animation: signal 2.8s ease-out 1 both paused; }
     .point-ville:nth-of-type(2) .halo { animation-delay: .45s; }
     .point-ville:nth-of-type(3) .halo { animation-delay: .9s; }
