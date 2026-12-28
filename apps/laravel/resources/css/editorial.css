@@ -18,6 +18,8 @@
 .ed-entree h2 { margin-block: 1.75rem .5rem; }
 .ed-entree .ed-liste { margin-block-end: .75rem; }
 .ed-entree .actions { margin-block-start: 1.25rem; }
+/* Au plus étroit, la police de repli ne doit pas faire passer un lien à la ligne puis le remonter. */
+@media (max-width: 22rem) { .ed-entree .actions { column-gap: .5rem; } }
 .ed-kicker {
     font-size: .88rem;
     line-height: 1.35;
