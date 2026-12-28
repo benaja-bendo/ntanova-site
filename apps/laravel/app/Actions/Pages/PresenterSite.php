@@ -4,9 +4,12 @@ namespace App\Actions\Pages;
 
 use App\Actions\Dialogue\DirectionJoignable;
 use App\Models\Campus;
+use App\Models\CampusFee;
+use App\Models\CampusProgram;
 use App\Models\CampusSectionProposal;
 use App\Support\AdressesPubliques;
 use App\Support\Enseignement;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Str;
 
 final readonly class PresenterSite
@@ -47,9 +50,6 @@ final readonly class PresenterSite
         $codesVisibles = $mediasVisibles->pluck('public_code')->all();
         $couverture = $mediasVisibles->firstWhere('kind', 'cover') ?? $mediasVisibles->firstWhere('kind', 'signboard');
         $galerie = $mediasVisibles->where('kind', 'gallery');
-        // Une photo de terrain dit quand elle a été prise, comme les autres renseignements vus sur place.
-        $legendeCouverture = $couverture?->caption
-            ?: ($couverture?->source === 'terrain' && $couverture->taken_at ? 'Photo prise sur place le '.Enseignement::date($couverture->taken_at).'.' : null);
 
         // Retirer aussi tout média urgent/retiré des liens attachés aux actualités
         if (isset($offres['actualites'])) {
@@ -122,15 +122,36 @@ final readonly class PresenterSite
             ? route('annuaire.numero', $site->public_number).'/'.($offres['selection'] ? '?'.$offres['selection'] : '')
             : '';
         $intitules = implode(', ', $offres['formations']->take(3)->pluck('title')->all()) ?: implode(', ', $offres['cycles']);
-        $resume = $site->curriculum_note ?: $intitules;
-        $description = Str::limit($titre.'. '.($resume ? $resume.'. ' : '').($site->landmark ?: 'Consultez les renseignements sur ce site et préparez vos questions.'), 161);
+        $resume = $site->curriculum_note ?: $this->resumer($offres['formations']);
+        $grille = FraisPublics::grille($offres['frais'], $offres['formations']);
+        // Les frais du choix, seulement s'ils portent sur lui : le tarif d'une autre formation ne le remplace jamais.
+        $fraisDuChoix = FraisPublics::grille(match (true) {
+            isset($public['rubriques']['frais']) => $offres['frais']->take(0),
+            $offres['detail'] !== null => $offres['frais']->where('program_id', $offres['detail']->id),
+            filled($offres['classe']) => $offres['frais']->whereNull('program_id')->where('level_label', $offres['classe'])
+                ->filter(fn (CampusFee $tarif): bool => str_starts_with($choix['classe'] ?? '', $tarif->cycle.'-')),
+            default => $offres['frais']->take(0),
+        }, $offres['formations']);
+        $description = Str::limit($titre.'. '.($site->curriculum_note || $intitules ? ($site->curriculum_note ?: $intitules).'. ' : '').($site->landmark ?: 'Consultez les renseignements sur ce site et préparez vos questions.'), 161);
 
         return [
-            ...$public, ...$offres, ...compact('resume', 'joignable', 'logo', 'couverture', 'legendeCouverture', 'galerie', 'whatsapp', 'sourceTelephone', 'site', 'ecole', 'nom', 'lieu', 'titre', 'description', 'canonique', 'cheminPage', 'autres', 'donnees',
+            ...$public, ...$offres, ...compact('resume', 'grille', 'fraisDuChoix', 'joignable', 'logo', 'couverture', 'galerie', 'whatsapp', 'sourceTelephone', 'site', 'ecole', 'nom', 'lieu', 'titre', 'description', 'canonique', 'cheminPage', 'autres', 'donnees',
                 'telephone', 'position', 'terrain', 'origine', 'court', 'choix', 'siteWeb', 'facebook', 'premiereAction', 'sansContact', 'choixPublic'),
             'type' => Enseignement::TYPES[$ecole->kind] ?? null,
             'numero' => $site->public_number,
         ];
+    }
+
+    /** Trois intitulés se lisent ; trente se comptent.
+     * @param  Collection<int,CampusProgram>  $formations */
+    private function resumer(Collection $formations): string
+    {
+        if ($formations->count() <= 3) {
+            return $formations->pluck('title')->implode(', ');
+        }
+        $diplomes = array_intersect_key(Enseignement::DIPLOMES, $formations->toBase()->whereNotNull('diploma')->keyBy('diploma')->forget('autre')->all());
+
+        return $formations->count().' formations'.($diplomes && count($diplomes) <= 3 ? ' · '.implode(', ', $diplomes) : '');
     }
 
     private function lienExterne(?string $adresse): ?string

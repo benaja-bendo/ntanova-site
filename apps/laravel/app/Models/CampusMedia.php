@@ -4,6 +4,7 @@ namespace App\Models;
 
 use App\Actions\Reprise\GenererWebp;
 use App\Actions\Rubriques\ContenuRubrique;
+use App\Support\Enseignement;
 use Database\Factories\CampusMediaFactory;
 use Illuminate\Database\Eloquent\Attributes\Hidden;
 use Illuminate\Database\Eloquent\Attributes\Scope;
@@ -86,6 +87,20 @@ class CampusMedia extends Model
             'post' => 'Photo d’une actualité',
             default => ContenuRubrique::GENRES_MEDIA[$photo->kind] ?? 'Photo',
         }.($photo->kind === 'gallery' && $galerie->count() > 1 ? "\u{A0}".($galerie->search($photo) + 1) : '')])->all();
+    }
+
+    /** Ce que l'on voit, puis d'où vient la photo et quand. Rien n'est supposé : une provenance inconnue ne se dit pas. */
+    public function legende(): ?string
+    {
+        $jour = Enseignement::date($this->taken_at);
+        $origine = match (true) {
+            $this->source === 'terrain' && $jour !== null => 'Photo prise sur place le '.$jour,
+            $this->source === 'ecole' => 'Photo fournie par l’établissement'.($jour ? ', prise le '.$jour : ''),
+            $jour !== null => 'Photo du '.$jour,
+            default => null,
+        };
+
+        return implode(' · ', array_filter([$this->caption, $origine], filled(...))) ?: null;
     }
 
     /** Pour la page : jamais plus large que l'image servie, et sa vraie proportion. */

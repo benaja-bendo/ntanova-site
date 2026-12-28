@@ -1,7 +1,7 @@
 @use('App\Actions\Rubriques\ContenuRubrique')
 {{-- La page publique elle-même : même contenu, même feuille de style. Seul le bandeau du haut est à l'école. --}}
-<x-public.page :titre="($candidat ? 'Prévisualisation de modification' : 'Aperçu famille').' · '.$nom" :description="$description" rubrique="ecoles" :indexable="false"
-    :racine="$racine" :assets="['resources/css/fiche.css', 'resources/js/partage.js']">
+<x-public.page vitrine :titre="($candidat ? 'Prévisualisation de modification' : 'Aperçu famille').' · '.$nom" :description="$description" rubrique="ecoles" :indexable="false"
+    :racine="$racine" :assets="['resources/css/fiche.css', 'resources/js/fiche.js']">
     <x-slot:avant>
         <aside class="bandeau-apercu" aria-label="Bandeau d’aperçu">
             <div class="cadre">

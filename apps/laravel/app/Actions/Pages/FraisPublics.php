@@ -2,6 +2,10 @@
 
 namespace App\Actions\Pages;
 
+use App\Models\CampusFee;
+use App\Models\CampusProgram;
+use App\Support\Enseignement;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
@@ -94,6 +98,27 @@ class FraisPublics
      */
     public static function prix(array $ligne): array
     {
+        $postes = self::postes($ligne);
+        $parts = [$postes['scolarite']];
+        if ($postes['mois'] !== null) {
+            $parts[] = $postes['mois'];
+        }
+        foreach ($postes['annexes'] as $titre => $montant) {
+            $parts[] = $titre.' '.$montant;
+        }
+        if ($postes['conditions'] !== null) {
+            $parts[] = $postes['conditions'];
+        }
+
+        return $parts;
+    }
+
+    /** Ce que l'on paie, poste par poste.
+     * @param  array<string,mixed>  $ligne
+     * @return array{scolarite:string,mois:?string,annexes:array<string,string>,conditions:?string}
+     */
+    private static function postes(array $ligne): array
+    {
         $argent = self::argent(...);
         $montant = match ($ligne['mode']) {
             default => throw new \InvalidArgumentException('Présentation du tarif inconnue.'),
@@ -102,22 +127,47 @@ class FraisPublics
             'fourchette' => 'De '.$argent($ligne['montant']).' à '.$argent($ligne['maximum']),
         };
         $periode = $ligne['periode'] === 'autre' ? $ligne['detail'] : 'par '.self::PERIODES[$ligne['periode']];
-        $parts = [$montant.' '.$periode];
-        if (isset($ligne['mois'])) {
-            $parts[] = $ligne['mois'].((int) $ligne['mois'] === 1 ? ' mois facturé' : ' mois facturés');
-        }
+        $annexes = [];
         foreach (['inscription' => 'Inscription', 'reinscription' => 'Réinscription'] as $champ => $titre) {
             if (isset($ligne[$champ])) {
-                $parts[] = $titre.' '.$argent($ligne[$champ]);
+                $annexes[$titre] = $argent($ligne[$champ]);
             }
         }
         if (isset($ligne['cantine'])) {
-            $parts[] = 'Cantine '.$argent($ligne['cantine']).' par '.self::CANTINE[$ligne['periode_cantine']];
-        }
-        if (filled($ligne['conditions'] ?? null)) {
-            $parts[] = $ligne['conditions'];
+            $annexes['Cantine'] = $argent($ligne['cantine']).' par '.self::CANTINE[$ligne['periode_cantine']];
         }
 
-        return $parts;
+        return [
+            'scolarite' => $montant.' '.$periode,
+            'mois' => isset($ligne['mois']) ? $ligne['mois'].((int) $ligne['mois'] === 1 ? ' mois facturé' : ' mois facturés') : null,
+            'annexes' => $annexes, 'conditions' => filled($ligne['conditions'] ?? null) ? $ligne['conditions'] : null,
+        ];
+    }
+
+    /**
+     * Les tarifs d'un site, par année et par accord : la classe d'un côté, chaque montant à sa place.
+     *
+     * @param  Collection<int,CampusFee>  $frais
+     * @param  Collection<int,CampusProgram>  $formations
+     * @return list<array{annee:?string,accord:string,lignes:list<array{nom:string,formation:?string,scolarite:string,mois:?string,annexes:array<string,string>,conditions:?string}>}>
+     */
+    public static function grille(Collection $frais, Collection $formations): array
+    {
+        $titres = $formations->pluck('title', 'id');
+        $grille = [];
+        $ordre = array_flip(array_keys(self::CYCLES));
+        foreach ($frais->sortBy(fn (CampusFee $tarif): array => [$ordre[$tarif->cycle], Enseignement::rang($tarif->level_label), (string) $tarif->level_label]) as $tarif) {
+            $cle = $tarif->school_year.'|'.$tarif->confirmed_on;
+            $grille[$cle] ??= ['annee' => $tarif->school_year, 'accord' => $tarif->confirmed_on, 'lignes' => []];
+            $grille[$cle]['lignes'][] = [
+                // « Autre formation · Anglais » se lit « Anglais ».
+                'nom' => $tarif->cycle === 'autre_formation' && filled($tarif->level_label) ? $tarif->level_label
+                    : implode(' · ', array_filter([self::CYCLES[$tarif->cycle], $tarif->level_label], filled(...))),
+                'formation' => $titres->get($tarif->program_id ?? ''),
+                ...self::postes($tarif->ligne()),
+            ];
+        }
+
+        return array_values($grille);
     }
 }

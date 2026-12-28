@@ -1,20 +1,60 @@
 @use('App\Support\Enseignement')
+@use('App\Actions\Pages\OffresPubliques')
+@php
+    $premieres = $formations->count() > OffresPubliques::BEAUCOUP ? $formations->take(6) : $formations;
+    $suivantes = $formations->skip($premieres->count());
+    // Un institut ou un centre de cours : la liste des formations dit déjà le niveau.
+    $niveaux = $formations->isNotEmpty() && in_array(array_keys($cycles), [['superieur'], ['autre_formation']], true) ? [] : $cycles;
+@endphp
 <section id="cours">
-    <h2>Ce qu’on apprend</h2>
-    @if($cycles)
-        <ul class="cycles">
-            @foreach($cycles as $valeur => $libelle)
-                <li><a href="{{ $cheminPage }}?classe={{ $valeur }}" @if($classe===$libelle) aria-current="true" @endif>{{ $libelle }}</a></li>
+    <div class="cours-tete">
+        <h2>{{ $formations->isNotEmpty() ? ($niveaux ? 'Niveaux et formations' : 'Formations') : ($cycles ? 'Niveaux et classes' : 'Ce qu’on apprend') }}</h2>
+        @if($diplomes)
+            <div class="filtre-diplomes" role="group" aria-label="Filtrer par diplôme" hidden>
+                <button type="button" aria-pressed="true" data-diplome="">Toutes <span>{{ $formations->count() }}</span></button>
+                @foreach($diplomes as $code => $nombre)<button type="button" aria-pressed="false" data-diplome="{{ $code }}">{{ Enseignement::DIPLOMES[$code] }} <span>{{ $nombre }}</span></button>@endforeach
+            </div>
+        @endif
+    </div>
+    @if($niveaux)
+        <ul class="niveaux-classes">
+            @foreach($niveaux as $valeur => $libelle)
+                <li>
+                    <a href="{{ $cheminPage }}?classe={{ $valeur }}" @if($classe===$libelle) aria-current="true" @endif>{{ $libelle }}</a>
+                    @if($siennes = array_filter($classes, fn ($code) => Str::startsWith($code, $valeur.'-'), ARRAY_FILTER_USE_KEY))
+                        <span class="classes">@foreach($siennes as $code => $nomClasse)<a href="{{ $cheminPage }}?classe={{ $code }}" @if(($choix['classe'] ?? '')===$code) aria-current="true" @endif>{{ $nomClasse }}</a>@endforeach</span>
+                    @endif
+                </li>
             @endforeach
         </ul>
     @endif
-    @if($classes)
-        <h3>Classes mentionnées sur cette page</h3>
-        <ul class="cycles">
-            @foreach($classes as $code=>$nomClasse)
-                <li><a href="{{ $cheminPage }}?classe={{ $code }}" @if(($choix['classe'] ?? '')===$code) aria-current="true" @endif>{{ $nomClasse }}</a></li>
-            @endforeach
-        </ul>
+    @if($formations->isNotEmpty())
+        @if($suivantes->isNotEmpty())
+            <div class="filtre-cours" hidden>
+                <label class="hors-ecran" for="dans-les-cours">Rechercher parmi {{ $formations->count() }} formations</label>
+                <x-public.icone nom="recherche"/>
+                <input type="search" autocomplete="off" id="dans-les-cours" placeholder="Chercher parmi {{ $formations->count() }} formations">
+            </div>
+            <p class="note filtre-bilan" role="status"></p>
+        @endif
+        <div class="formations">
+            @foreach($premieres as $formation)@include('fiche.formation', ['selectionnee' => false])@endforeach
+        </div>
+        @if($suivantes->isNotEmpty())
+            <details class="formations-suite">
+                <summary><span>Voir les {{ $formations->count() }} formations</span><span>Réduire la liste</span><x-public.icone nom="chevron"/></summary>
+                <div class="formations">
+                    @foreach($suivantes as $formation)@include('fiche.formation', ['selectionnee' => false])@endforeach
+                </div>
+            </details>
+        @endif
+        @if($mentionCommune)<p class="note">{{ $mentionCommune }}</p>@endif
+    @elseif(!$cycles && !$site->curriculum_note)
+        <p>Les niveaux et les formations restent à préciser pour cette adresse.</p>
+    @endif
+    @if(!$niveaux && $classes)
+        <p class="etiquette">Classes mentionnées sur cette page</p>
+        <p class="classes">@foreach($classes as $code => $nomClasse)<a href="{{ $cheminPage }}?classe={{ $code }}" @if(($choix['classe'] ?? '')===$code) aria-current="true" @endif>{{ $nomClasse }}</a>@endforeach</p>
     @endif
     @if($site->teaching_languages)
         <p>Langues d’enseignement · {{ implode(', ', array_map(fn ($langue) => ucfirst(str_replace(['francais','autre'],['français','autre langue'],$langue)), $site->teaching_languages)) }}</p>
@@ -31,28 +71,6 @@
             @endif
         </div>
     @endif
-    @if($formations->isNotEmpty())
-        @if($formations->count() > 8)
-            <div class="filtre-cours" hidden>
-                <label for="dans-les-cours">Rechercher parmi {{ $formations->count() }} formations</label>
-                <input type="search" autocomplete="off" id="dans-les-cours" placeholder="Formation, domaine ou diplôme">
-                <span role="status" class="note"></span>
-                <button class="lien-icone" type="button" hidden>Effacer la recherche</button>
-            </div>
-        @endif
-        @foreach($groupes as $domaine => $liste)
-            <div class="groupe-cours">
-                @if($groupes->count() > 1 || $liste->first()->domain_name)
-                    <h3 class="domaine">{{ $domaine }}</h3>
-                @endif
-                @foreach($liste as $formation)
-                    @include('fiche.formation', ['formation' => $formation, 'selectionnee' => false])
-                @endforeach
-            </div>
-        @endforeach
-    @elseif(!$cycles && !$site->curriculum_note)
-        <p>Les niveaux et les formations restent à préciser pour cette adresse.</p>
-    @endif
 </section>
 @if($avecFrais)
     <section id="frais">
@@ -61,13 +79,7 @@
             <x-public.accord section="frais" :numero="$numero" :rubrique="$rubriques['frais']"/>
             <p class="note">Publication autorisée le {{ Enseignement::date($rubriques['frais']['date']) }}.</p>
         @else
-            @foreach($frais as $tarif)
-                <div class="tarif">
-                    @if($tarif->program_id)<strong>{{ $formations->find($tarif->program_id)?->title }}</strong>@endif
-                    <p>{{ \App\Actions\Pages\FraisPublics::lue($tarif->texte()) }}</p>
-                    <p class="note">Publication autorisée le {{ Enseignement::date($tarif->confirmed_on) }}.</p>
-                </div>
-            @endforeach
+            @include('fiche.grille', ['choix' => false])
         @endif
     </section>
 @endif

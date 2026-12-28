@@ -80,7 +80,7 @@ it('met en haut de la page une seule action pleine, la meilleure qui existe', fu
     $phrase = 'Aucun numéro de cette école n’est publié sur NTanova.';
     $sansContact ? $reponse->assertSeeText($phrase) : $reponse->assertDontSeeText($phrase);
 })->with([
-    'numéro et direction joignable' => ['numéro et question', 'Appeler', ['Poser une question à l’école', 'Voir le repère'], false],
+    'numéro et direction joignable' => ['numéro et question', 'Appeler', ['Appeler', 'Poser une question à l’école', 'Voir le repère'], false],
     'direction joignable' => ['question', 'Poser une question à l’école', ['Poser une question à l’école', 'Voir le repère'], false],
     'site web seul' => ['site web', 'Voir le site web', ['Voir le site web', 'Voir le repère'], false],
     'repère seul' => ['repère', 'Voir le repère', ['Voir le repère', 'Prévenir NTanova'], true],

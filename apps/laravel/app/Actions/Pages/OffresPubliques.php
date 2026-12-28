@@ -10,6 +10,9 @@ use Illuminate\Support\Collection;
 
 final class OffresPubliques
 {
+    /** Au-delà, une liste de formations se cherche et se filtre au lieu de se lire en entier. */
+    public const BEAUCOUP = 8;
+
     /**
      * Les groupes que la page montre : un groupe terminé n'y figure plus.
      *
@@ -18,6 +21,13 @@ final class OffresPubliques
     public static function groupes(CampusProgram $formation): Collection
     {
         return collect($formation->sessions ?? [])->filter(self::enCours(...))->keyBy('code');
+    }
+
+    /** Qui l'a dit, et quand. */
+    public static function mention(CampusProgram $formation): ?string
+    {
+        return $formation->details_declared_on
+            ? Enseignement::provenance($formation->source).', le '.Enseignement::date($formation->details_declared_on) : null;
     }
 
     /** @param array<string,mixed> $groupe */
@@ -35,6 +45,7 @@ final class OffresPubliques
     {
         $renseignements = RenseignementsPublics::lire($site);
         $renseignements['classes'] += $classesAccord;
+        uasort($renseignements['classes'], fn (string $a, string $b): int => [Enseignement::rang($a), $a] <=> [Enseignement::rang($b), $b]);
         $cycles = array_intersect_key(Enseignement::CYCLES, array_flip($site->cycles->pluck('cycle')->all()));
         $formations = $site->programs->whereIn('cycle', array_keys($cycles));
         $frais = $site->fees;
@@ -50,8 +61,14 @@ final class OffresPubliques
             || (isset($choix['classe']) && (! $classe || $offre));
         $selection = $indisponible ? '' : Arr::query($choix);
         $detail = $offre && ! $indisponible ? $offre : null;
-        $groupes = $formations->groupBy(fn (CampusProgram $item) => $item->domain_name ?: $cycles[$item->cycle]);
+        // Le filtre par diplôme n'apparaît que s'il aide vraiment à choisir.
+        $diplomes = $formations->count() > self::BEAUCOUP
+            ? $formations->toBase()->whereIn('diploma', array_keys(Enseignement::DIPLOMES))->countBy('diploma')->all() : [];
+        $diplomes = count($diplomes) > 1 ? $diplomes : [];
+        // Trente fois la même provenance se lit une fois, sous la liste.
+        $mentions = $formations->toBase()->map(self::mention(...))->unique();
+        $mentionCommune = $formations->count() > 1 && $mentions->count() === 1 ? $mentions->first() : null;
 
-        return $renseignements + compact('cycles', 'formations', 'groupes', 'sessions', 'frais', 'classe', 'indisponible', 'detail', 'groupe', 'selection');
+        return $renseignements + compact('cycles', 'formations', 'diplomes', 'mentionCommune', 'sessions', 'frais', 'classe', 'indisponible', 'detail', 'groupe', 'selection');
     }
 }

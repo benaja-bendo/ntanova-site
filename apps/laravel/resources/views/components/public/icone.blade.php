@@ -33,6 +33,8 @@
         @case('batiment') <path d="M2 21h20M6 21V7l6-4 6 4v14M6 10l-4 2v9m16-11 4 2v9M10 21v-6h4v6M12 9v1"/> @break
         @case('livre') <path d="M12 6q-5-3-10-2v15q5-1 10 2 5-3 10-2V4q-5-1-10 2v15"/> @break
         @case('relancer') <path d="M4 10a8 8 0 1 1 1 7M4 10V4m0 6h6"/> @break
+        @case('photos') <rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/> @break
+        @case('agrandir') <path d="M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3m0 18h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3"/> @break
         @case('de') <rect x="3" y="3" width="18" height="18" rx="4"/><path stroke-width="3" d="M8 8h.1M16 8h.1M12 12h.1M8 16h.1M16 16h.1"/> @break
     @endswitch
 </svg>

@@ -1,3 +1,4 @@
+@use('App\Actions\Pages\OffresPubliques')
 @use('App\Support\Enseignement')
 @php
     // Un aperçu dit les mêmes mots que la page, sans lien vers ce qui n'est pas encore en ligne.
@@ -7,13 +8,14 @@
     $descriptif = Enseignement::details($formation);
     $seances = $selectionnee && $groupe ? collect([$groupe]) : $sessions[$code];
 @endphp
-<div class="formation" data-offre="{{ $code }}" data-revision="{{ $formation->revision }}" @unless($selectionnee) data-formation @endunless>
+<div class="formation" data-offre="{{ $code }}" data-revision="{{ $formation->revision }}" @unless($selectionnee) data-formation data-diplome="{{ $formation->diploma }}" @endunless>
     <div>
         @if($selectionnee)
             <h2>{{ $formation->title }}</h2>
         @else
             <h3>@if($sansLien){{ $formation->title }}@else<a href="{{ $lien }}">{{ $formation->title }}</a>@endif</h3>
         @endif
+        @if($formation->domain_name)<p class="domaine">{{ $formation->domain_name }}</p>@endif
         @if($descriptif)<p>{{ implode(' · ', $descriptif) }}</p>@endif
         @if($formation->admission_level || $formation->selection || $formation->diploma_issuer)
             <p class="note">{{ implode(' · ', array_filter([$formation->admission_level, Enseignement::SELECTION[$formation->selection] ?? null, $formation->diploma_issuer ? 'Diplôme délivré par '.$formation->diploma_issuer : null])) }}</p>
@@ -21,7 +23,7 @@
         @if($formation->application_fee_xaf !== null && $formation->application_fee_confirmed_on)
             <p>Frais de dossier de {{ \App\Actions\Pages\FraisPublics::argent($formation->application_fee_xaf) }} <span class="note">· accord du {{ Enseignement::date($formation->application_fee_confirmed_on) }}</span></p>
         @endif
-        @if($formation->details_declared_on)<p class="note">{{ Enseignement::provenance($formation->source) }}, le {{ Enseignement::date($formation->details_declared_on) }}</p>@endif
+        @if(($mention = OffresPubliques::mention($formation)) && ($selectionnee || !($mentionCommune ?? null)))<p class="note">{{ $mention }}</p>@endif
         @foreach($seances as $session)
             <div class="seance" data-groupe="{{ $session['code'] }}">
                 @if($sansLien)<strong>{{ $session['title'] }}</strong>@else<a href="{{ $lien }}&amp;groupe={{ $session['code'] }}">{{ $session['title'] }}</a>@endif
@@ -42,7 +44,5 @@
             @unless($groupe['full'] ?? false)<p class="note">Confirmez les dates et les places avant de vous déplacer.</p>@endunless
         @endif
     </div>
-    @unless($selectionnee || $sansLien)
-        <a class="lien-icone choisir" aria-label="Voir et partager {{ $formation->title }}" href="{{ $lien }}">Voir <x-public.icone nom="fleche"/></a>
-    @endunless
+    @unless($selectionnee || $sansLien)<x-public.icone nom="chevron"/>@endunless
 </div>

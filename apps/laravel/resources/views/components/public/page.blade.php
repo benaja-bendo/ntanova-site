@@ -10,7 +10,8 @@
     $vitrine = $vitrine || $accueil;
     $canonique ??= AdressesPubliques::absolue(trim(request()->path(), '/').'/');
     $image ??= AdressesPubliques::absolue('partage/ntanova.png');
-    $proposerConnexion = $vitrine && ! request()->hasCookie(config('session.cookie'));
+    // Un aperçu privé s’ouvre avec un compte : rien à proposer.
+    $proposerConnexion = $vitrine && ! $avant && ! request()->hasCookie(config('session.cookie'));
     $navigation = [
         'ecoles' => [$racine.'/ecoles/', 'Écoles et formations'],
         'orienter' => [$racine.'/orienter/', 'S’orienter'],

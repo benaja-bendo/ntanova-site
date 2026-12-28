@@ -32,8 +32,9 @@
 {{-- Une note de travail : l'école qui lit sa page avant sa mise en ligne n'y voit que ce que liront les familles. --}}
 @unless ($horsLigne ?? false)<p class="indication">Premier bouton en haut de la page : « {{ PresenterSite::ACTIONS[$premiereAction] }} ».</p>@endunless
 
-@php($avecFrais = isset($rubriques['frais']) || $frais->isNotEmpty())
+@php($avecFrais = isset($rubriques['frais']) || $grille)
 @include('fiche.cours')
 @include('fiche.renseignements')
-@include('fiche.complements')
-@include('fiche.lieu')
+@include('fiche.galerie')
+@include('fiche.questions')
+<aside>@include('fiche.lieu')</aside>

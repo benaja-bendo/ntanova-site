@@ -108,6 +108,19 @@ final class Enseignement
         ]));
     }
 
+    /** La place d'une classe dans la scolarité : CP1 avant CM2, la sixième avant la terminale. Une classe inconnue passe après. */
+    public static function rang(?string $classe): int
+    {
+        $code = str_replace([' ', '-', 'eme'], ['', '', 'e'], Str::lower(Str::ascii((string) $classe)));
+        foreach (['cp1', 'cp2', 'ce1', 'ce2', 'cm1', 'cm2', '6e', '5e', '4e', '3e', '2nde', 'seconde', '1ere', 'premiere', 'terminale'] as $rang => $debut) {
+            if (str_starts_with($code, $debut)) {
+                return $rang;
+            }
+        }
+
+        return $code === '' ? -1 : 99;
+    }
+
     /** « 18 h », « 18 h 30 » : une heure comme on la dit. */
     public static function heure(string $heure): string
     {

@@ -4,6 +4,7 @@ use App\Models\Campus;
 use App\Models\CampusMedia;
 use App\Models\CampusProgram;
 use App\Models\Institution;
+use Dom\Element;
 use Dom\HTMLDocument;
 use Illuminate\Support\Facades\DB;
 
@@ -24,7 +25,7 @@ function ecoleAvecRepere(int $numero, array $genres = []): Campus
     return $site;
 }
 
-function ligneDeLEcole(int $numero, string $recherche = 'ville=Oyo'): Dom\Element
+function ligneDeLEcole(int $numero, string $recherche = 'ville=Oyo'): Element
 {
     return HTMLDocument::createFromString(test()->get('/ecoles/?'.$recherche)->assertOk()->getContent(), LIBXML_NOERROR)
         ->querySelector('[data-resultat="'.$numero.'"]');
