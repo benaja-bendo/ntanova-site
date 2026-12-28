@@ -1,43 +1,63 @@
-/* « Pour les écoles » dans le cadre refait : retrouver sa page d’abord, puis trois démarches bien séparées. */
+/* « Pour les écoles » : ce que la page apporte et l’exemple d’abord, puis les démarches, puis le secrétariat. */
 .di-tete { background: var(--papier); border-bottom: 1px solid var(--trait); }
 .di-entree {
-    display: grid; grid-template-columns: minmax(0,1fr) minmax(0,20rem); column-gap: clamp(1.5rem,6vw,6rem);
-    grid-template-areas: 'titre dessin' 'texte dessin' 'recherche dessin' 'acces dessin';
-    padding-block: clamp(1.5rem,3.4vw,3.25rem) clamp(1.25rem,2.4vw,2.25rem);
+    display: grid; grid-template-columns: minmax(0,1.3fr) minmax(0,1fr); grid-template-rows: auto 1fr;
+    grid-template-areas: 'promesse exemple' 'recherche exemple'; column-gap: clamp(1.5rem,5vw,5rem);
+    padding-block: clamp(1.5rem,3.4vw,3.25rem);
 }
-.di-entree h1 { grid-area: titre; align-self: end; max-width: 14ch; font: 650 clamp(1.75rem,4.4vw,3.9rem)/1.05 var(--police-titre); letter-spacing: -.048em; }
-.di-entree > img { grid-area: dessin; align-self: center; width: 100%; height: auto; }
-.di-entree > p { grid-area: texte; margin-top: .9rem; font-size: clamp(1rem,1.3vw,1.2rem); color: #3e5a50; }
-.di-entree form { grid-area: recherche; margin-top: 1.35rem; max-width: 41.25rem; }
-.di-entree .capsule { grid-template-columns: minmax(0,1fr) auto; }
-.di-acces { grid-area: acces; max-width: 41.25rem; margin-top: .6rem; }
-.vitrine .di-acces .or-ligne { border: 0; }
-.vitrine .di-acces strong { font: 700 1.06rem/1.3 var(--police-texte); letter-spacing: 0; color: var(--marque); }
+.di-promesse { grid-area: promesse; }
+.di-promesse h1 { max-width: 17ch; font: 650 clamp(1.75rem,4.2vw,3.6rem)/1.05 var(--police-titre); letter-spacing: -.045em; }
+.di-promesse h1 + p { margin-top: .9rem; max-width: 34rem; font-size: clamp(1rem,1.3vw,1.2rem); color: #3e5a50; }
+.di-recherche { grid-area: recherche; max-width: 41.25rem; }
+.di-recherche form { margin-top: 1.35rem; }
+.di-recherche .capsule { grid-template-columns: minmax(0,1fr) auto; }
+.di-voir { margin-top: .5rem; }
+.di-invite small { display: block; font-size: .85rem; color: var(--texte-doux); }
+.vitrine .di-recherche a:not(.bouton) { text-decoration: underline; text-underline-offset: .2em; }
 
-.di-demarches { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 1.5rem clamp(1.5rem,3.5vw,3.5rem); align-items: start; }
-.ed-section > h2 + .di-demarches { margin-top: 1.35rem; }
+/* L’exemple : le ciel et le sol du dessin se prolongent jusqu’aux bords, sans rectangle posé sur un autre fond. */
+.di-exemple { grid-area: exemple; align-self: start; margin: 0; overflow: hidden; background: var(--fond-releve); border: 1px solid var(--trait); border-radius: 1.1rem; box-shadow: 0 1.25rem 2.5rem -1.5rem rgb(17 47 41 / .35); }
+.di-facade { position: relative; display: flex; justify-content: center; background: linear-gradient(#cfe0ea 68.2%, #d9cdb5 68.2%); }
+.di-facade img { display: block; width: min(100%,20rem); height: auto; }
+.di-facade p { position: absolute; top: .7rem; left: .7rem; padding: .2rem .75rem; border-radius: 2rem; background: var(--papier); font-size: .8rem; font-weight: 800; }
+.di-exemple figcaption { padding: 1rem clamp(1rem,2vw,1.4rem) 1.15rem; }
+.di-exemple h2 { font-size: 1.4rem; margin: 0; }
+.di-exemple dl { margin-block: .75rem; }
+.di-exemple dl > div { padding-block: .5rem; border-top: 1px solid var(--trait); }
+.di-exemple dt { font-size: .82rem; font-weight: 800; color: var(--marque); }
+.di-exemple dd { margin: 0; }
+.di-exemple .di-manque { color: var(--texte-doux); font-style: italic; }
+
+.di-demarches { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 1.5rem clamp(1.5rem,5vw,5rem); align-items: start; margin-block: 1.35rem; }
 .di-demarches h3 { font: 700 .94rem/1.35 var(--police-texte); color: var(--marque); padding-bottom: .5rem; border-bottom: 2px solid var(--marque); }
 .di-demarches .or-ligne strong { font-size: 1.15rem; }
 .di-demarches .or-ligne > svg { align-self: start; margin-top: .15rem; }
 .di-demarches .or-ligne > svg:last-child { align-self: center; margin-top: 0; }
 .di-demarches .or-ligne:last-child { border-bottom: 0; }
-.vitrine .di-exemple { margin-top: .9rem; }
+
+.di-secretariat { --focus: var(--accent); background: var(--marque); color: #fff; }
+.di-secretariat .ed-section { display: grid; grid-template-columns: minmax(0,.8fr) minmax(0,1.2fr); gap: clamp(1.5rem,5vw,5rem); align-items: center; }
+.di-secretariat img { width: 100%; height: auto; }
+.di-secretariat h2 { color: inherit; }
+.di-secretariat .ed-kicker { color: var(--accent); }
+.di-secretariat .ed-section > div > * + * { margin-top: .75rem; }
+.di-secretariat details { border-color: rgb(255 255 255 / .3); }
+.di-secretariat summary { color: var(--accent); }
 
 /* Le cadre refait retire le soulignement des liens : dans un texte, il reste nécessaire. */
-.vitrine .ed-page :is(p,li,.actions,.panneau) > a:not(.bouton) { text-decoration: underline; text-underline-offset: .2em; }
-.vitrine .ed-bande { background: var(--papier); border-block: 1px solid var(--trait); }
+.vitrine .ed-page :is(p,li,.panneau) > a:not(.bouton) { text-decoration: underline; text-underline-offset: .2em; }
 .vitrine .ed-article { border-top: 0; }
 
 @media (max-width: 61rem) {
-    .di-demarches { grid-template-columns: 100%; gap: 1.75rem; }
+    .di-recherche .capsule { grid-template-columns: 100%; }
 }
 @media (max-width: 46.25rem) {
-    .di-entree { grid-template-columns: minmax(0,1fr) 32%; column-gap: 1rem; grid-template-areas: 'titre dessin' 'texte texte' 'recherche recherche' 'acces acces'; padding-block: 1.25rem .5rem; }
-    .di-entree h1 { align-self: center; font-size: clamp(1.55rem,7.2vw,2.6rem); }
-    .di-entree > p { margin-top: .75rem; }
-    .di-entree form { margin-top: 1rem; max-width: none; }
-    .di-entree .capsule { grid-template-columns: 100%; }
-}
-@media (hover: hover) {
-    .vitrine .di-acces .or-ligne:hover strong { text-decoration: underline; text-underline-offset: .2em; }
+    .di-entree { grid-template-columns: minmax(0,1fr); grid-template-rows: none; grid-template-areas: 'promesse' 'recherche' 'exemple'; padding-block: 1.25rem 1.5rem; }
+    .di-promesse h1 { font-size: clamp(1.65rem,8vw,2.6rem); }
+    .di-promesse h1 + p { margin-top: .75rem; }
+    .di-recherche form { margin-top: 1rem; }
+    .di-exemple { margin-top: 1.25rem; }
+    .di-demarches { grid-template-columns: 100%; }
+    .di-secretariat .ed-section { grid-template-columns: minmax(0,1fr); }
+    .di-secretariat img { order: 2; max-width: 18rem; margin-inline: auto; }
 }

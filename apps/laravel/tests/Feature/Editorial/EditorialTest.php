@@ -4,6 +4,7 @@ use App\Models\Campus;
 use App\Models\CampusCycle;
 use App\Models\CampusProgram;
 use App\Models\Institution;
+use App\Support\ExempleFictif;
 
 it('conserve les pages de confiance, les liens partagés et une seule balise de titre principal', function (string $chemin, array $ancres) {
     $reponse = $this->get('/'.$chemin.'/')->assertOk()->assertCookieMissing(config('session.cookie'))
@@ -26,19 +27,31 @@ it('regroupe les outils sur la page des écoles et propose de vraies démarches'
     $this->get('/pour-les-ecoles/outils/')->assertStatus(301)->assertRedirect(route('directions').'/');
     $this->get('/pour-les-ecoles/')->assertSee(route('contact.liaison').'/')
         ->assertSee(route('annuaire').'/')->assertSee('name="q"', false)
-        ->assertSeeText(['Exemple fictif', 'Pistes à l’étude'])->assertSee('motif=raconter');
+        ->assertSeeText(['Exemple fictif', 'À l’étude'])->assertSee('motif=raconter');
 });
 
 it('fait retrouver son école avant toute démarche, dans le cadre de la vitrine', function () {
     $page = $this->get('/pour-les-ecoles/')->assertOk()->assertCookieMissing(config('session.cookie'))
         ->assertSee('class="vitrine"', false)->assertSee('class="pied-accueil"', false)
-        ->assertSeeInOrder(['Retrouvez la page de votre école', 'Nom de l’établissement ou numéro de fiche', 'Accéder à mon espace', 'Réservé aux personnes déjà invitées'])
-        ->assertSeeText(['J’ai un code de liaison', 'Je représente cette école', 'Proposer une correction', 'Mon école est absente', 'Demander un retrait', 'Voir un exemple de page']);
+        ->assertSeeInOrder(['Les familles vous posent souvent les mêmes questions', 'Nom de l’établissement ou numéro de fiche', 'Retrouver mon école', 'Voir un exemple de fiche', 'Accéder à mon espace', 'Réservé aux personnes déjà invitées'])
+        ->assertSeeText(['J’ai un code de liaison', 'Je représente cette école', 'Proposer une correction', 'Mon école est absente', 'Demander un retrait', 'Répondre à une invitation', 'Suivre ma demande d’accès']);
     // Sans JavaScript : un formulaire ordinaire vers la liste, et des liens ordinaires vers chaque démarche.
     $page->assertSee('action="'.route('annuaire').'/" method="get"', false);
     foreach ([route('representation.index'), route('contact.liaison').'/', route('mon-compte').'#invitations', ...array_map(fn ($type) => e(route('contribuer').'/?type='.$type.'&depuis=pour-les-ecoles'), ['erreur', 'manque', 'retrait'])] as $lien) {
         $page->assertSee('href="'.$lien.'"', false);
     }
+});
+
+it('montre le même exemple inventé sur la page des écoles et sur la fiche d’exemple, sans le mettre dans l’annuaire', function () {
+    $exemple = ExempleFictif::ecole();
+    foreach (['/pour-les-ecoles/', '/demo/fiche-ecole/'] as $chemin) {
+        $this->get($chemin)->assertOk()->assertSeeText([
+            $exemple['nom'], $exemple['lieu'], $exemple['repere'], $exemple['horaires'][0]['heures'],
+            $exemple['frais'][0]['lignes'][0]['scolarite'], ExempleFictif::NON_INDIQUE,
+        ]);
+    }
+    $this->get('/demo/fiche-ecole/')->assertHeader('X-Robots-Tag', 'noindex')->assertSeeText('Cette école est inventée');
+    expect(Campus::query()->count())->toBe(0);
 });
 
 it('laisse la direction reconnaître son site par son nom, son lieu et son numéro', function () {
