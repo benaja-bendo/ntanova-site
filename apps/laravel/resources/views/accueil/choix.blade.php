@@ -5,9 +5,9 @@
     </div>
     <div id="idee" class="actions" hidden>
         <div aria-live="polite"><span>Vous aimez…</span><strong></strong></div>
-        <a class="bouton" href="/orienter/#o-domaines">Explorer les domaines</a>
-        <button type="button">Autre idée</button>
-        <button type="button" aria-label="Fermer la piste"><x-public.icone nom="fermer"/></button>
+        <a class="bouton" href="/orienter/#o-domaines"><span>Explorer les domaines</span><x-public.icone nom="fleche"/></a>
+        <button type="button" data-idee="autre"><x-public.icone nom="relancer"/>Autre idée</button>
+        <button type="button" data-idee="fermer" aria-label="Fermer la piste"><x-public.icone nom="fermer"/></button>
     </div>
     <div class="pistes">
         @foreach([
@@ -16,8 +16,8 @@
             ['bac', 'Après le bac', 'BTS, licence, master', '/ecoles/?diplome=bts,licence,master'],
             ['metiers', 'Me former', 'Langues et métiers', '/orienter/#o-domaines'],
         ] as [$dessin, $titre, $detail, $lien])
-            <a href="{{ $lien }}">
-                <img src="/build/assets/{{ $dessin }}.svg" alt="" width="62" height="60">
+            <a href="{{ $lien }}" class="piste-{{ $dessin }}">
+                @include('accueil.pistes.'.$dessin)
                 <x-public.icone nom="chevron"/>
                 <strong>{{ $titre }}</strong>
                 <small>{{ $detail }}</small>

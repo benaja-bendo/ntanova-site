@@ -20,6 +20,10 @@
                     <button type="submit" name="vue" value="carte"><x-public.icone nom="carte"/>Voir la carte</button>
                 </div>
             </form>
+            {{-- Les pictogrammes que le script pose devant chaque suggestion, selon sa nature. --}}
+            @foreach(['Niveau' => 'livre', 'Formation' => 'ecole', 'École' => 'batiment', 'Ville' => 'lieu', 'Arrondissement' => 'lieu', 'Quartier' => 'lieu', 'suite' => 'chevron'] as $nature => $picto)
+                <template data-picto="{{ $nature }}"><x-public.icone :nom="$picto"/></template>
+            @endforeach
         </div>
     </section>
     @include('accueil.choix')
@@ -27,18 +31,20 @@
         <section class="explorer" aria-labelledby="titre-villes">
             <div class="cadre territoire">
                 <div>
-                    <h2 id="titre-villes">Explorer par ville</h2>
+                    <h2 id="titre-villes" tabindex="-1">Explorer par ville</h2>
+                    {{-- Affiché quand les mots de la recherche réduisent les nombres. --}}
+                    <p class="filtre-villes" hidden><span role="status"></span> <button type="button">Effacer le filtre</button></p>
                     <div class="lieux">
                         @foreach(array_slice($villes, 0, 8) as $ville)
-                            <a href="{{ $ville['lien'] }}"><strong>{{ $ville['nom'] }}</strong>
-                                <span>{{ $ville['total'] }} {{ $ville['total'] > 1 ? 'sites' : 'site' }}</span>
+                            <a href="{{ $ville['lien'] }}" data-lieu="{{ $ville['chemin'] }}" data-ville="{{ $ville['nom'] }}" data-cle="{{ $ville['cle'] }}"><strong>{{ $ville['nom'] }}</strong>
+                                <span data-nombre>{{ $ville['total'] }} {{ $ville['total'] > 1 ? 'sites' : 'site' }}</span>
                                 <x-public.icone nom="chevron"/>
                             </a>
                         @endforeach
                     </div>
                     <nav class="actions" aria-label="Explorer les lieux">
                         <a class="lien-icone" href="/villes/"><x-public.icone nom="liste"/>Voir les quartiers</a>
-                        <a class="lien-icone" href="/ecoles/?vue=carte"><x-public.icone nom="carte"/>Ouvrir la carte</a>
+                        <a class="lien-icone" href="/ecoles/?vue=carte" data-carte><x-public.icone nom="carte"/>Ouvrir la carte</a>
                     </nav>
                 </div>
                 @include('accueil.dessin')
@@ -62,7 +68,7 @@
                 <p>Un membre du réseau NTanova a vu l’école à cette adresse.</p>
             </div>
             <div>
-                <h3><x-public.icone nom="ecole"/>Vérifiée avec l’école</h3>
+                <h3><x-public.icone nom="batiment"/>Vérifiée avec l’école</h3>
                 <p>L’établissement a relu et approuvé sa fiche.</p>
             </div>
         </div>

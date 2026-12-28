@@ -29,6 +29,9 @@
         @case('fermer') <path d="m6 6 12 12M6 18 18 6"/> @break
         @case('soir') <path d="M20 15A9 9 0 0 1 9 4a9 9 0 1 0 11 11Z"/> @break
         @case('position') <circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="2"/><path d="M12 1v5m0 12v5M1 12h5m12 0h5"/> @break
+        @case('batiment') <path d="M2 21h20M6 21V7l6-4 6 4v14M6 10l-4 2v9m16-11 4 2v9M10 21v-6h4v6M12 9v1"/> @break
+        @case('livre') <path d="M12 6q-5-3-10-2v15q5-1 10 2 5-3 10-2V4q-5-1-10 2v15"/> @break
+        @case('relancer') <path d="M4 10a8 8 0 1 1 1 7M4 10V4m0 6h6"/> @break
         @case('de') <rect x="3" y="3" width="18" height="18" rx="4"/><path stroke-width="3" d="M8 8h.1M16 8h.1M12 12h.1M8 16h.1M16 16h.1"/> @break
     @endswitch
 </svg>

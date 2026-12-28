@@ -3,26 +3,38 @@
 namespace App\Actions\Recherche;
 
 /**
- * Où écrire les noms de villes sur le dessin de l'accueil, pour qu'aucun n'en couvre un autre. Placement repris de
- * `src/modele/carte-accueil.ts`, avec les points des villes comptés parmi les obstacles.
+ * Où écrire les noms de villes sur le dessin de l'accueil : chaque nom dans son cartouche, relié à son point par un
+ * trait. Aucun cartouche n'en couvre un autre, ni le point d'une ville, ni un trait, et aucun trait n'en croise un autre.
  *
- * Tout est en pourcentage du dessin, mesuré au plus étroit où les noms paraissent (environ 300 px de large).
+ * Tout est dans les unités du dessin (son viewBox) : le résultat ne dépend pas de la largeur de l'écran.
+ *
+ * @phpstan-type Point array{x:float,y:float,ville:array<string,mixed>}
+ * @phpstan-type Boite array{float,float,float,float}
+ * @phpstan-type Pose array{x:float,y:float,ville:array<string,mixed>,cartouche:array{x:float,y:float,largeur:float,hauteur:float}}
  */
 final class PlacerLesNoms
 {
-    /** Demi-largeur et demi-hauteur d'un point. */
-    private const POINT_X = 2.7;
+    /** Le viewBox : x, y, largeur, hauteur. La marge autour du pays reçoit les cartouches. */
+    public const VUE = [-12, 8, 482, 530];
 
-    private const POINT_Y = 2.4;
+    private const HAUTEUR = 44.0;
 
-    private const HAUTEUR = 8.2;
+    /** Le milieu du pays dessiné : un nom s'écarte d'abord vers l'extérieur. */
+    private const MILIEU = [245, 290];
+
+    private const DISTANCES = [62, 86, 112, 140];
+
+    /** En degrés, autour de la direction qui s'éloigne du milieu. */
+    private const ECARTS = [0, 35, -35, 70, -70, 110, -110, 150, -150, 180];
+
+    private const RAYON_POINT = 8;
 
     /**
-     * De la ville la plus fournie à la moins fournie : chacune prend la première place libre, quitte à déplacer une
-     * ville déjà posée. Sinon elle ne paraît pas dans le dessin ; la liste des villes la donne toujours.
+     * De la ville la plus fournie à la moins fournie : chacune prend la première place libre. Sinon elle ne paraît pas
+     * dans le dessin ; la liste des villes la donne toujours.
      *
-     * @param  list<array{x:float,y:float,ville:array<string,mixed>}>  $villes
-     * @return list<array{x:float,y:float,ville:array<string,mixed>,place:string}>
+     * @param  list<Point>  $villes
+     * @return list<Pose>
      */
     public function placer(array $villes, int $maximum = 8): array
     {
@@ -31,30 +43,8 @@ final class PlacerLesNoms
             if (count($posees) >= $maximum) {
                 break;
             }
-            if (array_any($posees, fn (array $autre): bool => $this->seTouchent($this->point($ville), $this->point($autre)))) {
-                continue;
-            }
-            $place = $this->premiereLibre($ville, $posees);
-            if ($place !== null) {
-                $posees[] = $ville + ['place' => $place];
-
-                continue;
-            }
-            foreach (array_reverse(array_keys($posees)) as $rang) {
-                $autres = $posees;
-                unset($autres[$rang]);
-                foreach ($this->essais($posees[$rang]) as $nouvelle) {
-                    if ($nouvelle === $posees[$rang]['place'] || ! $this->libre($posees[$rang], $nouvelle, $autres)) {
-                        continue;
-                    }
-                    $essai = $posees;
-                    $essai[$rang]['place'] = $nouvelle;
-                    if (($place = $this->premiereLibre($ville, $essai)) !== null) {
-                        $posees = [...$essai, $ville + ['place' => $place]];
-
-                        break 2;
-                    }
-                }
+            if ($cartouche = $this->premiereLibre($ville, $villes, $posees)) {
+                $posees[] = $ville + ['cartouche' => $cartouche];
             }
         }
 
@@ -62,93 +52,116 @@ final class PlacerLesNoms
     }
 
     /**
-     * @param  array{x:float,y:float,ville:array<string,mixed>}  $ville
-     * @param  array<int,array{x:float,y:float,ville:array<string,mixed>,place:string}>  $posees
+     * @param  Point  $ville
+     * @param  list<Point>  $toutes
+     * @param  list<Pose>  $posees
+     * @return array{x:float,y:float,largeur:float,hauteur:float}|null
      */
-    private function premiereLibre(array $ville, array $posees): ?string
+    private function premiereLibre(array $ville, array $toutes, array $posees): ?array
     {
-        return array_find($this->essais($ville), fn (string $place): bool => $this->libre($ville, $place, $posees));
-    }
-
-    /**
-     * De son côté d'abord : à droite à l'ouest du dessin, à gauche à l'est.
-     *
-     * @param  array{x:float}  $ville
-     * @return list<string>
-     */
-    private function essais(array $ville): array
-    {
-        $cotes = $ville['x'] > 45 ? ['gauche', 'droite'] : ['droite', 'gauche'];
-
-        return [
-            "{$cotes[0]}-milieu", "{$cotes[0]}-haut", "{$cotes[0]}-bas",
-            "{$cotes[1]}-milieu", "{$cotes[1]}-haut", "{$cotes[1]}-bas",
-        ];
-    }
-
-    /**
-     * @param  array{x:float,y:float,ville:array<string,mixed>}  $ville
-     * @param  array<int,array{x:float,y:float,ville:array<string,mixed>,place:string}>  $posees
-     */
-    private function libre(array $ville, string $place, array $posees): bool
-    {
-        $nom = $this->nom($ville, $place);
-        if ($nom[0] < 0 || $nom[1] < 0 || $nom[2] > 100 || $nom[3] > 100) {
-            return false;
+        $largeur = max(78.0, mb_strlen((string) $ville['ville']['nom']) * 12.3 + 24);
+        $vers = rad2deg(atan2($ville['y'] - self::MILIEU[1], $ville['x'] - self::MILIEU[0]));
+        foreach (self::DISTANCES as $distance) {
+            foreach (self::ECARTS as $ecart) {
+                $angle = deg2rad($vers + $ecart);
+                $x = round($ville['x'] + cos($angle) * $distance, 1);
+                $y = round($ville['y'] + sin($angle) * $distance, 1);
+                $cartouche = ['x' => $x, 'y' => $y, 'largeur' => $largeur, 'hauteur' => self::HAUTEUR];
+                if ($this->libre($ville, $cartouche, $toutes, $posees)) {
+                    return $cartouche;
+                }
+            }
         }
 
-        return ! array_any($posees, function (array $autre) use ($ville, $nom): bool {
-            $sien = $this->nom($autre, $autre['place']);
-
-            return $this->seTouchent($nom, $sien) || $this->seTouchent($nom, $this->point($autre))
-                || $this->seTouchent($this->point($ville), $sien);
-        });
+        return null;
     }
 
     /**
-     * @param  array{x:float,y:float}  $ville
-     * @return array{float,float,float,float}
+     * @param  Point  $ville
+     * @param  array{x:float,y:float,largeur:float,hauteur:float}  $cartouche
+     * @param  list<Point>  $toutes
+     * @param  list<Pose>  $posees
+     */
+    private function libre(array $ville, array $cartouche, array $toutes, array $posees): bool
+    {
+        $boite = $this->boite($cartouche);
+        [$gauche, $haut, $large, $grand] = self::VUE;
+        if ($boite[0] < $gauche || $boite[1] < $haut || $boite[2] > $gauche + $large || $boite[3] > $haut + $grand) {
+            return false;
+        }
+        $trait = [[$ville['x'], $ville['y']], [$cartouche['x'], $cartouche['y']]];
+        foreach ($toutes as $autre) {
+            if ($this->seTouchent($boite, $this->point($autre))) {
+                return false;
+            }
+        }
+        foreach ($posees as $autre) {
+            $sienne = $this->boite($autre['cartouche']);
+            $sien = [[$autre['x'], $autre['y']], [$autre['cartouche']['x'], $autre['cartouche']['y']]];
+            if ($this->seTouchent($boite, $sienne) || $this->traverse($trait, $sienne)
+                || $this->traverse($sien, $boite) || $this->croisent($trait, $sien)) {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    /**
+     * Le cartouche, avec l'air qui le sépare de ses voisins.
+     *
+     * @param  array{x:float,y:float,largeur:float,hauteur:float}  $c
+     * @return Boite
+     */
+    private function boite(array $c): array
+    {
+        return [$c['x'] - $c['largeur'] / 2 - 3, $c['y'] - $c['hauteur'] / 2 - 3, $c['x'] + $c['largeur'] / 2 + 3, $c['y'] + $c['hauteur'] / 2 + 3];
+    }
+
+    /**
+     * @param  Point  $ville
+     * @return Boite
      */
     private function point(array $ville): array
     {
-        return [$ville['x'] - self::POINT_X, $ville['y'] - self::POINT_Y, $ville['x'] + self::POINT_X, $ville['y'] + self::POINT_Y];
+        return [$ville['x'] - self::RAYON_POINT, $ville['y'] - self::RAYON_POINT, $ville['x'] + self::RAYON_POINT, $ville['y'] + self::RAYON_POINT];
     }
 
     /**
-     * La boîte du nom : sa largeur s'estime lettre par lettre, en Nunito Sans à 13,6 px.
-     *
-     * @param  array{x:float,y:float,ville:array<string,mixed>}  $ville
-     * @return array{float,float,float,float}
-     */
-    private function nom(array $ville, string $place): array
-    {
-        [$cote, $hauteur] = explode('-', $place);
-        $largeur = 0.0;
-        foreach (mb_str_split((string) $ville['ville']['nom']) as $lettre) {
-            $largeur += match (true) {
-                str_contains('ijlftrI\'’- ', $lettre) => .34,
-                str_contains('mwMW', $lettre) => .86,
-                mb_strtoupper($lettre) === $lettre => .68,
-                default => .55,
-            };
-        }
-        $largeur = ($largeur * 13.6 + 12.8) / 298 * 100 + 1.5;
-        $x = $cote === 'droite' ? $ville['x'] + 3.4 : $ville['x'] - 5.8 - $largeur;
-        $y = match ($hauteur) {
-            'haut' => $ville['y'] - 1.2 - self::HAUTEUR,
-            'bas' => $ville['y'] + 1.2,
-            default => $ville['y'] - self::HAUTEUR / 2,
-        };
-
-        return [$x, $y, $x + $largeur + 2.4, $y + self::HAUTEUR];
-    }
-
-    /**
-     * @param  array{float,float,float,float}  $a
-     * @param  array{float,float,float,float}  $b
+     * @param  Boite  $a
+     * @param  Boite  $b
      */
     private function seTouchent(array $a, array $b): bool
     {
         return $a[0] < $b[2] && $b[0] < $a[2] && $a[1] < $b[3] && $b[1] < $a[3];
+    }
+
+    /**
+     * Le trait passe sur la boîte : un de ses bouts est dedans, ou il coupe l'une de ses diagonales.
+     *
+     * @param  array{array{float,float},array{float,float}}  $trait
+     * @param  Boite  $b
+     */
+    private function traverse(array $trait, array $b): bool
+    {
+        foreach ($trait as [$x, $y]) {
+            if ($x > $b[0] && $x < $b[2] && $y > $b[1] && $y < $b[3]) {
+                return true;
+            }
+        }
+
+        return $this->croisent($trait, [[$b[0], $b[1]], [$b[2], $b[3]]]) || $this->croisent($trait, [[$b[0], $b[3]], [$b[2], $b[1]]]);
+    }
+
+    /**
+     * @param  array{array{float,float},array{float,float}}  $a
+     * @param  array{array{float,float},array{float,float}}  $b
+     */
+    private function croisent(array $a, array $b): bool
+    {
+        $sens = fn (array $p, array $q, array $r): int => (($q[0] - $p[0]) * ($r[1] - $p[1])) <=> (($q[1] - $p[1]) * ($r[0] - $p[0]));
+
+        return $sens($a[0], $a[1], $b[0]) * $sens($a[0], $a[1], $b[1]) < 0
+            && $sens($b[0], $b[1], $a[0]) * $sens($b[0], $b[1], $a[1]) < 0;
     }
 }

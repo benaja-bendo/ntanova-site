@@ -66,7 +66,8 @@
                 <a class="compte" href="{{ route('mon-compte') }}"><x-public.icone nom="compte"/>Mon compte</a>
             @endif
             <details class="menu">
-                <summary><x-public.icone nom="menu"/><span>Menu</span></summary>
+                {{-- L’accueil montre une croix quand le menu est ouvert. --}}
+                <summary><x-public.icone nom="menu"/>@if($accueil)<x-public.icone nom="fermer"/>@endif<span>Menu</span></summary>
                 <div>
                     @foreach($navigation as $cle => [$url, $libelle])
                         <a href="{{ $url }}" @if($rubrique === $cle) aria-current="true" @endif>{{ $libelle }}</a>

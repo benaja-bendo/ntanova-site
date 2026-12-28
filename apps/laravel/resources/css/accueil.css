@@ -14,16 +14,19 @@
 .ville-dessinee:hover :is(h2,h3) { text-decoration: underline; }
 @media (max-width: 32rem) { .ville-dessinee { min-height: 7rem; } }
 
-.dessin-congo { position: relative; margin-inline: auto; width: min(96%,28rem); aspect-ratio: 455 / 510; color: var(--creme); }
-.dessin-congo > svg { width: 100%; height: auto; color: #71ac97; }
-.point-ville { position: absolute; z-index: 1; display: grid; place-items: center; width: 2.75rem; height: 2.75rem; color: inherit; transform: translate(-50%,-50%); text-decoration: none; }
-.point-ville span { position: absolute; top: 50%; left: calc(50% + 1.05rem); translate: 0 -50%; white-space: nowrap; line-height: 1.5; font-size: clamp(.85rem,1.25vw,1.05rem); padding: .2rem .4rem; border-radius: .3rem; background: var(--fond-entete); }
-.point-ville.nom-gauche span { left: auto; right: calc(50% + 1.05rem); }
-.point-ville.nom-haut span { top: auto; bottom: calc(50% + .3rem); translate: none; }
-.point-ville.nom-bas span { top: calc(50% + .3rem); translate: none; }
-.point-ville::before { content: ''; width: 1rem; height: 1rem; flex: none; border-radius: 50%; border: 2px solid var(--fond-entete); box-shadow: 0 0 0 .4rem #f2b73836; background: var(--accent); }
-.point-ville:hover { color: var(--accent); }
-.point-ville:hover span { text-decoration: underline; }
+.dessin-congo { margin-inline: auto; width: min(100%,29.75rem); }
+.dessin-congo svg { display: block; width: 100%; height: auto; max-height: 28.4rem; overflow: visible; color: #8bbba4; }
+.point-ville line { stroke: #c6dccd; stroke-width: 1.5; pointer-events: none; }
+.point-ville .halo { fill: #feb932; opacity: .22; transform-box: fill-box; transform-origin: center; pointer-events: none; }
+.point-ville .pastille { fill: #ffbf35; stroke: #154a40; stroke-width: 1.75; }
+.point-ville rect { fill: #073f33; }
+.point-ville text { fill: white; font: 700 22px var(--police-texte); text-anchor: middle; }
+.point-ville:is(:hover,:focus-visible,.est-lie) text { fill: var(--accent); }
+.point-ville:is(:hover,:focus-visible,.est-lie) line { stroke: #ffcc65; stroke-width: 2; }
+.point-ville:is(:hover,:focus-visible,.est-lie) .halo { opacity: .55; }
+.point-ville:is(:hover,:focus-visible,.est-lie) .pastille { fill: #fff6ce; stroke-width: 1; }
+.point-ville:focus-visible { outline: none; }
+.point-ville:focus-visible rect { stroke: var(--focus); stroke-width: 3; }
 
 @font-face {
     font-family: Fraunces;
@@ -38,18 +41,20 @@
     --accent: #ffbf3f;
     --papier: #fbf6eb;
     --trait: #d3d9cd;
+    --survol: #af3918;
+    --focus: #ca510e;
     color: var(--texte);
     background: #fffefa;
 }
 .accueil .cadre { width: min(76.875rem, 100% - clamp(2.5rem,11.2vw,10.75rem)); }
 .accueil h2 { font-size: clamp(1.5rem,2.2vw,2.06rem); letter-spacing: -.035em; text-wrap: pretty; }
 .accueil .bouton { border-radius: .68rem; min-height: 2.875rem; padding-inline: 1.2rem; }
-.accueil .bouton svg, .raccourcis svg, .pistes svg, .lieux svg { width: 1.125rem; }
+.accueil .bouton svg, .raccourcis svg, .lieux svg { width: 1.125rem; }
 .accueil :is(.bandeau,.accueil-intro,.sources-accueil) { background: var(--papier); border-bottom: 1px solid var(--trait); }
-.accueil .bandeau { color: var(--texte); --focus: var(--marque); }
+.accueil .bandeau { color: var(--texte); --focus: #ca510e; }
 .accueil .bandeau nav { min-height: 5.125rem; gap: 1.5rem; }
 .accueil .portails { margin-inline: auto; gap: clamp(1rem,3vw,2.85rem); }
-.accueil .marque { font-weight: 700; display: inline-flex; align-items: center; gap: .45rem; color: var(--marque); font-size: 1.875rem; letter-spacing: -.05em; }
+.accueil .marque { font-weight: 750; display: inline-flex; align-items: center; gap: .45rem; color: var(--marque); font-size: 1.8125rem; letter-spacing: -.05em; }
 .accueil .symbole path { stroke: none; }
 .accueil .barre-creme { fill: var(--marque); }
 .accueil .inscription { border: 1px solid #799e8e; padding-inline: 1.125rem; font-size: .94rem; border-radius: .7rem; color: var(--marque); }
@@ -59,8 +64,14 @@
 .accueil .menu summary { display: grid; place-items: center; width: 2.75rem; }
 .accueil .menu summary svg { display: block; width: 1.5rem; height: 1.5rem; }
 .accueil a:not(.bouton) { text-decoration: none; }
-.accueil a:not(.bouton):hover, .raccourcis button:hover { text-decoration: underline; text-underline-offset: .25em; }
-.accueil .marque:hover { text-decoration: none; }
+/* La rubrique survolée ou courante se souligne d’un trait qui se déroule. */
+.accueil .portails a { position: relative; min-height: 2.75rem; box-shadow: none; }
+.accueil .portails a:focus-visible { outline-offset: 3px; }
+.accueil .portails a::after {
+    content: ''; position: absolute; left: 0; right: 0; bottom: 0; height: 3px;
+    border-radius: 40%; background: #e79c08; transform: scaleX(0); transform-origin: left;
+}
+.accueil .portails a:is([aria-current],:focus-visible)::after { transform: none; }
 
 .ouverture {
     display: grid; grid-template-columns: 54% 46%; grid-template-areas: 'titre livre' 'texte livre' 'recherche livre';
@@ -81,6 +92,8 @@
 .ouverture label + datalist + label { border-left: 1px solid var(--trait); }
 .ouverture .champ-icone { display: flex; align-items: center; gap: .5rem; margin-top: .13rem; }
 .ouverture input[type=search] { font-size: 1rem; font-weight: 400; border: 0; min-height: 1.875rem; padding: 0; border-radius: 0; background: white; }
+.ouverture input[type=search]:focus-visible { outline: none; }
+.ouverture .champ-icone:focus-within { box-shadow: 0 2px var(--marque); }
 .ouverture .bouton { min-height: 3.5rem; }
 .raccourcis { display: flex; flex-wrap: wrap; gap: 0 1.6rem; margin-top: .55rem; }
 .raccourcis :is(a,button) { display: inline-flex; align-items: center; gap: .375rem; min-height: 2.75rem; color: var(--marque); font-size: .94rem; }
@@ -90,18 +103,28 @@
 .depart > .actions { justify-content: space-between; gap: .25rem; }
 .depart .lien-icone { color: var(--marque); font-size: .94rem; text-decoration: underline #9bb2a0; text-underline-offset: .25em; }
 .depart .lien-icone svg { transform: rotate(-12deg); color: #af3918; }
-#idee { margin-top: 1rem; padding: .85rem 1rem; background: var(--jaune-pale); border-left: .25rem solid var(--accent); }
-#idee div { margin-right: auto; }
-#idee strong { display: block; font: 650 1.3rem/1.3 var(--police-titre); }
-#idee button:last-child { display: grid; place-items: center; min-width: 2.75rem; }
+#idee { justify-content: flex-start; gap: .5rem 1.6rem; margin-top: 1rem; padding: .8rem 1rem .8rem 1.4rem; background: #fcf1d6; border-left: .25rem solid #efae24; }
+#idee div { margin-right: auto; max-width: 36ch; }
+#idee div span { font-size: .875rem; color: #675232; }
+#idee strong { display: block; font: 650 1.3rem/1.25 var(--police-titre); }
+#idee button { display: inline-flex; gap: .4rem; align-items: center; min-height: 2.75rem; color: var(--marque); font-size: .94rem; }
+#idee button svg { width: 1.125rem; }
+#idee [data-idee=fermer] { justify-content: center; min-width: 2.75rem; }
 .pistes { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); margin-top: 1.375rem; }
+.piste-voie { --teinte: #ac5706; }
+.piste-enfant { --teinte: #b73c1a; }
+.piste-bac { --teinte: #457534; }
+.piste-metiers { --teinte: #234768; }
 .pistes a { display: grid; grid-template-columns: 1fr auto; align-content: start; align-items: center; gap: .18rem .5rem; padding-inline: 1.62rem; color: var(--texte); }
 .pistes a + a { border-left: 1px solid var(--trait); }
 .pistes a:first-child { padding-left: 0; }
 .pistes a:last-child { padding-right: 0; }
-.pistes img { margin-bottom: .56rem; }
+.pistes .dessin { width: 3.875rem; height: 3.75rem; margin-bottom: .56rem; overflow: visible; }
+.pistes a > svg:not(.dessin) { width: 1.125rem; color: var(--marque); }
 .pistes strong { grid-column: 1/-1; font: 700 clamp(1.25rem,1.8vw,1.625rem)/1.2 var(--police-titre); letter-spacing: -.035em; }
 .pistes small { grid-column: 1/-1; font: 400 .94rem/1.35 var(--police-texte); color: #3e5a50; }
+.pistes a:focus-visible strong { color: var(--teinte); }
+.pistes a:focus-visible > svg:not(.dessin) { transform: translateX(4px); }
 .explorer { background: var(--marque); color: var(--papier); --focus: var(--accent); }
 .territoire { display: grid; grid-template-columns: 47% 47%; gap: 6%; align-items: center; padding-block: 2.625rem; }
 .territoire .dessin-congo { width: min(100%,24.5rem); }
@@ -109,6 +132,13 @@
 .lieux { display: grid; grid-template-columns: 1fr 1fr; gap: 0 clamp(1rem,2.4vw,2.25rem); margin-block: 1.5rem 1.25rem; }
 .lieux a { display: grid; grid-template-columns: 1fr auto auto; align-items: center; gap: .5rem; color: white; font-size: 1.125rem; min-height: 3.5rem; padding-block: .875rem; border-top: 1px solid #ffffff45; }
 .lieux span { color: #ffdb83; font-size: .94rem; font-weight: 400; }
+.lieux a.est-lie { color: #ffd17d; }
+.filtre-villes { display: flex; flex-wrap: wrap; align-items: center; gap: 0 .75rem; margin-top: .75rem; }
+.filtre-villes button { color: #ffdb83; min-height: 2.75rem; text-decoration: underline; text-underline-offset: .25em; }
+.filtre-villes + .lieux { margin-top: .5rem; }
+/* Aucune ville ne répond : il reste le titre, la note et le moyen d’effacer. */
+.explorer.sans-ville :is(.lieux,.dessin-congo,.actions) { display: none; }
+.explorer.sans-ville .territoire { display: block; }
 .territoire .actions { gap: 0 1.6rem; }
 .territoire .actions a { color: #ffdb83; font-size: 1.08rem; }
 
@@ -161,7 +191,14 @@
     .accueil .portails, .accueil .inscription { display: none; }
     .accueil .compte { margin-left: auto; }
     .accueil .menu { display: block; }
-    .accueil .menu > div { position: absolute; z-index: 30; right: 0; top: 100%; width: min(22rem,100%); padding: .5rem 1rem 1rem; display: grid; box-shadow: 0 10px 24px #112f2922; }
+    .accueil .bandeau { position: relative; }
+    .accueil .bandeau nav { position: static; }
+    .accueil .menu:not([open]) summary svg:nth-of-type(2), .accueil .menu[open] summary svg:nth-of-type(1) { display: none; }
+    .accueil .menu > div {
+        position: absolute; z-index: 30; left: 0; right: 0; top: 100%; width: auto; display: grid; grid-template-columns: 1fr 1fr; column-gap: 1.3rem;
+        padding: 0 clamp(1.25rem,5.6vw,5.375rem) .9rem; border-radius: 0; border-bottom: 1px solid var(--trait); box-shadow: 0 10px 24px #112f2922;
+    }
+    .accueil .menu > div a { border-top: 1px solid var(--trait); padding-block: .75rem; color: var(--marque); font-size: 1.0625rem; }
     .territoire .actions a { font-size: .95rem; }
     .territoire .actions { gap: .8rem; }
     .pied-accueil .cadre { gap: 1.5rem 3%; }
@@ -169,6 +206,7 @@
 @media (max-width: 46.25rem) {
     .accueil .cadre { width: calc(100% - 2.5rem); }
     .accueil .bandeau nav { gap: .75rem; }
+    .accueil .menu > div { grid-template-columns: 1fr; padding-inline: 1.25rem; }
     .accueil .compte { font-size: .875rem; gap: .35rem; }
     .accueil .compte svg { display: block; width: 1.125rem; }
     .accueil .marque { font-size: 1.5rem; }
@@ -181,8 +219,8 @@
     .ouverture .champs-annuaire { grid-template-columns: 100%; padding: .5rem .75rem .75rem; }
     .ouverture label { padding: .32rem 0 .5rem 2.1rem; }
     .ouverture label + datalist + label { padding-top: .5rem; border: 0; border-top: 1px solid var(--trait); }
-    .ouverture .champ-icone { position: relative; }
-    .ouverture .champ-icone svg { position: absolute; left: -1.88rem; top: -.35rem; }
+    .ouverture .champ-icone { position: relative; margin-left: -2.1rem; padding-left: 2.1rem; }
+    .ouverture .champ-icone svg { position: absolute; left: .22rem; top: -.35rem; }
     .ouverture input[type=search] { min-height: 1.75rem; }
     .ouverture .bouton { min-height: 2.875rem; margin-top: .35rem; }
     .raccourcis { justify-content: space-between; gap: .25rem; margin-top: .3rem; }
@@ -191,12 +229,18 @@
     .depart h2 { font-size: clamp(1.3125rem,5.55vw,1.75rem); }
     .depart .lien-icone { font-size: .81rem; gap: .25rem; }
     .depart .lien-icone svg { width: 1rem; }
+    #idee { position: relative; display: grid; gap: .25rem; padding: .75rem; }
+    #idee div { padding-right: 2.5rem; margin-bottom: .45rem; }
+    #idee strong { font-size: 1.125rem; }
+    #idee [data-idee=autre] { justify-self: start; }
+    #idee [data-idee=fermer] { position: absolute; top: .2rem; right: 0; }
     .pistes { grid-template-columns: repeat(2,minmax(0,1fr)); gap: .125rem 1.125rem; margin-top: .5rem; }
     .pistes a, .pistes a + a { padding: .625rem 0 .875rem; border-left: none; row-gap: .25rem; }
     .pistes a:nth-child(n+3) { border-top: 1px solid var(--trait); }
-    .pistes img { width: 2.875rem; height: 2.75rem; margin-bottom: .125rem; }
+    .pistes .dessin { width: 2.875rem; height: 2.75rem; margin-bottom: .125rem; }
     .pistes strong { font-size: clamp(1.0625rem,4.76vw,1.375rem); }
     .territoire { grid-template-columns: 100%; gap: 2rem; padding-block: 1.625rem; }
+    .dessin-congo svg { max-height: 21.9rem; }
     .territoire h2 { font-size: clamp(2rem,9vw,2.5rem); }
     .lieux { gap: 0 1.375rem; margin-block: 1.125rem; }
     .lieux a { font-size: 1.06rem; padding-block: .68rem; }
@@ -217,6 +261,7 @@
 }
 @media (max-width: 23.45rem) {
     .accueil .cadre { width: calc(100% - 2rem); }
+    .accueil .menu > div { padding-inline: 1rem; }
     .accueil .compte svg, .raccourcis svg, .depart .lien-icone svg { display: none; }
     .accueil .bandeau nav { gap: .25rem; }
     .pied-accueil .marque { font-size: 1.28rem; }
@@ -234,17 +279,72 @@
 .saisie { position: relative; }
 .saisie + datalist + .saisie { border-left: 1px solid var(--trait); }
 .saisie [role=listbox] {
-    position: absolute; z-index: 4; left: 0; top: calc(100% + .625rem); width: min(22rem,38vw);
-    padding: .3rem; max-height: min(21rem,45vh); overflow-y: auto; overscroll-behavior: contain;
-    background: white; border: 1px solid #a5bba9; border-radius: .75rem; box-shadow: 0 10px 24px #112f291a;
+    position: absolute; z-index: 4; left: -.5625rem; top: calc(100% + .9rem); width: max(100%,min(21.25rem,78vw));
+    padding: .3125rem; max-height: min(21.25rem,49vh); overflow-y: auto; overscroll-behavior: contain;
+    background: white; border: 1px solid var(--trait); border-radius: .69rem; box-shadow: 0 12px 30px #1c443220;
 }
-.saisie [role=option] { cursor: pointer; min-height: 3.5rem; border-radius: .5rem; padding: .5rem .7rem; line-height: 1.3; }
+.saisie + datalist + .saisie [role=listbox] { width: min(17.5rem,100% + 3.4rem); }
+.saisie [role=option] { display: flex; align-items: center; gap: .75rem; cursor: pointer; min-height: 3.75rem; border-radius: .5rem; padding: .5rem .69rem; line-height: 1.28; }
+.saisie [role=option] span { flex: 1; min-width: 0; }
+.saisie [role=option] svg { width: 1.19rem; color: var(--marque); }
+.saisie [role=option] svg:last-child { width: .94rem; }
 .saisie [role=option]:hover, .saisie [aria-selected=true] { background: var(--vert-pale); }
 .saisie [aria-selected=true] { outline: 2px solid var(--marque); outline-offset: -2px; }
 .saisie small, .aucune-suggestion { display: block; font-size: .875rem; color: #415d54; }
-.aucune-suggestion { padding: .25rem .75rem; }
+.saisie small { margin-top: .19rem; }
+.aucune-suggestion {
+    position: absolute; z-index: 4; left: -.5625rem; top: calc(100% + .9rem); width: max(100%,14rem);
+    padding: .625rem .69rem; background: white; border: 1px solid var(--trait); border-radius: .69rem; box-shadow: 0 12px 30px #1c443220;
+}
 @media (max-width: 46.25rem) {
     .saisie + datalist + .saisie { border: 0; border-top: 1px solid var(--trait); padding-top: .18rem; }
-    .saisie [role=listbox] { position: relative; width: 100%; top: auto; margin-block: .25rem; max-height: min(16rem,42svh); box-shadow: none; }
+    .saisie [role=listbox], .saisie + datalist + .saisie [role=listbox] {
+        position: relative; left: 0; width: 100%; top: auto; margin-top: .44rem; padding: .125rem 0; max-height: min(16.25rem,43svh);
+        border: 0; border-top: 1px solid var(--trait); border-radius: 0; box-shadow: none;
+    }
+    .saisie [role=option] { min-height: 3.44rem; gap: .625rem; padding-inline: .31rem; }
+    .saisie [role=option] strong { font-size: .94rem; }
+    .saisie small { font-size: .81rem; }
+    .aucune-suggestion { position: static; width: 100%; margin-top: .44rem; border: 0; border-top: 1px solid var(--trait); border-radius: 0; box-shadow: none; }
 }
 .pays-accueil { display: inline-block; }
+
+/* Survols : seulement avec une souris, pour qu’au doigt le premier appui suive le lien sans état collé. */
+@media (hover: hover) {
+    .accueil .portails a:hover::after { transform: none; }
+    .accueil .bandeau :is(.compte,.menu > div a):hover { color: var(--survol); text-decoration: none; }
+    .accueil .bandeau .inscription:hover { background: #e2ecdf; }
+    .accueil .ouverture .bouton:hover { background: #ffcf61; color: #112e26; }
+    .accueil .raccourcis a:hover, .raccourcis button:hover, .accueil .depart .lien-icone:hover, #idee button:hover {
+        color: var(--survol); text-decoration: underline; text-underline-offset: .3em;
+    }
+    .raccourcis button:last-child:hover { color: var(--marque); text-decoration-color: #c99a36; }
+    .accueil .pistes a:hover strong { color: var(--teinte); }
+    .pistes a:hover > svg:not(.dessin) { transform: translateX(4px); }
+    .accueil .lieux a:hover { color: #ffc557; }
+    .accueil .territoire .actions a:hover { color: #ffc557; text-decoration: underline; text-underline-offset: .3em; }
+    .accueil #idee .bouton:hover, .accueil .demarche .bouton:not(.secondaire):hover { background: #09634b; color: white; }
+    .accueil .demarche .bouton.secondaire:hover { background: #edf4e9; color: #0b5c45; border-color: #548a76; }
+    .accueil .sources-accueil .lien-icone:hover { color: var(--survol); text-decoration: underline; text-underline-offset: .3em; }
+    .sources-accueil .lien-icone:hover svg { transform: translateX(4px); }
+    .accueil .pied-accueil a:not(.marque):hover { color: #354e45; text-decoration: underline; text-underline-offset: .25em; }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+    .accueil .portails a::after, .pistes a > svg, .sources-accueil .lien-icone svg { transition: transform .18s; }
+    .point-ville:not(.est-lie) .halo { animation: signal 2.8s ease-out 1 both paused; }
+    .point-ville:nth-of-type(2) .halo { animation-delay: .45s; }
+    .point-ville:nth-of-type(3) .halo { animation-delay: .9s; }
+    .point-ville:nth-of-type(4) .halo { animation-delay: 1.35s; }
+    .point-ville:nth-of-type(n+5) .halo { animation-delay: 1.8s; }
+    .dessin-congo.visible .halo { animation-play-state: running; }
+}
+@keyframes signal {
+    0%, 45%, 100% { transform: scale(1); opacity: .22; }
+    16% { transform: scale(1.55); opacity: .45; }
+}
+
+/* Le mode à contraste forcé efface le trait sous le champ : le contour revient. */
+@media (forced-colors: active) {
+    .ouverture input[type=search]:focus-visible { outline: 2px solid; }
+}

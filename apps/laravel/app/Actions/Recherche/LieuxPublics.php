@@ -88,9 +88,10 @@ final class LieuxPublics
             if (! $n = $ville['situes']) {
                 continue;
             }
-            $x = round(($ville['longitude'] / $n - 10.4) / 9.1 * 100, 2);
-            $y = round((4.3 - $ville['latitude'] / $n) / 10.2 * 100, 2);
-            if ($x < 0 || $x > 100 || $y < 0 || $y > 100) {
+            // Le contour dessiné compte 50 unités par degré, à partir de 10,4° est et 4,3° nord.
+            $x = round(($ville['longitude'] / $n - 10.4) * 50, 1);
+            $y = round((4.3 - $ville['latitude'] / $n) * 50, 1);
+            if ($x < 0 || $x > 455 || $y < 0 || $y > 510) {
                 continue;
             }
             $points[] = ['x' => $x, 'y' => $y, 'ville' => $ville];
