@@ -10,6 +10,7 @@
         @case('liste') <path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/> @break
         @case('recherche') <circle cx="10.5" cy="10.5" r="7.5"/><path d="m16 16 5 5"/> @break
         @case('fleche') <path d="M4 12h16m-7-7 7 7-7 7"/> @break
+        @case('haut') <path d="M12 20V4m-7 7 7-7 7 7"/> @break
         @case('retour') <path d="M20 12H4m7-7-7 7 7 7"/> @break
         @case('partager') <circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="m8.6 10.5 6.8-4m-6.8 7 6.8 4"/> @break
         @case('telephone') <path d="M22 17v3a2 2 0 0 1-2.2 2C10 21 3 14 2 4.2A2 2 0 0 1 4 2h3a2 2 0 0 1 2 1.7l.7 3a2 2 0 0 1-.5 2l-1.6 1.6a16 16 0 0 0 6.1 6.1l1.6-1.6a2 2 0 0 1 2-.5l3 .7a2 2 0 0 1 1.7 2Z"/> @break

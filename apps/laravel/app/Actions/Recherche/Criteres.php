@@ -132,6 +132,36 @@ final readonly class Criteres
         return AdressesPubliques::annuaire(array_replace(Arr::except($this->valeurs, ['page']), $changements));
     }
 
+    /**
+     * D’autres critères ou un autre tri : même vue, mais première page et plus de sélection, qui peut ne plus y être.
+     *
+     * @param  array<string,mixed>  $changements
+     */
+    public function affiner(array $changements): string
+    {
+        return $this->lien(['vue' => $this->carte() ? 'carte' : null, 'ecole' => null, ...$changements]);
+    }
+
+    /** La même recherche dans l’autre vue : mêmes critères, même page, même sélection. */
+    public function enVue(string $vue, int $page = 1, string $ecole = ''): string
+    {
+        $ecole = $ecole ?: $this->valeur('ecole');
+        $adresse = $this->lien(['vue' => $vue === 'carte' ? 'carte' : ($ecole ? 'liste' : null), 'ecole' => $ecole, 'page' => $page > 1 ? $page : null]);
+
+        if (! preg_match('/([1-9]\d*)$/', $ecole, $numero)) {
+            return $adresse;
+        }
+
+        // L’école choisie est une ligne de la liste, ou un point : la page s’ouvre à sa hauteur.
+        return $adresse.($vue === 'liste' ? '#site-'.$numero[1] : '#carte');
+    }
+
+    /** Les critères qu’une page garde d’une adresse à l’autre, sans la sélection. @return array<string,string> */
+    public function aPaginer(): array
+    {
+        return [...Arr::except($this->valeurs, ['page', 'ecole', 'vue']), ...($this->carte() ? ['vue' => 'carte'] : [])];
+    }
+
     public function carte(): bool
     {
         return $this->valeur('vue') === 'carte' || ($this->valeur('ecole') !== '' && $this->valeur('vue') !== 'liste');

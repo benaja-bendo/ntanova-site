@@ -47,7 +47,7 @@
     $chercher = $code === 404 && ! $espace;
 @endphp
 <x-public.page :titre="$titre" :description="$explication" :indexable="false" :canonique="false" :racine="$racine"
-    :assets="['resources/css/annuaire.css','resources/css/editorial.css']">
+    :assets="['resources/css/recherche.css','resources/css/editorial.css']">
     <div class="cadre ed-page">
         <header class="ed-entree">
             <div>

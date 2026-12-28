@@ -1,0 +1,65 @@
+/* La recherche publique : une capsule à deux champs et ses suggestions. La même sur l’accueil, l’annuaire et une page introuvable. */
+.capsule .bouton { border-radius: .68rem; white-space: nowrap; }
+.capsule {
+    display: grid; grid-template-columns: minmax(0,1.2fr) minmax(0,1fr) auto; align-items: center;
+    border: 1px solid #a5bba9; box-shadow: 0 6px 0 #4658250a; border-radius: 1.06rem; padding: .5625rem; background: white;
+}
+.capsule label { display: block; font-size: .875rem; font-weight: 700; padding-inline: .875rem; cursor: text; }
+.capsule label + datalist + label { border-left: 1px solid var(--trait); }
+.capsule .champ-icone { display: flex; align-items: center; gap: .5rem; margin-top: .13rem; }
+.capsule input[type=search] { font-size: 1rem; font-weight: 400; border: 0; min-height: 1.875rem; padding: 0; border-radius: 0; background: white; }
+.capsule input[type=search]:focus-visible { outline: none; }
+.capsule .champ-icone:focus-within { box-shadow: 0 2px var(--marque); }
+.capsule .bouton { min-height: 3.5rem; }
+.saisie { position: relative; }
+.saisie + datalist + .saisie { border-left: 1px solid var(--trait); }
+.saisie [role=listbox] {
+    position: absolute; z-index: 4; left: -.5625rem; top: calc(100% + .9rem); width: max(100%,min(21.25rem,78vw));
+    padding: .3125rem; max-height: min(21.25rem,49vh); overflow-y: auto; overscroll-behavior: contain;
+    background: white; border: 1px solid var(--trait); border-radius: .69rem; box-shadow: 0 12px 30px #1c443220;
+}
+.saisie + datalist + .saisie [role=listbox] { width: min(17.5rem,100% + 3.4rem); }
+.saisie [role=option] { display: flex; align-items: center; gap: .75rem; cursor: pointer; min-height: 3.75rem; border-radius: .5rem; padding: .5rem .69rem; line-height: 1.28; }
+.saisie [role=option] span { flex: 1; min-width: 0; }
+.saisie [role=option] svg { width: 1.19rem; color: var(--marque); }
+.saisie [role=option] svg:last-child { width: .94rem; }
+.saisie [role=option]:hover, .saisie [aria-selected=true] { background: var(--vert-pale); }
+.saisie [aria-selected=true] { outline: 2px solid var(--marque); outline-offset: -2px; }
+.saisie small, .aucune-suggestion { display: block; font-size: .875rem; color: #415d54; }
+.saisie small { margin-top: .19rem; }
+.aucune-suggestion {
+    position: absolute; z-index: 4; left: -.5625rem; top: calc(100% + .9rem); width: max(100%,14rem);
+    padding: .625rem .69rem; background: white; border: 1px solid var(--trait); border-radius: .69rem; box-shadow: 0 12px 30px #1c443220;
+}
+@media (max-width: 46.25rem) {
+    .saisie + datalist + .saisie { border: 0; border-top: 1px solid var(--trait); padding-top: .18rem; }
+    .saisie [role=listbox], .saisie + datalist + .saisie [role=listbox] {
+        position: relative; left: 0; width: 100%; top: auto; margin-top: .44rem; padding: .125rem 0; max-height: min(16.25rem,43svh);
+        border: 0; border-top: 1px solid var(--trait); border-radius: 0; box-shadow: none;
+    }
+    .saisie [role=option] { min-height: 3.44rem; gap: .625rem; padding-inline: .31rem; }
+    .saisie [role=option] strong { font-size: .94rem; }
+    .saisie small { font-size: .81rem; }
+    .aucune-suggestion { position: static; width: 100%; margin-top: .44rem; border: 0; border-top: 1px solid var(--trait); border-radius: 0; box-shadow: none; }
+}
+
+@media (max-width: 76rem) {
+    .capsule label { padding-inline: .62rem; font-size: .81rem; }
+    .capsule .bouton { padding-inline: .875rem; }
+}
+@media (max-width: 46.25rem) {
+    .capsule { grid-template-columns: 100%; padding: .5rem .75rem .75rem; }
+    .capsule label { padding: .32rem 0 .5rem 2.1rem; }
+    .capsule label + datalist + label { padding-top: .5rem; border: 0; border-top: 1px solid var(--trait); }
+    .capsule .champ-icone { position: relative; margin-left: -2.1rem; padding-left: 2.1rem; }
+    .capsule .champ-icone svg { position: absolute; left: .22rem; top: -.35rem; }
+    .capsule input[type=search] { min-height: 1.75rem; }
+    .capsule .bouton { min-height: 2.875rem; margin-top: .35rem; }
+}
+@media (hover: hover) {
+    .capsule .bouton:hover { background: #ffcf61; color: #112e26; }
+}
+/* Le mode à contraste forcé efface le trait sous le champ : le contour revient. */
+@media (forced-colors: active) {
+    .capsule input[type=search]:focus-visible { outline: 2px solid; }
+}

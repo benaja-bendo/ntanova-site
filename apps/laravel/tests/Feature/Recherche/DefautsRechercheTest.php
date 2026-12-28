@@ -121,7 +121,7 @@ test('défaut 4 : sans JavaScript, la première réponse respecte une recherche 
     $page = u00aPage(['q' => 'tourterelles']);
 
     expect(u00aSites($page))->toBe(['tourterelles'])
-        ->and(trim($page->querySelector('.resultats h2')->textContent))->toStartWith('1 ');
+        ->and(trim($page->querySelector('#resultats')->textContent))->toStartWith('1 ');
 });
 
 test('défaut 4 : la première réponse à « anglais » annonce les cours d’anglais, la licence bilingue à part', function () {
@@ -129,7 +129,7 @@ test('défaut 4 : la première réponse à « anglais » annonce les cours d’a
 
     expect(u00aSites($page))->toBe($this->jeu->attendus['cours_d_anglais'])
         ->and(u00aSites($page, autres: true))->toBe($this->jeu->attendus['cours_d_anglais_autres_resultats'])
-        ->and(trim($page->querySelector('.resultats h2')->textContent))->toStartWith('3 ');
+        ->and(trim($page->querySelector('#resultats')->textContent))->toStartWith('3 ');
 });
 
 test('les contraintes ne passent pas d’un site à son homonyme', function () {

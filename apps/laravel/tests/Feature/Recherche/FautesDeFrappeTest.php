@@ -86,7 +86,7 @@ it('trouve la bonne école, et le dit quand un mot est corrigé', function (arra
     expect(fautesNumeros($page))->toBe($ecoles)
         ->and(fautesTexte($page, '[data-correction] span'))->toBe($corrige === null ? null : 'Résultats pour '.$corrige)
         ->and(array_keys(fautesLiens($page, '[data-vouliez-vous]')))->toBe($proposes)
-        ->and((int) fautesTexte($page, '.resultats h2'))->toBe(count($ecoles))
+        ->and((int) fautesTexte($page, '#resultats'))->toBe(count($ecoles))
         ->and($page->querySelector('input[name="q"]')->getAttribute('value') ?? '')->toBe(Str::squish($adresse['q'] ?? ''));
 
     $carte = $this->get('/carte/ecoles.geojson?'.http_build_query($adresse))->assertOk();
@@ -198,19 +198,25 @@ it('cherche exactement les mots tapés quand la personne le demande', function (
 it('donne sur une page vide des pistes qui mènent à des écoles', function (array $adresse, array $libelles) {
     $page = fautesPage($adresse);
     $liens = fautesLiens($page, '.aucun');
-    expect(fautesNumeros($page))->toBe([])->and(array_keys($liens))->toBe([...$libelles, 'Voir tout l’annuaire']);
-    foreach ($liens as $lien) {
-        $this->get($lien)->assertOk()->assertSee('data-resultat', false);
+    // Le nombre écrit est celui que le lien ouvre ; « Modifier la recherche » remonte aux champs de la même page.
+    expect(fautesNumeros($page))->toBe([])->and($liens['Modifier la recherche'] ?? null)->toBe('#q');
+    unset($liens['Modifier la recherche']);
+    expect(array_keys($liens))->toBe([...$libelles, 'Voir tout l’annuaire']);
+    foreach ($liens as $libelle => $lien) {
+        $reponse = $this->get($lien)->assertOk()->assertSee('data-resultat', false);
+        if (preg_match('/(\d+) (?:résultats?|pages?)$/u', $libelle, $annonce)) {
+            expect((int) fautesTexte(HTMLDocument::createFromString($reponse->getContent(), LIBXML_NOERROR), '#resultats'))->toBe((int) $annonce[1]);
+        }
     }
 })->with([
-    'mot inconnu : les villes' => [['q' => 'xyzabc'], ['Brazzaville', 'Pointe-Noire', 'Ouesso']],
-    'mot inconnu avec un lieu : la même ville' => [['q' => 'xyzabc', 'ou' => 'Brazaville'], ['Voir les écoles · Brazzaville']],
-    'formation absente de cette ville' => [['q' => 'menuisrie', 'ou' => 'Moungali'], ['Voir les écoles · Moungali', 'Chercher « menuiserie » partout']],
-    'filtre qui cache la bonne réponse' => [['q' => 'menuisrie', 'niveau' => 'S'], ['Chercher « menuiserie » sans les filtres']],
-    'classe sans école qui la publie' => [['q' => 'CM2'], ['Chercher « primaire »']],
-    'niveau absent de ce lieu' => [['ou' => 'Moungali', 'niveau' => 'L'], ['Chercher partout']],
-    'un mot sur deux' => [['q' => 'xyzabc Brazaville'], ['Chercher « Brazzaville »']],
-    'deux mots justes sans école commune' => [['q' => 'menuiserie moungali'], ['Chercher sans « moungali »', 'Chercher sans « menuiserie »']],
+    'mot inconnu : les villes' => [['q' => 'xyzabc'], ['Brazzaville 3 pages', 'Pointe-Noire 2 pages', 'Ouesso 1 page']],
+    'mot inconnu avec un lieu : la même ville' => [['q' => 'xyzabc', 'ou' => 'Brazaville'], ['Voir les écoles · Brazzaville 3 résultats']],
+    'formation absente de cette ville' => [['q' => 'menuisrie', 'ou' => 'Moungali'], ['Voir les écoles · Moungali 1 résultat', 'Chercher « menuiserie » à Ouesso 1 résultat']],
+    'filtre qui cache la bonne réponse' => [['q' => 'menuisrie', 'niveau' => 'S'], ['Chercher « menuiserie » sans les filtres 1 résultat']],
+    'classe sans école qui la publie' => [['q' => 'CM2'], ['Chercher « primaire » 2 résultats']],
+    'niveau absent de ce lieu' => [['ou' => 'Moungali', 'niveau' => 'L'], ['Même recherche à Brazzaville 1 résultat']],
+    'un mot sur deux' => [['q' => 'xyzabc Brazaville'], ['Chercher « Brazzaville » 3 résultats']],
+    'deux mots justes sans école commune' => [['q' => 'menuiserie moungali'], ['Chercher sans « moungali » 1 résultat', 'Chercher sans « menuiserie » 1 résultat']],
 ]);
 
 it('montre d’abord l’école qui porte les mots cherchés', function () {

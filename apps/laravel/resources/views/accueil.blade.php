@@ -1,6 +1,6 @@
 <x-public.page accueil titre="Trouvez une école ou une formation au Congo-Brazzaville"
     description="Cherchez par niveau, cours, ville ou quartier en République du Congo. Repérez l’entrée, consultez les frais publiés et préparez vos questions avant une visite."
-    :donnees="$donnees" :assets="['resources/css/accueil.css', 'resources/js/recherche.js', 'resources/js/accueil.js']">
+    :donnees="$donnees" :assets="['resources/css/recherche.css', 'resources/css/accueil.css', 'resources/js/recherche.js', 'resources/js/accueil.js']">
     <section class="accueil-intro">
         <div class="cadre ouverture">
             <h1>Trouvez une école<br> ou une <em>formation.</em></h1>
@@ -11,7 +11,7 @@
             </picture>
             <p>Pour vous ou un proche, comparez les lieux d’études <span class="pays-accueil">au Congo-Brazzaville.</span></p>
             <form role="search" method="get" action="/ecoles/" data-recherche>
-                <x-public.champs accueil>
+                <x-public.champs>
                     @foreach(array_slice($suggestions, 0, 40) as $lieu)<option value="{{ $lieu }}"></option>@endforeach
                 </x-public.champs>
                 <div class="raccourcis">
@@ -20,10 +20,6 @@
                     <button type="submit" name="vue" value="carte"><x-public.icone nom="carte"/>Voir la carte</button>
                 </div>
             </form>
-            {{-- Les pictogrammes que le script pose devant chaque suggestion, selon sa nature. --}}
-            @foreach(['Niveau' => 'livre', 'Formation' => 'ecole', 'École' => 'batiment', 'Ville' => 'lieu', 'Arrondissement' => 'lieu', 'Quartier' => 'lieu', 'suite' => 'chevron'] as $nature => $picto)
-                <template data-picto="{{ $nature }}"><x-public.icone :nom="$picto"/></template>
-            @endforeach
         </div>
     </section>
     @include('accueil.choix')

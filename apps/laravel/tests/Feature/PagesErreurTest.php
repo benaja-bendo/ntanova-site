@@ -32,7 +32,7 @@ it('dit en français, avec un retour vers les écoles, pourquoi une page ne s’
 })->with([
     [401, 'Connexion fermée', 'Se connecter'],
     [403, 'Accès refusé', 'Ouvrir Mon compte'],
-    [404, 'Page introuvable', 'Rechercher'],
+    [404, 'Page introuvable', 'Chercher'],
     [409, 'La page a changé entre-temps', 'Rien n’a été enregistré.'],
     [413, 'Fichier trop lourd', 'choisissez un fichier plus léger'],
     [419, 'La page a expiré', 'Rien n’a été envoyé.'],
@@ -53,9 +53,10 @@ it('tient debout quand la base ne répond plus', function () {
     config(['app.debug' => false, 'session.driver' => 'database', 'database.default' => 'coupee',
         'database.connections.coupee' => ['host' => '127.0.0.1', 'port' => 1] + config('database.connections.pgsql')]);
     try {
-        foreach (['/ecoles/', '/mon-compte', '/admin'] as $adresse) {
-            $page = $this->get($adresse)->assertStatus(500)->assertSee('class="bandeau"', false)->assertSeeText('Un problème est survenu')->assertDontSee('SQLSTATE');
-            expect(($this->boutons)($page)['Réessayer'])->toBe(url($adresse));
+        // L’annuaire garde la recherche et répond 503, avec les mêmes mots.
+        foreach (['/ecoles/' => 503, '/mon-compte' => 500, '/admin' => 500] as $adresse => $statut) {
+            $page = $this->get($adresse)->assertStatus($statut)->assertSee('class="bandeau"', false)->assertSeeText('Un problème est survenu')->assertDontSee('SQLSTATE');
+            expect(rtrim(($this->boutons)($page)['Réessayer'], '/'))->toBe(url($adresse));
         }
         $this->get('/une/adresse/fausse')->assertNotFound()->assertSee('class="bandeau"', false)->assertSee('name="q"', false);
     } finally {

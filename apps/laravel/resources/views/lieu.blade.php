@@ -1,30 +1,34 @@
-<x-public.page :titre="$titre" rubrique="ecoles" :description="$description" :canonique="$canonique"
+<x-public.page vitrine :titre="$titre" rubrique="ecoles" :description="$description" :canonique="$canonique"
     :indexable="$sites->total()>0" :donnees="$donnees" :assets="['resources/css/annuaire.css','resources/js/recherche.js']">
+    <div class="an-tete">
+        <div class="cadre">
+            <nav class="chemin" aria-label="Fil d’Ariane">
+                <a href="/villes/">Villes et quartiers</a>
+                @foreach($lieu['parents'] as $chemin=>$nom)<a href="/ecoles/{{ $chemin }}/">{{ $nom }}</a>@endforeach
+            </nav>
+            <h1>{{ $titre }}</h1>
+        </div>
+    </div>
     <div class="cadre annuaire lieu">
-        <nav class="chemin" aria-label="Fil d’Ariane">
-            <a href="/villes/">Villes et quartiers</a>
-            @foreach($lieu['parents'] as $chemin=>$nom)<a href="/ecoles/{{ $chemin }}/">{{ $nom }}</a>@endforeach
-        </nav>
-        <h1>{{ $titre }}</h1>
         @if($secteurs)
-            <nav class="actions filtres-actifs" aria-label="Préciser le lieu">
+            <nav class="criteres-actifs" aria-label="Préciser le lieu">
                 @foreach($secteurs as $secteur)
-                    <a class="lien-icone" href="{{ $secteur['lien'] }}">{{ $secteur['nom'] }} ({{ $secteur['total'] }})</a>
+                    <a href="{{ $secteur['lien'] }}">{{ $secteur['nom'] }} ({{ $secteur['total'] }})</a>
                 @endforeach
             </nav>
         @endif
         @if($sites->total())
-            <div class="resultats">
+            <div class="an-compte">
                 <h2 id="resultats">{{ $sites->total() }} {{ $sites->total()>1 ? 'pages' : 'page' }}</h2>
                 <a class="lien-icone" href="{{ $criteres->lien() }}"><x-public.icone nom="filtre"/>Filtrer</a>
-                @if($lieu['situes'])<a class="bouton secondaire bascule" href="{{ $criteres->lien(['vue'=>'carte']) }}"><x-public.icone nom="carte"/>Voir la carte</a>@endif
+                @if($lieu['situes'])<a class="bouton secondaire" href="{{ $criteres->lien(['vue'=>'carte']) }}"><x-public.icone nom="carte"/>Voir la carte</a>@endif
             </div>
-            <div class="grille-annuaire">
-                @foreach($sites as $site)@include('annuaire.resultat')@endforeach
+            <div class="lignes-ecoles">
+                @foreach($sites as $site)@include('annuaire.resultat', ['origine' => $criteres])@endforeach
             </div>
             {{ $sites->links('annuaire.pagination') }}
         @else
-            <section class="panneau aucun">
+            <section class="aucun">
                 <h2>Aucune page publiée ici pour le moment</h2>
                 <p>Des établissements peuvent encore manquer dans l’annuaire.</p>
                 <div class="actions">

@@ -30,11 +30,26 @@ final class ResultatPublic
         return compact('url', 'localite', 'cycles', 'cyclePrecis', 'lien');
     }
 
+    /**
+     * Ce que l’on sait du lieu, dit en toutes lettres : un repère ne passe jamais pour un relevé, ni une ville pour un point.
+     *
+     * @return array{sorte:'releve'|'approximatif'|'zone'|'inconnue',texte:string}
+     */
+    public static function precision(Campus $site): array
+    {
+        return match (true) {
+            $site->latitude === null || $site->longitude === null => filled($site->city) || filled($site->district) || filled($site->neighbourhood)
+                ? ['sorte' => 'zone', 'texte' => 'Adresse à préciser'] : ['sorte' => 'inconnue', 'texte' => 'Lieu à préciser'],
+            $site->position_source === 'relais' => ['sorte' => 'releve', 'texte' => 'Position relevée sur place'],
+            default => ['sorte' => 'approximatif', 'texte' => 'Repère approximatif'],
+        };
+    }
+
     /** @return array<string,mixed> */
     public static function point(Campus $site, Criteres $criteres, int $index, NiveauPage $niveau): array
     {
         $resume = self::presenter($site, $criteres);
-        $terrain = $site->position_source === 'relais';
+        $precision = self::precision($site);
         $cycles = array_keys($resume['cycles']);
         $lettres = array_keys(array_filter(Enseignement::NIVEAUX, fn ($liste) => (bool) array_intersect($cycles, $liste)));
 
@@ -48,9 +63,9 @@ final class ResultatPublic
                 'localite' => $site->city, 'ville' => Str::slug($site->city ?? ''), 'lien' => $resume['lien'], 'repere' => $site->landmark,
                 'niveaux' => array_values($resume['cycles']), 'lettre' => Enseignement::niveau($cycles),
                 'lettres' => $lettres, 'type' => $site->getAttribute('statut'), 'cours' => $site->getAttribute('cours'), 'groupe' => $site->getAttribute('nom_groupe'),
-                'approximatif' => ! $terrain, 'passage' => $site->surveyed_at?->toDateString(),
+                'approximatif' => $precision['sorte'] !== 'releve', 'passage' => $site->surveyed_at?->toDateString(),
                 'niveau' => $niveau->value,
-                'preuveTexte' => $terrain ? 'Position relevée sur place' : 'Repère approximatif · Entrée à confirmer',
+                'preuveTexte' => $precision['texte'].($precision['sorte'] === 'approximatif' ? ' · Entrée à confirmer' : ''),
                 'page' => intdiv($index, 12) + 1,
             ],
         ];

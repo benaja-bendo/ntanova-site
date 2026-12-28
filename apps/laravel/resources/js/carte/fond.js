@@ -50,7 +50,8 @@ function dansPays(lon, lat) {
     return lon >= ouest && lon <= est && lat >= sud && lat <= nord;
 }
 
-export async function dessiner(el, numero, resume, initiaux = []) {
+/** « vues » : l’aperçu (montrer, dire, vider) et la liste (survoler, choisir), que la carte tient à jour. */
+export async function dessiner(el, numero, vues, initiaux = []) {
     const cible = el('fond');
     const tuiles = cible.dataset.tuiles || (cible.dataset.rues === '1' ? '/carte/congo.pmtiles' : '');
     const rues = Boolean(tuiles);
@@ -75,7 +76,7 @@ export async function dessiner(el, numero, resume, initiaux = []) {
         if (Math.abs(z - hashInitial.zoom) > 0.01) {
             const url = new URL(location.href);
             url.hash = formaterHash(z, hashInitial.lat, hashInitial.lon);
-            history.replaceState(null, '', url);
+            history.replaceState(history.state, '', url);
         }
     } else if (initiaux.length) {
         const cadre = initiaux.reduce((b, p) => b.extend(p.geometry.coordinates), new LngLatBounds());
@@ -145,6 +146,16 @@ export async function dessiner(el, numero, resume, initiaux = []) {
         'icon-image':['case',groupe,'emprise-groupe','emprise-site'],'icon-allow-overlap':true,'icon-padding':0,
     }});
 
+    // L’école choisie et celle que la liste survole : un anneau autour du point, sans bouger la carte.
+    carte.addSource('reperes', { type: 'geojson', data: collection([]) });
+    carte.addLayer({
+        id: 'reperes', type: 'circle', source: 'reperes',
+        paint: {
+            'circle-radius': ['case', ['get', 'choisi'], 17, 15], 'circle-color': 'rgba(0,0,0,0)',
+            'circle-stroke-width': ['case', ['get', 'choisi'], 5, 4], 'circle-stroke-color': ['case', ['get', 'choisi'], '#ca510e', '#e79c08'],
+        },
+    });
+
     // Repère local du lecteur (uniquement en mémoire après « Utiliser ma position », effacé sur demande).
     carte.addSource('position-lecteur', { type: 'geojson', data: collection([]) });
     carte.addLayer({
@@ -175,22 +186,51 @@ export async function dessiner(el, numero, resume, initiaux = []) {
     let positionLecteur = null;
     const zone=el('zone');
     const apercu=el('apercu');
+    const calme = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    let choisis = [];
+    let survole = null;
+    const marquer = () => {
+        const liee = points.find((p) => String(p.id) === survole);
+        carte.getSource('reperes').setData(collection([...(liee ? [{ ...liee, properties: { choisi: false } }] : []),
+            ...choisis.map((p) => ({ ...p, properties: { choisi: true } }))]));
+    };
     const choisir = (...sites) => {
-        apercu.replaceChildren(...sites.map(resume));
-        if (sites.length && !prive) {
-            const url = new URL(location.href);
-            url.searchParams.set('ecole',sites[0].id);
-            history.replaceState(null,'',url);
+        choisis = sites;
+        if (sites.length) vues.montrer(sites, fermer);
+        else vues.vider();
+        marquer();
+        vues.choisir(sites);
+        if (prive) return;
+        const url = new URL(location.href);
+        if (sites.length) url.searchParams.set('ecole', sites[0].id);
+        else url.searchParams.delete('ecole');
+        // Sans sélection, l’adresse doit encore dire que c’est la carte.
+        url.searchParams.set('vue', 'carte');
+        history.replaceState(history.state, '', url);
+    };
+    // Sur grand écran, l’aperçu est posé sur la carte : un point choisi dessous remonte au centre.
+    const degager = () => {
+        const [a, c] = [apercu, cible].map((bloc) => bloc.getBoundingClientRect());
+        if (!choisis.length || a.top >= c.bottom) return;
+        const { x, y } = carte.project(choisis[0].geometry.coordinates);
+        if (c.top + y > a.top - 30 && c.left + x < a.right + 30) {
+            carte.easeTo({ center: choisis[0].geometry.coordinates, offset: [0, (a.top - c.bottom) / 2], duration: calme() ? 0 : 250 });
         }
     };
-    // Au téléphone, l'aperçu est sous la carte : il vient à l'écran quand on touche une école.
+    const fermer = () => {
+        const id = choisis[0]?.id;
+        choisir();
+        (document.querySelector('#site-' + id + ' [data-situer]') ?? carte.getCanvas()).focus({ preventScroll: true });
+    };
+    cible.closest('[data-exploration]').addEventListener('keydown', (event) => {
+        if (event.key === 'Escape' && choisis.length) fermer();
+    });
+    // L'aperçu est sous la carte : il vient à l'écran quand on touche une école, sans cacher son point.
     const montrer = (sites) => {
         const ids = new Set(sites.map(p=>String(p.properties.id)));
         choisir(...points.filter(p=>ids.has(String(p.id))));
-        apercu.scrollIntoView({
-            block: 'nearest',
-            behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth',
-        });
+        apercu.scrollIntoView({ block: 'nearest', behavior: calme() ? 'auto' : 'smooth' });
+        degager();
     };
     const synchroniserHash = () => {
         if (prive || !lireHash()) return;
@@ -199,7 +239,7 @@ export async function dessiner(el, numero, resume, initiaux = []) {
         if (location.hash !== cibleHash) {
             const url = new URL(location.href);
             url.hash = cibleHash;
-            history.replaceState(null, '', url);
+            history.replaceState(history.state, '', url);
         }
     };
     const bornerZoom = () => {
@@ -209,7 +249,7 @@ export async function dessiner(el, numero, resume, initiaux = []) {
         if (carte.getZoom() > max + 0.01) {
             carte.easeTo({
                 zoom: max,
-                duration: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 250,
+                duration: calme() ? 0 : 250,
             });
         } else {
             carte.setMaxZoom(max);
@@ -226,7 +266,7 @@ export async function dessiner(el, numero, resume, initiaux = []) {
         if (Math.abs(z - vue.zoom) > 0.01) {
             const url = new URL(location.href);
             url.hash = formaterHash(z, vue.lat, vue.lon);
-            history.replaceState(null, '', url);
+            history.replaceState(history.state, '', url);
         }
         return true;
     };
@@ -255,8 +295,17 @@ export async function dessiner(el, numero, resume, initiaux = []) {
     el('recentrer').hidden=false;
     el('recentrer').onclick=recentrer;
     window.addEventListener('hashchange', () => { appliquerHash(); });
-    carte.on('mouseenter','cercles',()=>{carte.getCanvas().style.cursor='pointer';});
-    carte.on('mouseleave','cercles',()=>{carte.getCanvas().style.cursor='';});
+    carte.on('mousemove', 'cercles', ({ features: [point] }) => {
+        carte.getCanvas().style.cursor = 'pointer';
+        vues.survoler(point.properties.cluster ? [] : [point.properties.id]);
+    });
+    carte.on('mouseleave', 'cercles', () => {
+        carte.getCanvas().style.cursor = '';
+        vues.survoler([]);
+    });
+    // Déplacer ou zoomer ne filtre rien. « Chercher ici » ne paraît qu’après un geste sur la carte.
+    let bougee = false;
+    carte.on('movestart', ({ originalEvent }) => { bougee ||= Boolean(originalEvent); });
     carte.on('click','cercles',async ({features})=>{
         const point=features[0];
         if (point.properties.cluster) {
@@ -266,7 +315,8 @@ export async function dessiner(el, numero, resume, initiaux = []) {
             const [lon, lat] = point.geometry.coordinates;
             const max = plafondZoom(lon, lat);
             carte.setMaxZoom(max);
-            carte.easeTo({center:point.geometry.coordinates,zoom:Math.min(zoom, max)});
+            bougee = true;
+            carte.easeTo({center:point.geometry.coordinates,zoom:Math.min(zoom, max),duration:calme()?0:300});
             // Au même endroit, aucun zoom ne les sépare : leurs cartes s'ouvrent toutes.
             if (zoom > Math.min(max, DERNIER_GROUPE)) montrer(await source.getClusterLeaves(id,nombre,0));
         } else {
@@ -276,13 +326,33 @@ export async function dessiner(el, numero, resume, initiaux = []) {
     carte.on('moveend',()=>{
         bornerZoom();
         synchroniserHash();
-        if (prive) return;
+        if (prive || !bougee) return;
         const url=new URL(zone.href);
         url.searchParams.set('cadre',carte.getBounds().toArray().flat().map((n,i)=>Math.min(i%2?90:180,Math.max(i%2?-90:-180,n)).toFixed(5)).join(','));
         zone.href=url;
         zone.hidden=false;
     });
-    return {actualiser(sites, personnel, position = null) {
+    return {
+    /** L’école que la liste survole : un anneau, la carte ne bouge pas. */
+    survoler(id) {
+        survole = id;
+        marquer();
+    },
+    /** « Situer » : la carte va à cette école. Faux si elle n’y est pas. */
+    choisir(id) {
+        const site = points.find((p) => String(p.id) === id);
+        if (!site) return false;
+        const [lon, lat] = site.geometry.coordinates;
+        const max = plafondZoom(lon, lat);
+        carte.setMaxZoom(max);
+        carte.jumpTo({ center: [lon, lat], zoom: Math.max(carte.getZoom(), Math.min(15, max)) });
+        choisir(site);
+        degager();
+        cible.closest('.cadre-carte').scrollIntoView({ block: 'nearest', behavior: calme() ? 'auto' : 'smooth' });
+        apercu.focus({ preventScroll: true });
+        return true;
+    },
+    actualiser(sites, personnel, position = null) {
         prive=personnel;
         positionLecteur = personnel && Array.isArray(position) ? position : null;
         zone.hidden=true;
@@ -298,7 +368,9 @@ export async function dessiner(el, numero, resume, initiaux = []) {
         carte.getSource('position-lecteur').setData(collection(
             positionLecteur ? [{ type: 'Feature', properties: {}, geometry: { type: 'Point', coordinates: positionLecteur } }] : [],
         ));
-        apercu.replaceChildren();
+        choisis = [];
+        vues.vider();
+        marquer();
         const choisi = !prive && points.find(p=>String(p.id)===numero || (numero && numero.endsWith('-'+p.id)));
         if (choisi) {
             const [lonChoisi, latChoisi] = choisi.geometry.coordinates;
@@ -306,11 +378,12 @@ export async function dessiner(el, numero, resume, initiaux = []) {
             carte.setMaxZoom(max);
             carte.jumpTo({center:choisi.geometry.coordinates,zoom:Math.min(15, max)});
             choisir(choisi);
+            degager();
         } else if (appliquerHash()) {
             // Déjà recadré sur le hash valide (et resynchronisé si plafonné).
         } else {
             recentrer();
-            if (numero && !prive) apercu.textContent='Ce site n’est pas situé sur cette carte.';
+            if (numero && !prive) vues.dire('Ce site n’a pas de point sur cette carte. Sa fiche est dans la liste si elle répond à la recherche.');
         }
     }};
 }

@@ -1,57 +1,56 @@
 @use('App\Support\Enseignement')
+@use('App\Enums\NiveauPage')
 @use('App\Actions\Recherche\ResultatPublic')
 @php
     ['url'=>$url,'localite'=>$localite,'cycles'=>$cycles,'cyclePrecis'=>$cyclePrecis,'lien'=>$lien]=ResultatPublic::presenter($site,$criteres);
+    $precision = ResultatPublic::precision($site);
+    $mention = $niveaux[$site->id]->niveau;
+    $statut = Enseignement::TYPES[$site->statut] ?? null;
+    $situe = in_array($precision['sorte'], ['releve','approximatif'], true);
 @endphp
-<article class="resultat panneau" data-resultat="{{ $site->public_number }}" id="site-{{ $site->public_number }}">
-    <a class="nom-public" href="{{ $url }}">
-        @if($site->getAttribute('vignette'))
-            <span class="rond-ecole avec-photo" aria-hidden="true">
-                <img src="{{ route('annuaire.media', [$site->public_number, $site->getAttribute('vignette'), 'vignette']) }}" alt="" width="64" height="64" loading="lazy">
-            </span>
-        @else
-            <x-rond-ecole :ecole="$site->institution"/>
-        @endif
-        <div>
-            <h3>{{ $site->institution->name }}</h3>
-            @if($localite)<p>{{ $localite }}</p>@endif
-        </div>
-        <span class="hors-ecran">École nº {{ $site->public_number }}</span>
-    </a>
-    <x-niveau :niveau="$niveaux[$site->id]->niveau"/>
-    @if($criteres->texte->classe)
-        <a class="cours-public" href="{{ $lien }}">Primaire · {{ strtoupper($criteres->texte->classe) }}<x-public.icone nom="fleche"/></a>
-    @elseif($site->cours)
-        @php
-            $rythmes = array_intersect_key(Enseignement::RYTHMES,array_flip(json_decode($site->rythmes,true)));
-        @endphp
-        <a class="cours-public" href="{{ $lien }}">
-            {{ $site->cours }}{{ $rythmes ? ' · '.implode(' · ',$rythmes) : '' }}
-            @if($site->complet==='true') · Groupe complet @endif
-            <x-public.icone nom="fleche"/>
-        </a>
-        @if($site->groupe)
-            <div class="horaires-resultat">
-                <strong>{{ $site->nom_groupe }}</strong>
-                @foreach(json_decode($site->creneaux,true) as $creneau)
-                    <p>{{ Enseignement::JOURS[$creneau['day']] }} de {{ str_replace(':',' h ',$creneau['start']) }} à {{ str_replace(':',' h ',$creneau['end']) }}</p>
-                @endforeach
-            </div>
-        @endif
-    @elseif($cyclePrecis)
-        <a class="cours-public" href="{{ $lien }}">{{ $cycles[$cyclePrecis] }}<x-public.icone nom="fleche"/></a>
-    @elseif($cycles)
-        <p class="cycles-publics">{{ implode(' · ',$cycles) }}</p>
-    @elseif($site->landmark)
-        <p>{{ $site->landmark }}</p>
+{{-- Une ligne par lieu : le nom ouvre la fiche, le cours ouvre ce cours, « Situer » ouvre la carte. « origine » : la recherche à garder. --}}
+<article class="ligne-ecole" data-resultat="{{ $site->public_number }}" id="site-{{ $site->public_number }}">
+    @if($site->getAttribute('vignette'))
+        <span class="rond-ecole avec-photo" aria-hidden="true">
+            <img src="{{ route('annuaire.media', [$site->public_number, $site->getAttribute('vignette'), 'vignette']) }}" alt="" width="64" height="64" loading="lazy">
+        </span>
+    @else
+        <x-rond-ecole :ecole="$site->institution"/>
     @endif
-    @if($site->latitude===null || $site->longitude===null)
-        <p class="note">Adresse à préciser · Liste uniquement</p>
-    @elseif($site->position_source!=='relais')
-        <p class="note">Repère approximatif · Entrée à confirmer</p>
-    @endif
-    <div class="bas-resultat">
-        <span class="note">{{ isset(Enseignement::TYPES[$site->statut]) ? Enseignement::TYPES[$site->statut].' · ' : '' }}nº {{ $site->public_number }}</span>
-        <a href="{{ $url }}">Voir la fiche <x-public.icone nom="fleche"/></a>
+    <div class="ligne-corps">
+        <h3><a href="{{ $url }}">{{ $site->institution->name }}</a></h3>
+        @if($localite)<p class="ligne-lieu"><x-public.icone nom="lieu"/>{{ $localite }}</p>@endif
+        @if($criteres->texte->classe)
+            <a class="cours-public" href="{{ $lien }}">Primaire · {{ strtoupper($criteres->texte->classe) }}<x-public.icone nom="chevron"/></a>
+        @elseif($site->cours)
+            @php
+                $rythmes = array_intersect_key(Enseignement::RYTHMES,array_flip(json_decode($site->rythmes,true)));
+            @endphp
+            <a class="cours-public" href="{{ $lien }}">
+                {{ $site->cours }}{{ $rythmes ? ' · '.implode(' · ',$rythmes) : '' }}
+                @if($site->complet==='true') · Groupe complet @endif
+                <x-public.icone nom="chevron"/>
+            </a>
+            @if($site->groupe)
+                <p class="ligne-groupe"><strong>{{ $site->nom_groupe }}</strong>
+                    @foreach(json_decode($site->creneaux,true) as $creneau)
+                        <span>{{ Enseignement::JOURS[$creneau['day']] }} de {{ str_replace(':',' h ',$creneau['start']) }} à {{ str_replace(':',' h ',$creneau['end']) }}</span>
+                    @endforeach
+                </p>
+            @endif
+        @elseif($cyclePrecis)
+            <a class="cours-public" href="{{ $lien }}">{{ $cycles[$cyclePrecis] }}<x-public.icone nom="chevron"/></a>
+        @endif
+        @php($faits = array_filter([! $criteres->texte->classe && ! $site->cours && ! $cyclePrecis ? implode(' · ', $cycles) : null, $statut, ! $cycles && ! $site->cours ? $site->landmark : null]))
+        @if($faits)<p>{{ implode(' · ', $faits) }}</p>@endif
+        <p class="ligne-mentions">
+            <x-niveau :niveau="$mention"/>
+            @if($mention === NiveauPage::Vue && $site->surveyed_at)<span>{{ Enseignement::date($site->surveyed_at) }}</span>@endif
+            <span @class(['a-preciser' => ! $situe])>{{ $precision['texte'] }}</span>
+            <span>nº {{ $site->public_number }}</span>
+        </p>
     </div>
+    @if($situe && $origine)
+        <a class="situer" data-situer href="{{ $origine->enVue('carte', $sites->currentPage(), (string) $site->public_number) }}"><x-public.icone nom="carte"/><span>Situer</span><span class="hors-ecran"> {{ $site->institution->name }}</span></a>
+    @endif
 </article>

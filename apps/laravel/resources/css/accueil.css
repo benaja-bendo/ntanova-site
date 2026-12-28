@@ -42,17 +42,6 @@
 .ouverture picture img { width: 100%; filter: brightness(1.11); transform: translate(1%,-3%); }
 .ouverture p { grid-area: texte; max-width: 48ch; font-size: clamp(1.0625rem,1.43vw,1.25rem); color: #284c40; margin-top: 1.2rem; text-wrap: pretty; }
 .ouverture form { grid-area: recherche; margin-top: 1.5rem; max-width: 41.25rem; align-self: start; }
-.ouverture .champs-annuaire {
-    display: grid; grid-template-columns: minmax(0,1.2fr) minmax(0,1fr) auto; align-items: center;
-    border: 1px solid #a5bba9; box-shadow: 0 6px 0 #4658250a; border-radius: 1.06rem; padding: .5625rem; background: white;
-}
-.ouverture label { display: block; font-size: .875rem; font-weight: 700; padding-inline: .875rem; cursor: text; }
-.ouverture label + datalist + label { border-left: 1px solid var(--trait); }
-.ouverture .champ-icone { display: flex; align-items: center; gap: .5rem; margin-top: .13rem; }
-.ouverture input[type=search] { font-size: 1rem; font-weight: 400; border: 0; min-height: 1.875rem; padding: 0; border-radius: 0; background: white; }
-.ouverture input[type=search]:focus-visible { outline: none; }
-.ouverture .champ-icone:focus-within { box-shadow: 0 2px var(--marque); }
-.ouverture .bouton { min-height: 3.5rem; }
 .raccourcis { display: flex; flex-wrap: wrap; gap: 0 1.6rem; margin-top: .55rem; }
 .raccourcis :is(a,button) { display: inline-flex; align-items: center; gap: .375rem; min-height: 2.75rem; color: var(--marque); font-size: .94rem; }
 .raccourcis button:last-child { text-decoration: underline 2px #c99a36; text-underline-offset: 5px; }
@@ -101,8 +90,6 @@
 .sources-accueil p { color: #354e45; }
 
 @media (max-width: 76rem) {
-    .ouverture label { padding-inline: .62rem; font-size: .81rem; }
-    .ouverture .bouton { padding-inline: .875rem; }
     .lieux a { grid-template-columns: 1fr auto; gap: .16rem; }
     .lieux svg { grid-column: 2; grid-row: 1/3; }
 }
@@ -124,13 +111,6 @@
     .ouverture em::after { height: .16rem; bottom: -.06rem; }
     .ouverture p { margin-top: .75rem; font-size: 1rem; line-height: 1.4; }
     .ouverture form { margin-top: 1rem; }
-    .ouverture .champs-annuaire { grid-template-columns: 100%; padding: .5rem .75rem .75rem; }
-    .ouverture label { padding: .32rem 0 .5rem 2.1rem; }
-    .ouverture label + datalist + label { padding-top: .5rem; border: 0; border-top: 1px solid var(--trait); }
-    .ouverture .champ-icone { position: relative; margin-left: -2.1rem; padding-left: 2.1rem; }
-    .ouverture .champ-icone svg { position: absolute; left: .22rem; top: -.35rem; }
-    .ouverture input[type=search] { min-height: 1.75rem; }
-    .ouverture .bouton { min-height: 2.875rem; margin-top: .35rem; }
     .raccourcis { justify-content: space-between; gap: .25rem; margin-top: .3rem; }
     .raccourcis :is(a,button) { font-size: .875rem; gap: .25rem; }
     .depart { padding-block: 1.125rem 1.375rem; }
@@ -167,42 +147,10 @@
     .demarche h2 { font-size: 1.3rem; }
 }
 
-.saisie { position: relative; }
-.saisie + datalist + .saisie { border-left: 1px solid var(--trait); }
-.saisie [role=listbox] {
-    position: absolute; z-index: 4; left: -.5625rem; top: calc(100% + .9rem); width: max(100%,min(21.25rem,78vw));
-    padding: .3125rem; max-height: min(21.25rem,49vh); overflow-y: auto; overscroll-behavior: contain;
-    background: white; border: 1px solid var(--trait); border-radius: .69rem; box-shadow: 0 12px 30px #1c443220;
-}
-.saisie + datalist + .saisie [role=listbox] { width: min(17.5rem,100% + 3.4rem); }
-.saisie [role=option] { display: flex; align-items: center; gap: .75rem; cursor: pointer; min-height: 3.75rem; border-radius: .5rem; padding: .5rem .69rem; line-height: 1.28; }
-.saisie [role=option] span { flex: 1; min-width: 0; }
-.saisie [role=option] svg { width: 1.19rem; color: var(--marque); }
-.saisie [role=option] svg:last-child { width: .94rem; }
-.saisie [role=option]:hover, .saisie [aria-selected=true] { background: var(--vert-pale); }
-.saisie [aria-selected=true] { outline: 2px solid var(--marque); outline-offset: -2px; }
-.saisie small, .aucune-suggestion { display: block; font-size: .875rem; color: #415d54; }
-.saisie small { margin-top: .19rem; }
-.aucune-suggestion {
-    position: absolute; z-index: 4; left: -.5625rem; top: calc(100% + .9rem); width: max(100%,14rem);
-    padding: .625rem .69rem; background: white; border: 1px solid var(--trait); border-radius: .69rem; box-shadow: 0 12px 30px #1c443220;
-}
-@media (max-width: 46.25rem) {
-    .saisie + datalist + .saisie { border: 0; border-top: 1px solid var(--trait); padding-top: .18rem; }
-    .saisie [role=listbox], .saisie + datalist + .saisie [role=listbox] {
-        position: relative; left: 0; width: 100%; top: auto; margin-top: .44rem; padding: .125rem 0; max-height: min(16.25rem,43svh);
-        border: 0; border-top: 1px solid var(--trait); border-radius: 0; box-shadow: none;
-    }
-    .saisie [role=option] { min-height: 3.44rem; gap: .625rem; padding-inline: .31rem; }
-    .saisie [role=option] strong { font-size: .94rem; }
-    .saisie small { font-size: .81rem; }
-    .aucune-suggestion { position: static; width: 100%; margin-top: .44rem; border: 0; border-top: 1px solid var(--trait); border-radius: 0; box-shadow: none; }
-}
 .pays-accueil { display: inline-block; }
 
 /* Survols : seulement avec une souris, pour qu’au doigt le premier appui suive le lien sans état collé. */
 @media (hover: hover) {
-    .accueil .ouverture .bouton:hover { background: #ffcf61; color: #112e26; }
     .accueil .raccourcis a:hover, .raccourcis button:hover, .accueil .depart .lien-icone:hover, #idee button:hover {
         color: var(--survol); text-decoration: underline; text-underline-offset: .3em;
     }
@@ -227,9 +175,4 @@
 @keyframes signal {
     0%, 45%, 100% { transform: scale(1); opacity: .22; }
     16% { transform: scale(1.55); opacity: .45; }
-}
-
-/* Le mode à contraste forcé efface le trait sous le champ : le contour revient. */
-@media (forced-colors: active) {
-    .ouverture input[type=search]:focus-visible { outline: 2px solid; }
 }

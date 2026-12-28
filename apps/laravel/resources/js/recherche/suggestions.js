@@ -7,7 +7,7 @@ let appui = false;
 window.addEventListener('pointerdown', () => (appui = true), true);
 for (const fin of ['click', 'keydown', 'pointercancel']) window.addEventListener(fin, () => (appui = false), true);
 
-for (const champ of document.querySelectorAll('.ouverture input[type="search"]')) {
+for (const champ of document.querySelectorAll('.capsule input[type="search"]')) {
     const etiquette = champ.closest('label');
     const groupe = document.createElement('div');
     groupe.className = 'saisie';
