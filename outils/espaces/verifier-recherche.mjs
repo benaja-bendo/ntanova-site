@@ -17,7 +17,8 @@ const nonVerifies = [];
 
 async function ouvrir(largeur, chemin, { attendus = [], avant, statut = 200, ...options } = {}) {
   const contexte = await navigateur.newContext({ viewport: { width: largeur, height: largeur < 700 ? 844 : 900 }, locale: 'fr-FR', ...acces, ...options });
-  contexte.setDefaultTimeout(9000);
+  // Un site distant sert quatre visites neuves à la fois : il lui faut plus de temps qu’au poste local.
+  contexte.setDefaultTimeout(utilisateur ? 25000 : 9000);
   const page = await contexte.newPage();
   page.incidents = [];
   page.demandes = [];
@@ -195,6 +196,8 @@ for (const appareil of appareils) {
     await autre.locator('h3 a').focus();
     assert.ok(await p.locator('[data-apercu]').isHidden());
     await p.locator('[data-fond]').scrollIntoViewIfNeeded();
+    // On ne touche qu’une épingle visible : « La carte se charge » s’efface quand elle est dessinée.
+    await p.locator('[data-carte-attente]').waitFor({ state: 'detached' });
     await p.waitForTimeout(400);
     const cadre = await p.locator('[data-fond]').boundingBox();
     const centre = [cadre.x + cadre.width / 2, cadre.y + cadre.height / 2];
