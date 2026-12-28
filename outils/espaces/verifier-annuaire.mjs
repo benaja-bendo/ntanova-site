@@ -67,7 +67,7 @@ async function verifier(profil) {
       assert.equal(await page.locator('link[rel=canonical]').count(),1,chemin);
       assert.ok(await page.title());
       await largeur(page);
-      if(chemin.includes('classe=primaire')) assert.match(await page.locator('.choix-recu').innerText(),/15 000/);
+      if(chemin.includes('classe=primaire')) assert.match(await page.locator('.choix-recu').innerText(),/15\s000/);
       if(chemin.endsWith('700002/')) assert.equal(await page.locator('a[href^="tel:"]').count(),0);
     }
     await page.goto(site+'/');
@@ -88,7 +88,7 @@ async function verifier(profil) {
   const requetes=[];
   p.on('request',r=>requetes.push(r.url()));
   await p.goto(site+'/ecoles/?vue=carte&ecole=700001');
-  await p.locator('[data-apercu] a').waitFor({timeout:15000});
+  await p.locator('[data-apercu] a').first().waitFor({timeout:15000});
   await p.locator('[data-gps]').click();
   await p.getByText('Position refusée',{exact:false}).waitFor();
   await contexte.grantPermissions(['geolocation']);
@@ -98,7 +98,7 @@ async function verifier(profil) {
   assert.match(await p.locator('[data-proches] a').first().innerText(),/Palmiers/);
   assert.ok(await p.locator('[data-zone]').isHidden());
   await p.locator('[data-oublier]').click();
-  await p.locator('[data-apercu] a').click();
+  await p.locator('[data-apercu]').getByRole('link', { name: 'Voir la fiche' }).click();
   await p.locator('[data-retour]:not([hidden])').click();
   assert.match(p.url(),/ecole=700001/);
   assert.ok(!requetes.some(u=>/262118|262112/.test(u)));
