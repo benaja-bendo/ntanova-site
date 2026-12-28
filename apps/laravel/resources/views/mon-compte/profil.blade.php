@@ -26,7 +26,11 @@
     @endif
 
     @if (! $personne->password)
-        <p>Pour configurer la double vérification, il faut d’abord un mot de passe : déconnectez-vous, puis choisissez « Mot de passe oublié ? » sur la page de connexion.</p>
+        @if (config('espaces.demonstration') && ! App\Support\Demonstration::courrielsPartent())
+            <p>La double vérification nécessite un mot de passe. Le profil Google de démonstration n’en a pas.</p>
+        @else
+            <p>Pour configurer la double vérification, il faut d’abord un mot de passe : déconnectez-vous, puis choisissez « Mot de passe oublié ? » sur la page de connexion.</p>
+        @endif
     @endif
     @if ($enAttente)
         <p>Scannez ce code avec une application d’authentification, puis saisissez le code qu’elle affiche.</p>

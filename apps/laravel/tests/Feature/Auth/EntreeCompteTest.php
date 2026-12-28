@@ -94,7 +94,11 @@ test('une connexion Google annulée ramène à l’e-mail sans appel ni perte de
     $depart = $this->get(route('google.depart'))->assertRedirect()->headers->get('Location');
     parse_str((string) parse_url((string) $depart, PHP_URL_QUERY), $demande);
 
+    expect($demande['scope'])->toBe('openid email')
+        ->and($demande['code_challenge_method'])->toBe('S256')
+        ->and($demande['code_challenge'])->not->toBeEmpty();
     $this->get(route('google.retour', ['error' => 'access_denied', 'state' => $demande['state']]))->assertRedirect(route('login'))
+        ->assertSessionMissing('state')->assertSessionMissing('code_verifier')
         ->assertSessionHasErrors(['google' => 'Connexion Google annulée. Vous pouvez réessayer ou utiliser votre adresse e-mail.'])
         ->assertSessionHas('url.intended', route('mon-compte.espaces'));
     $this->get(route('google.retour', ['code' => 'rejeu', 'state' => $demande['state']]))->assertSessionHasErrors('google');

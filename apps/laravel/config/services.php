@@ -17,6 +17,8 @@ return [
     'google' => [
         // env() ne reconnaît que « true » et « false » : « off » ou « no » ouvriraient la connexion.
         'enabled' => filter_var(env('GOOGLE_LOGIN_ENABLED', false), FILTER_VALIDATE_BOOL),
+        'registration' => filter_var(env('GOOGLE_REGISTRATION_ENABLED', false), FILTER_VALIDATE_BOOL),
+        'test_email' => env('GOOGLE_TEST_EMAIL'),
         'client_id' => env('GOOGLE_CLIENT_ID'),
         'client_secret' => env('GOOGLE_CLIENT_SECRET'),
         'redirect' => env('GOOGLE_REDIRECT_URI', '/connexion/google/retour'),

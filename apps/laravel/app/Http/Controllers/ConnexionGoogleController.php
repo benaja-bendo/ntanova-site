@@ -2,15 +2,15 @@
 
 namespace App\Http\Controllers;
 
+use App\Actions\Fortify\CompteGoogle;
 use App\Actions\Fortify\GoogleLocal;
-use App\Models\User;
 use GuzzleHttp\Exception\GuzzleException;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
-use Illuminate\Support\Str;
 use Laravel\Fortify\Events\TwoFactorAuthenticationChallenged;
 use Laravel\Socialite\Contracts\Provider;
 use Laravel\Socialite\Facades\Socialite;
+use Laravel\Socialite\Two\GoogleProvider;
 use Laravel\Socialite\Two\InvalidStateException;
 use Laravel\Socialite\Two\User as Identite;
 use Symfony\Component\HttpFoundation\RedirectResponse;
@@ -22,9 +22,14 @@ class ConnexionGoogleController extends Controller
         if (config('espaces.simulation')) {
             return app(GoogleLocal::class);
         }
-        abort_unless(config('services.google.enabled'), 404);
+        abort_unless(CompteGoogle::disponible(), 404);
 
-        return Socialite::driver('google');
+        $google = Socialite::driver('google');
+        if ($google instanceof GoogleProvider) {
+            $google->setScopes(['openid', 'email'])->enablePKCE();
+        }
+
+        return $google;
     }
 
     public function depart(): RedirectResponse
@@ -32,29 +37,24 @@ class ConnexionGoogleController extends Controller
         return $this->fournisseur()->redirect();
     }
 
-    public function retour(Request $request): RedirectResponse
+    public function retour(Request $request, CompteGoogle $comptes): RedirectResponse
     {
         $fournisseur = $this->fournisseur();
         // Annulé chez Google : rien à échanger. La page demandée avant la connexion reste en mémoire.
         if ($request->filled('error')) {
-            $request->session()->forget('state');
+            $request->session()->forget(['state', 'code_verifier']);
 
             return $this->refus('Connexion Google annulée. Vous pouvez réessayer ou utiliser votre adresse e-mail.');
         }
         try {
             $identite = $fournisseur->user();
         } catch (InvalidStateException|GuzzleException) {
+            $request->session()->forget(['state', 'code_verifier']);
+
             return $this->refus();
         }
 
-        if (! $identite instanceof Identite || ($identite->getRaw()['email_verified'] ?? false) !== true
-            || ! is_string($identite->getRaw()['sub'] ?? null) || blank($identite->getId())
-            || $identite->getRaw()['sub'] !== $identite->getId() || ! is_string($identite->getEmail())) {
-            return $this->refus();
-        }
-
-        $compte = User::query()->where('google_subject', $identite->getId())
-            ->whereNotNull('email_verified_at')->where('email', Str::lower(trim($identite->getEmail())))->first();
+        $compte = $identite instanceof Identite ? $comptes->retrouver($identite) : null;
         if (! $compte) {
             return $this->refus();
         }

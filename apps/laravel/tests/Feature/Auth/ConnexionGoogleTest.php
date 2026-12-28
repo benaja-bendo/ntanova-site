@@ -11,7 +11,7 @@ use Tests\Fixtures\SourceSupabaseDeTest as Source;
 function simulerGoogle(string $sujet, string $email, bool $verifie = true): void
 {
     Http::preventStrayRequests();
-    config(['services.google.enabled' => true]);
+    config(['services.google.enabled' => true, 'services.google.client_id' => 'fictif', 'services.google.client_secret' => 'fictif']);
     Socialite::fake('google', (new Identite)->setRaw(['sub' => $sujet, 'email_verified' => $verifie])->map(['id' => $sujet, 'email' => $email]));
 }
 
@@ -104,4 +104,96 @@ test('un compte sans mot de passe apprend comment en choisir un, sans qu’un co
     $this->actingAs($user)->get(route('mon-compte.profil'))->assertOk()
         ->assertSee('déconnectez-vous')->assertSee('Mot de passe oublié')->assertDontSee('lien de récupération envoyé');
     Notification::assertNothingSent();
+});
+
+function activerEssaiGoogle(): void
+{
+    config([
+        'espaces.demonstration' => true, 'annuaire.indexable' => false, 'mail.default' => 'array',
+        'services.google.test_email' => 'pilote@exemple.test',
+    ]);
+}
+
+test('la démo Google est fermée si ses protections ou ses clés manquent', function (string $cle, mixed $valeur) {
+    activerEssaiGoogle();
+    simulerGoogle('essai', 'pilote@exemple.test');
+    config([$cle => $valeur]);
+    $this->get(route('login'))->assertDontSee('Continuer avec Google')->assertSee('Mot de passe');
+    $this->get(route('google.depart'))->assertNotFound();
+    $this->get(route('google.retour'))->assertNotFound();
+    $this->assertGuest();
+})->with([
+    ['services.google.client_secret', ''], ['services.google.client_id', null],
+    ['services.google.test_email', ''], ['services.google.test_email', '*'],
+    ['annuaire.indexable', true], ['mail.default', 'smtp'],
+]);
+
+test('l’essai autorisé reprend sa destination avec le même profil fictif sans rôle ni adresse Google', function () {
+    Notification::fake();
+    activerEssaiGoogle();
+    $adresse = 'pilote@exemple.test';
+    $ancien = User::factory()->create(['email' => $adresse]);
+    simulerGoogle('google-prive', $adresse);
+    $this->get(route('mon-compte.espaces'))->assertRedirect(route('login'));
+    $this->get(route('login'))->assertSee('Continuer avec Google')->assertSee('Sur invitation')->assertDontSee($adresse);
+    $this->get(route('google.retour'))->assertRedirect(route('mon-compte.espaces'));
+    $pilote = User::whereNot('id', $ancien->id)->sole();
+    $this->assertAuthenticatedAs($pilote);
+    expect($pilote->email)->not->toBe($adresse)->toEndWith('@exemple.test')
+        ->and($pilote->google_subject)->toStartWith('essai:')->not->toContain('google-prive')
+        ->and($pilote->password)->toBeNull()->and($pilote->roles)->toHaveCount(0)
+        ->and($ancien->refresh()->google_subject)->toBeNull();
+    $this->get(route('mon-compte.profil'))->assertOk()->assertDontSee($adresse)->assertDontSeeText('Mot de passe oublié');
+    $this->post(route('logout'));
+    simulerGoogle('google-prive', 'Pilote@exemple.test');
+    $this->get(route('google.retour'))->assertRedirect(route('mon-compte'));
+    $this->assertAuthenticatedAs($pilote);
+    $this->assertDatabaseCount('users', 2);
+    Notification::assertNothingSent();
+});
+
+test('la démo refuse toute autre identité, même déjà liée, et tout e-mail non confirmé', function (string $adresse, bool $verifie) {
+    activerEssaiGoogle();
+    User::factory()->create(['email' => $adresse, 'google_subject' => 'sujet']);
+    simulerGoogle('sujet', $adresse, $verifie);
+    $this->get(route('google.retour'))->assertSessionHasErrors('google');
+    $this->assertGuest();
+    $this->assertDatabaseCount('users', 1);
+})->with([['intrus@exemple.test', true], ['pilote@exemple.test', false]]);
+
+test('un profil de démonstration modifié ne peut plus servir à l’essai', function () {
+    activerEssaiGoogle();
+    simulerGoogle('visiteur', 'pilote@exemple.test');
+    $this->get(route('google.retour'))->assertRedirect(route('mon-compte'));
+    $this->post(route('logout'));
+    User::sole()->update(['password' => 'un-mot-de-passe-de-test']);
+    $this->get(route('google.retour'))->assertSessionHasErrors('google');
+    $this->assertGuest();
+});
+
+test('une nouvelle inscription Google nécessite un choix explicite et une adresse gérée par Google', function (bool $ouvert, string $adresse, bool $accepte) {
+    config(['services.google.registration' => $ouvert]);
+    simulerGoogle('nouveau-visiteur', $adresse);
+    if ($accepte) {
+        $this->get(route('register'))->assertSee('Continuer avec Google');
+        $this->get(route('google.retour'))->assertRedirect(route('mon-compte'));
+        $compte = User::sole();
+        $this->assertAuthenticatedAs($compte);
+        expect($compte->hasVerifiedEmail())->toBeTrue()
+            ->and($compte->roles)->toHaveCount(0)->and($compte->password)->toBeNull();
+    } else {
+        $this->get(route('google.retour'))->assertSessionHasErrors('google');
+        $this->assertGuest();
+        $this->assertDatabaseCount('users', 0);
+    }
+})->with([[true, 'exemple-fictif@gmail.com', true], [false, 'exemple-fictif@gmail.com', false], [true, 'autre@exemple.test', false]]);
+
+test('l’inscription Google ne prend pas la place d’un compte classique', function () {
+    config(['services.google.registration' => true]);
+    $classique = User::factory()->create(['email' => 'exemple-fictif@gmail.com']);
+    simulerGoogle('nouveau-visiteur', $classique->email);
+    $this->get(route('google.retour'))->assertSessionHasErrors('google');
+    $this->assertGuest();
+    expect($classique->refresh()->google_subject)->toBeNull();
+    $this->assertDatabaseCount('users', 1);
 });

@@ -50,6 +50,20 @@
     .acces-tete { position: static; }
     .acces-tete img { position: absolute; left: 0; top: clamp(3rem,7vw,6.5rem); width: min(42%,30rem); }
 }
+/* Garder la connexion classique à portée, même au retour d’une question. */
+.acces-entree { padding-block-start: 1rem; }
+.acces-entree .acces-tete img { width: 4rem; }
+.acces-entree > p, .acces-entree .acces-contexte, .acces-entree form, .acces-entree .acces-google,
+.acces-entree form > label:not(.acces-case), .acces-entree form .bouton { margin-top: .65rem; }
+.acces-entree .acces-note, .acces-entree .acces-contexte { padding: .55rem .8rem; font-size: .9rem; }
+.acces-entree .acces-contexte p, .acces-entree .acces-google + .note { font-size: .9rem; }
+.acces-entree .acces-oubli { margin-top: 0; }
+.acces-entree .acces-case { padding-block: .2rem; }
+@media (min-width: 61.01rem) {
+    .acces-entree { padding-block-start: 2rem; }
+    .acces-entree .acces-tete img { width: min(42%,30rem); }
+    .acces-entree .acces-tete h1 { font-size: 2.85rem; }
+}
 @media (hover: hover) {
     .acces-google:hover { background: #f7f8f8; }
     .vitrine .acces-page .bouton:hover { background: #0d5a49; }

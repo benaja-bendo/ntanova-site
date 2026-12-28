@@ -28,7 +28,7 @@ it('dit pourquoi un compte est demandé et ramène à la même question après l
 
     $this->get($this->question)->assertRedirect(route('login'));
     $this->get(route('login'))->assertOk()
-        ->assertSeeTextInOrder(['Les Palmiers fictifs', 'Anglais · Débutants du soir', $explication, 'Créer un compte', 'J’ai déjà un compte', 'Se connecter'])
+        ->assertSeeTextInOrder(['Les Palmiers fictifs', 'Anglais · Débutants du soir', $explication, 'Adresse e-mail', 'Se connecter', 'Créer un compte', 'Revenir à la page de l’école'])
         ->assertSee('name="password"', false);
     $this->get(route('register'))->assertOk()
         ->assertSeeText(['Les Palmiers fictifs', 'Anglais · Débutants du soir', $explication]);

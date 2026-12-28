@@ -7,6 +7,9 @@
     @if (App\Support\Demonstration::active())
         <p class="acces-note"><strong>Démonstration</strong> · Utilisez uniquement des informations fictives : un nom inventé et une adresse en <strong>@exemple.test</strong>.@unless (App\Support\Demonstration::courrielsPartent()) Ce site d’essai n’envoie aucun e-mail : un nouveau compte y restera en attente de confirmation.@endunless</p>
     @endif
+    @if (App\Actions\Fortify\CompteGoogle::inscription() || config('espaces.demonstration'))
+        <x-acces.google/>
+    @endif
     <form method="POST" action="{{ route('register.store') }}" data-sans-garde>
         @csrf
         <x-acces.champ nom="name" libelle="Nom" :valeur="old('name')" autofocus autocomplete="name"/>

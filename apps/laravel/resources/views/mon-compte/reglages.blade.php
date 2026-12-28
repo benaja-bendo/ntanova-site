@@ -50,7 +50,11 @@
             <button type="submit">Envoyer le lien de confirmation</button>
         </form>
     @else
-        <p>Vous entrez avec Google, sans mot de passe. Pour changer d’adresse, il faut d’abord un mot de passe : déconnectez-vous, puis choisissez « Mot de passe oublié ? » sur la page de connexion.</p>
+        @if (config('espaces.demonstration') && ! App\Support\Demonstration::courrielsPartent())
+            <p>Votre profil de test affiche une adresse fictive. Votre adresse Google reste privée.</p>
+        @else
+            <p>Vous entrez avec Google, sans mot de passe. Pour changer d’adresse, il faut d’abord un mot de passe : déconnectez-vous, puis choisissez « Mot de passe oublié ? » sur la page de connexion.</p>
+        @endif
     @endif
 </details>
 <details class="dossier" name="reglages-compte" id="reglage-mot-de-passe" @if ($ouvert === 'mot-de-passe') open @endif>
@@ -71,6 +75,10 @@
             <button type="submit">Changer mon mot de passe</button>
         </form>
     @else
-        <p>Vous entrez avec Google : rien n’est à faire, vous pouvez continuer ainsi. Pour avoir aussi un mot de passe, déconnectez-vous, puis choisissez « Mot de passe oublié ? » sur la page de connexion.</p>
+        @if (config('espaces.demonstration') && ! App\Support\Demonstration::courrielsPartent())
+            <p>Vous entrez avec Google. Aucun e-mail de création de mot de passe ne part de ce site de test.</p>
+        @else
+            <p>Vous entrez avec Google : rien n’est à faire, vous pouvez continuer ainsi. Pour avoir aussi un mot de passe, déconnectez-vous, puis choisissez « Mot de passe oublié ? » sur la page de connexion.</p>
+        @endif
     @endif
 </details>
