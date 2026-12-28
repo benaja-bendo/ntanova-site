@@ -19,18 +19,21 @@ async function ouvrir(profil, compte, taille = ecran) {
 }
 async function verifierFonctions(profil) {
   const p = await ouvrir(profil, 'seconde');
-  assert.match(await texte(p), /Choisir une fonction/);
+  assert.match(await texte(p), /Choisir un accès/);
   assert.doesNotMatch(await texte(p), /Changer d’établissement/);
   await p.locator('.choix').filter({ hasText: 'Étudiant' }).click();
   assert.match(await texte(p), /Charlie du groupe A/);
   assert.doesNotMatch(await texte(p), /Éli du groupe A|Attestation réservée/);
-  await lien(p, 'Changer de fonction').click();
+  await lien(p, 'Changer d’accès').click();
   await p.locator('.choix').filter({ hasText: 'Gestionnaire' }).click();
-  assert.match(await texte(p), /Gestionnaire de page · Rive/);
+  assert.match(await texte(p), /Rive\s\(Brazzaville\)\s·\snº\s458202/);
+  assert.match(await texte(p), /Gestionnaire de page/);
   assert.doesNotMatch(await texte(p), /Éli du groupe A|Jardins|Direction/);
   const page = await ouvrir(profil, 'page', ecran === bureau ? tel : bureau);
   assert.match(await texte(page), /Responsable de page/);
-  assert.doesNotMatch(await texte(page), /Choisir|Changer de fonction|Inviter/);
+  // Une seule fonction : on arrive sur l’école, sans écran de choix.
+  assert.equal(new URL(page.url()).pathname, '/458201');
+  assert.doesNotMatch(await texte(page), /Choisir un accès|Changer d’accès|Inviter/);
   console.log(
     'C · fonction unique directe, deux fonctions dans une même école, périmètres séparés.',
   );
@@ -52,7 +55,7 @@ async function verifierScolarite(profil) {
     await texte(parent),
     /Attestation réservée|Télécharger|Groupe A|Élève témoin/,
   );
-  await parent.locator('.choix').filter({ hasText: 'Un résultat' }).click();
+  await lien(parent, 'Une note a été publiée').click();
   assert.match(await texte(parent), /14/);
   const ancien = await ouvrir(profil, 'ancien', ecran === bureau ? tel : bureau);
   assert.match(await texte(ancien), /Attestation de fin d’année/);
@@ -74,20 +77,26 @@ async function verifierScolarite(profil) {
     'C · professeur, étudiant, parent limité aux résultats et ancien étudiant · sept accès croisés refusés.',
   );
 }
+export async function ouvrirInvitation(p) {
+  await p.getByRole('link', { name: 'Équipe', exact: true }).click();
+  await lien(p, 'Inviter une personne').click();
+}
 export async function inviter(p, email) {
-  await lien(p, 'Inviter un gestionnaire de page').click();
+  await ouvrirInvitation(p);
+  await p.getByRole('radio', { name: /^Tenir la page Proposer/ }).check();
   await p.locator('#email').fill(email);
-  await p.locator('#campus_id').selectOption({ label: 'École des Pirogues · Jardins' });
+  await p.locator('#campus_id').selectOption({ label: 'Jardins (Brazzaville)' });
   await largeur(p);
   await p.getByRole('button', { name: 'Envoyer l’invitation' }).click();
-  await p.getByText(/Invitation créée/).waitFor();
+  await p.getByText(/Invitation envoyée à/).waitFor();
 }
 export async function accepter(p) {
   await p.goto(site + '/mon-compte');
   await p.getByRole('button', { name: 'Accepter', exact: true }).click();
   await p.getByText(/Invitation acceptée/).waitFor();
   await p.goto(racine);
-  assert.match(await texte(p), /Gestionnaire de page · Jardins/);
+  assert.match(await texte(p), /Jardins\s\(Brazzaville\)\s·\snº\s458201/);
+  assert.match(await texte(p), /Gestionnaire de page/);
   assert.doesNotMatch(await texte(p), /Inviter|Rive/);
 }
 async function verifierOnglets(profil) {
@@ -105,8 +114,10 @@ async function verifierOnglets(profil) {
     'rgb(0, 0, 0)',
   );
   assert.match(await texte(direction), /Directeur · Tout l’établissement/);
-  assert.match(await texte(gestion), /Gestionnaire de page · Ateliers/);
+  assert.match(await texte(gestion), /Ateliers\s\(Pointe-Noire\)\s·\snº\s458204/);
+  assert.match(await texte(gestion), /Gestionnaire de page/);
   assert.doesNotMatch(await texte(gestion), /Inviter|Équipe|Jardins · Essai/);
+  assert.equal(await gestion.getByRole('link', { name: 'Équipe', exact: true }).count(), 0);
   await gestion.setViewportSize(tel);
   await largeur(gestion);
   const collegue = await (await profil()).newPage();
@@ -117,25 +128,34 @@ async function verifierOnglets(profil) {
     email,
     randomBytes(18).toString('hex') + 'Aa!',
   );
-  const id = new URL(gestion.url()).pathname.split('/').at(-1);
-  const invitation = await lien(direction, 'Inviter un gestionnaire de page').getAttribute('href');
-  await direction.goto(invitation);
+  // Le mandat de gestion d’Alex dans l’autre école, glissé dans l’invitation de sa direction.
+  const id = sql(
+    "select m.id from school_memberships m join users u on u.id=m.user_id where u.email='alex@exemple.test' and m.role<>'directeur'",
+  );
+  await ouvrirInvitation(direction);
+  const invitation = direction.url();
   const avant = sql('select count(*) from school_invitations');
-  const faux = new URL(invitation);
-  faux.searchParams.set('mandat', id);
-  const r = await appel(direction, faux.href, {
+  const envoi = {
     email,
-    campus_id: await direction.locator('#campus_id').inputValue(),
+    modele: 'page',
+    campus_id: await direction.locator('#campus_id option').nth(1).getAttribute('value'),
     _token: await direction.locator('form:has(#campus_id) input[name=_token]').inputValue(),
-  });
-  assert.equal(r.statut, 403);
-  assert.equal(sql('select count(*) from school_invitations'), avant);
+  };
+  for (const [adresse, refus] of [
+    [invitation + '?mandat=' + id, 404],
+    [ecole + '/mon-ecole/invitations?mandat=' + id, 403],
+  ]) {
+    const r = await appel(direction, adresse, envoi);
+    assert.equal(r.statut, refus);
+    assert.equal(sql('select count(*) from school_invitations'), avant);
+  }
+  await direction.getByRole('link', { name: 'Accueil', exact: true }).click();
   await gestion.reload();
-  await direction.goBack();
   await inviter(direction, email);
   await accepter(collegue);
   await gestion.reload();
-  assert.match(await texte(gestion), /Gestionnaire de page · Ateliers/);
+  assert.match(await texte(gestion), /Ateliers\s\(Pointe-Noire\)\s·\snº\s458204/);
+  assert.match(await texte(gestion), /Gestionnaire de page/);
   await lien(gestion, 'Changer d’établissement').click();
   await lieu(gestion, 'Pirogues').click();
   assert.match(await texte(gestion), /Directeur/);
@@ -155,8 +175,11 @@ async function retrait(profil) {
   });
   assert.equal((await visiteur.goto(chemin)).status(), 404);
   await p.reload();
-  assert.match(await texte(p), /Directeur · Marché/);
-  await lien(p, 'Gérer l’équipe').click();
+  // La page retirée n’est plus proposée à la lecture ; la direction garde son école et son équipe.
+  assert.match(await texte(p), /Marché\s\(Brazzaville\)/);
+  assert.match(await texte(p), /Directeur/);
+  assert.equal(await p.getByRole('link', { name: 'Voir ma page', exact: true }).count(), 0);
+  await p.getByRole('link', { name: 'Équipe', exact: true }).click();
   assert.match(await texte(p), /Directeur · Marché/);
   console.log(
     'C · ' +
@@ -168,7 +191,7 @@ async function retrait(profil) {
 export async function verifierSaisieGardee(profil) {
   const p = await ouvrir(profil, 'alex');
   await lieu(p, 'Pirogues').click();
-  await lien(p, 'Inviter un gestionnaire de page').click();
+  await ouvrirInvitation(p);
   await p.locator('#email').fill('saisie.gardee@exemple.test');
   const visibilite = (masquee) =>
     p.evaluate((cache) => {

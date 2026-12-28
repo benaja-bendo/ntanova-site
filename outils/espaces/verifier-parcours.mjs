@@ -9,6 +9,7 @@ import {
   remplirConnexion,
   entree,
   largeur,
+  sortir,
 } from './chrome.mjs';
 import { bouton, lien, pret } from './terrain.mjs';
 import { capture, verrou } from './telephone.mjs';
@@ -33,13 +34,14 @@ async function depuisLaFiche(profil, taille) {
   await choix(p, 'École des Pirogues').click();
   assert.equal(new URL(p.url()).origin, ecole);
   await p.getByText('Directeur · Tout l’établissement', { exact: true }).waitFor();
-  await lien(p, 'Gérer l’équipe').waitFor();
+  await lien(p, 'Équipe').waitFor();
   await etape('direction');
   const prive = p.url();
   await lien(p, 'Changer d’établissement').click();
   await choix(p, 'Complexe scolaire').click();
-  await p.getByText('Gestionnaire de page · Ateliers', { exact: true }).waitFor();
-  assert.equal(await lien(p, 'Gérer l’équipe').count(), 0);
+  await p.getByText(/Ateliers\s\(Pointe-Noire\)\s·\snº\s458204/).waitFor();
+  await p.getByText('Gestionnaire de page', { exact: true }).waitFor();
+  assert.equal(await lien(p, 'Équipe').count(), 0);
   await etape('gestion');
   await lien(p, 'Mon compte').click();
   await lien(p, 'Espace relais').click();
@@ -52,10 +54,10 @@ async function depuisLaFiche(profil, taille) {
   await p.getByRole('link', { name: /Mon compte personnel/ }).click();
   const perso = await retour;
   await perso.waitForURL(site + '/mon-compte');
-  await perso.getByText('Alex Atelier', { exact: true }).waitFor();
+  await perso.getByRole('heading', { name: 'Bonjour, Alex Atelier' }).waitFor();
   await largeur(perso);
   assert.equal(motsDePasse, 1);
-  await bouton(perso, 'Se déconnecter').click();
+  await sortir(perso);
   await perso.waitForURL(site + '/');
   // Le verrou local ramène le routeur sur l’accueil avant le rechargement.
   await verrou(p).waitFor();

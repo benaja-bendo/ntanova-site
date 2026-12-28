@@ -17,7 +17,9 @@ async function mesurer(p, nom) {
       ...performance.getEntriesByType('navigation'),
       ...performance.getEntriesByType('resource'),
     ];
-    return entrees.reduce((s, e) => s + e.decodedBodySize, 0);
+    // Le budget porte sur ce qui est servi, compressé, comme dans verifier-annuaire.
+    // Sans script, le navigateur charge aussi les images différées : elles comptent ici.
+    return entrees.reduce((s, e) => s + e.encodedBodySize, 0);
   });
   assert.ok(octets > 0 && octets < 200000, 'Poids de la page publique ' + nom);
   await largeur(p);
@@ -39,7 +41,12 @@ async function visite(p) {
   await Promise.all([p.waitForURL(/ville=/), bouton(p, 'Appliquer').click()]);
   assert.equal(await p.locator('article').count(), 2);
   await largeur(p);
-  await p.locator('article a').filter({ hasText: '458201' }).click();
+  // Trois homonymes : le numéro est écrit sur chaque carte, le lien porte le nom de l’école.
+  await p
+    .getByRole('article')
+    .filter({ hasText: '458201' })
+    .getByRole('link', { name: 'École des Pirogues', exact: true })
+    .click();
   assert.equal(p.url(), long);
   const fiche = await mesurer(p, 'fiche');
   console.log(
@@ -49,7 +56,7 @@ async function visite(p) {
       liste +
       ' octets, fiche ' +
       fiche +
-      ' octets, ressources décompressées comprises.',
+      ' octets servis.',
   );
   assert.equal(await p.locator('#lien-partage').inputValue(), court);
   await largeur(p);
@@ -125,18 +132,19 @@ export async function verifierPublic() {
     const autre = await (await profil(bureau, { javaScriptEnabled: false })).newPage();
     await visite(p);
     await visite(autre);
-    await p.addInitScript(() =>
+    await p.addInitScript(() => {
+      // Sans partage natif, un appui sur « Partager » copie le lien court (le natif : verifier-fiche).
+      Object.defineProperty(navigator, 'share', { value: undefined });
       Object.defineProperty(navigator, 'clipboard', {
         value: {
           writeText: async (texte) => {
             document.body.dataset.copie = texte;
           },
         },
-      }),
-    );
+      });
+    });
     await p.goto(court);
-    await p.locator('details.partage summary').click();
-    await bouton(p, 'Copier le lien').click();
+    await p.getByLabel('Partager la page').click();
     await p.getByText('Lien copié.').waitFor();
     assert.equal(await p.locator('body').getAttribute('data-copie'), court);
     await p.setViewportSize(ecran);

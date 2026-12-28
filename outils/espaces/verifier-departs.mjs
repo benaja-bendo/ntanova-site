@@ -17,14 +17,14 @@ async function capture(p, nom) {
 async function equipe(p) {
   await p.goto(ecole + '/');
   await choix(p, 'Pirogues').click();
-  await lien(p, 'Gérer l’équipe').click();
+  await p.getByRole('link', { name: 'Équipe', exact: true }).click();
 }
 export async function modifier(p, personne, geste) {
   const membre = p.locator('article').filter({ hasText: personne });
   await membre.locator('summary').click();
-  await membre.locator('textarea').fill('Essai fictif de la direction');
+  await membre.getByRole('textbox').fill('Essai fictif de la direction');
   await membre.locator('button[value="' + geste + '"]').click();
-  await p.getByText('Attribution mise à jour.').waitFor();
+  await p.getByText(geste === 'suspendre' ? /Accès mis en pause/ : /Accès rouvert/).waitFor();
 }
 async function suspension(profil, alex) {
   const autre = await profil();
@@ -33,12 +33,14 @@ async function suspension(profil, alex) {
   const etudes = await autre.newPage();
   await etudes.goto(ecole + '/');
   await choix(etudes, 'Étudiant').click();
-  await choix(gestion, 'Gestionnaire').click();
+  await choix(gestion, 'Gestionnaire de page').click();
   await capture(gestion, 'p07-gestion');
-  await choix(gestion, 'Horaires').click();
+  await gestion.getByRole('link', { name: 'Gérer ma page' }).first().click();
+  await gestion.getByRole('link', { name: 'Cycles, langues et horaires' }).click();
+  await lien(gestion, 'Changer les horaires').click();
   await gestion.locator('input[value=journee]').uncheck();
   await gestion.locator('input[value=matin]').check();
-  await bouton(gestion, 'Vérifier avant l’envoi').click();
+  await bouton(gestion, 'Voir le résumé').click();
   const soumettre = bouton(gestion, 'Envoyer à NTanova');
   await soumettre.waitFor();
   const total = sql('select count(*) from page_proposals');
@@ -50,16 +52,16 @@ async function suspension(profil, alex) {
     );
     await soumettre.click();
     assert.equal((await ancienne).status(), 404);
-    assert.match(await texte(gestion), /Cette autorisation est suspendue/);
+    assert.match(await texte(gestion), /Votre accès à cette école est en pause/);
     assert.doesNotMatch(await texte(gestion), /Pirogues|Horaires|Rive/);
     assert.equal(sql('select count(*) from page_proposals'), total);
     await capture(gestion, 'p07-suspension');
     await etudes.reload();
     assert.match(await texte(etudes), /Charlie du groupe A/);
-    assert.doesNotMatch(await texte(etudes), /Changer de fonction/);
+    assert.doesNotMatch(await texte(etudes), /Changer d’accès/);
     await capture(etudes, 'p07-etudiant');
     await gestion.goto(compte);
-    assert.match(await texte(gestion), /fonctions sont suspendues/);
+    assert.match(await texte(gestion), /Un ou plusieurs de vos accès sont en pause/);
     await gestion.goto(ecole + '/');
     assert.equal(gestion.url(), etudes.url());
     console.log(
@@ -109,7 +111,11 @@ export async function verifierDeparts() {
     const p = await (await profil()).newPage();
     await administrer(p, { defi: true });
     await largeur(p);
-    assert.match(await texte(p), /Accès de l’équipe/);
+    // L’administration s’ouvre sur ce qui attend ; l’accès de l’équipe a sa page.
+    assert.match(await texte(p), /À traiter/);
+    await p.goto(site + '/admin/fonctions');
+    assert.match(await texte(p), /Équipe NTanova/);
+    assert.match(await texte(p), /Qui entre dans l’administration/);
     const alex = await (await profil()).newPage();
     await entree(alex, 'alex', ecole + '/');
     assert.equal((await alex.goto(site + '/admin')).status(), 403);
