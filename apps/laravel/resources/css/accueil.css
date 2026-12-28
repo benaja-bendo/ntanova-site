@@ -6,7 +6,7 @@
 .ville-dessinee svg { color: var(--marque-appuyee); }
 .ville-dessinee img { width: 56%; max-width: 15rem; margin-left: -1.7rem; flex-shrink: 0; align-self: flex-end; height: auto; }
 .ville-dessinee[data-ville=pointe-noire] { background: var(--vert-pale); }
-.repertoire { padding-block: .5rem 2.5rem; }
+.repertoire { padding-block: 1.25rem 2.5rem; }
 .repertoire h1 { margin-block: .5rem 1rem; }
 .repertoire .villes-dessinees { margin-top: 2rem; }
 .repertoire .villes-dessinees > section { background: transparent; }

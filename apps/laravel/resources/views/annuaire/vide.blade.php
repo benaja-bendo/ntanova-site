@@ -22,7 +22,7 @@
                 <li><a href="{{ $piste['lien'] }}">{{ $piste['libelle'] }} <span>{{ $piste['total'] }} {{ $piste['total']>1 ? 'résultats' : 'résultat' }}</span><x-public.icone nom="chevron"/></a></li>
             @endforeach
             @foreach($villes as $ville)
-                <li><a href="{{ $ville['lien'] }}">{{ $ville['nom'] }} <span>{{ $ville['total'] }} {{ $ville['total']>1 ? 'pages' : 'page' }}</span><x-public.icone nom="chevron"/></a></li>
+                <li><a href="{{ $ville['lien'] }}">{{ $ville['nom'] }} <span>{{ $ville['total'] }} {{ $ville['total']>1 ? 'fiches' : 'fiche' }}</span><x-public.icone nom="chevron"/></a></li>
             @endforeach
         </ul>
     @endif

@@ -23,7 +23,8 @@ it('donne dès l’accueil les deux entrées de recherche et les lieux publiés,
     expect($page->headers->getCookies())->toBeEmpty()
         ->and(DB::getQueryLog())->toHaveCount(3);
     $this->get('/villes/')->assertOk()->assertSee('/ecoles/brazzaville/ouenze/');
-    $this->get('/ecoles/brazzaville/ouenze/')->assertOk()->assertSee('700004')->assertDontSee('700002');
+    $this->get('/ecoles/brazzaville/ouenze/')->assertOk()->assertSee('700004')->assertDontSee('700002')
+        ->assertSee('data-origine="'.url('/ecoles/brazzaville/ouenze').'/"', false);
     $site->forceFill(['publication' => Publication::Retiree, 'retired_at' => now()])->save();
     $this->get('/')->assertOk()->assertDontSee('/ecoles/brazzaville/');
     $this->get('/villes/')->assertOk()->assertDontSee('Ouenzé');
@@ -39,7 +40,7 @@ it('conserve le slug officiel du quartier et différencie un secteur sans fiche 
             'slug' => $slug, 'path' => $chemin, 'kind' => 'localite', 'country_code' => 'CG']);
     }
     $url = '/ecoles/ouesso/secteur-un/le-port/';
-    $this->get($url)->assertOk()->assertSee('Aucune page publiée ici')->assertSee('noindex')->assertSee('Brazzaville');
+    $this->get($url)->assertOk()->assertSee('Aucune fiche publiée ici')->assertSee('noindex')->assertSee('Brazzaville');
     $this->get('/ecoles/ouesso/secteur-un/absent/')->assertNotFound();
     Campus::factory()->publiee()->create(['city' => 'Ouesso', 'district' => 'Secteur un', 'public_slug' => 'unique', 'public_number' => 710002, 'division_id' => $parent->id]);
     $this->get('/ecoles/ouesso/')->assertOk()->assertSee('Secteur un')->assertSee('710002');
@@ -63,3 +64,11 @@ it('redirige en un saut les adresses historiques, sans copier de paramètre priv
     ['/cartes/congo/pointe-noire/tie-tie/centre/', '/ecoles/pointe-noire/tie-tie/'],
     ['/ecoles/ecole-les-tourterelles-700001/photos/', '/ecoles/ecole-les-tourterelles-700001/#photos'],
 ]);
+
+it('dit ce que ses compteurs ne comptent pas, et distingue deux sites du même nom', function () {
+    $this->get('/villes/')->assertOk()->assertSee('class="vitrine"', false)->assertDontSeeText('pas encore sa ville');
+    Campus::factory()->publiee()->create(['city' => null, 'district' => null, 'public_slug' => 'sans-ville', 'public_number' => 710003, 'division_id' => null]);
+    $this->get('/villes/')->assertOk()->assertSeeText('1 fiche n’indique pas encore sa ville');
+    $this->get('/ecoles/')->assertOk()->assertSee('aria-describedby="ou-700001 numero-700001"', false)
+        ->assertSee('id="ou-700001"', false)->assertSee('id="numero-700001"', false);
+});

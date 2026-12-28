@@ -209,7 +209,7 @@ it('donne sur une page vide des pistes qui mènent à des écoles', function (ar
         }
     }
 })->with([
-    'mot inconnu : les villes' => [['q' => 'xyzabc'], ['Brazzaville 3 pages', 'Pointe-Noire 2 pages', 'Ouesso 1 page']],
+    'mot inconnu : les villes' => [['q' => 'xyzabc'], ['Brazzaville 3 fiches', 'Pointe-Noire 2 fiches', 'Ouesso 1 fiche']],
     'mot inconnu avec un lieu : la même ville' => [['q' => 'xyzabc', 'ou' => 'Brazaville'], ['Voir les écoles · Brazzaville 3 résultats']],
     'formation absente de cette ville' => [['q' => 'menuisrie', 'ou' => 'Moungali'], ['Voir les écoles · Moungali 1 résultat', 'Chercher « menuiserie » à Ouesso 1 résultat']],
     'filtre qui cache la bonne réponse' => [['q' => 'menuisrie', 'niveau' => 'S'], ['Chercher « menuiserie » sans les filtres 1 résultat']],

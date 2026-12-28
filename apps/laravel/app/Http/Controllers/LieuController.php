@@ -18,8 +18,10 @@ final class LieuController extends Controller
     {
         $lieux = $localites->tous();
         $villes = $localites->villes($lieux);
+        // Une fiche publiée sans ville connue n'entre dans aucun compteur ci-dessous : la page le dit.
+        $sansVille = Campus::query()->publiques()->count() - array_sum(array_column($villes, 'total'));
 
-        return view('villes', compact('lieux', 'villes'));
+        return view('villes', compact('lieux', 'villes', 'sansVille'));
     }
 
     public function voir(Request $request, string $chemin, LieuxPublics $localites, ChercherSites $recherche, NiveauDePage $calcul): View|RedirectResponse

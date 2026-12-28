@@ -17,8 +17,8 @@
         <x-public.embleme :type="$embleme"/>
     @endif
     <div class="ligne-corps">
-        <h3><a href="{{ $url }}">{{ $site->institution->name }}</a></h3>
-        @if($localite)<p class="ligne-lieu"><x-public.icone nom="lieu"/>{{ $localite }}</p>@endif
+        <h3><a href="{{ $url }}" aria-describedby="ou-{{ $site->public_number }} numero-{{ $site->public_number }}">{{ $site->institution->name }}</a></h3>
+        @if($localite)<p class="ligne-lieu" id="ou-{{ $site->public_number }}"><x-public.icone nom="lieu"/>{{ $localite }}</p>@endif
         @if($criteres->texte->classe)
             <a class="cours-public" href="{{ $lien }}">Primaire · {{ strtoupper($criteres->texte->classe) }}<x-public.icone nom="chevron"/></a>
         @elseif($site->cours)
@@ -46,7 +46,7 @@
             <x-niveau :niveau="$mention"/>
             @if($mention === NiveauPage::Vue && $site->surveyed_at)<span>{{ Enseignement::date($site->surveyed_at) }}</span>@endif
             <span @class(['a-preciser' => ! $situe])>{{ $precision['texte'] }}</span>
-            <span>nº {{ $site->public_number }}</span>
+            <span id="numero-{{ $site->public_number }}">nº {{ $site->public_number }}</span>
         </p>
     </div>
     @if($situe && $origine)
