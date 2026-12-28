@@ -53,7 +53,7 @@
         <img width="220" height="148" src="/build/assets/signalement.svg" alt="" loading="lazy">
         <h2>Il manque une école dans l’annuaire ?</h2>
         <p>Indiquez son nom, sa ville et un repère pour nous aider à la retrouver.</p>
-        <a class="bouton" href="/contribuer/?type=manque">Signaler une école <x-public.icone nom="fleche"/></a>
+        <a class="bouton" href="/contribuer/?type=manque&amp;depuis=accueil">Signaler une école <x-public.icone nom="fleche"/></a>
     </section>
     <section class="sources-accueil">
         <div class="cadre">

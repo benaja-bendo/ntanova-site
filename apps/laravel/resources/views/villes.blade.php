@@ -28,6 +28,6 @@
         @if($sansVille > 0)
             <p>{{ $sansVille === 1 ? '1 fiche n’indique pas encore sa ville' : $sansVille.' fiches n’indiquent pas encore leur ville' }}. <a href="/ecoles/">Voir tout l’annuaire</a></p>
         @endif
-        <p>Votre localité manque&nbsp;? <a href="/contribuer/?type=manque">Signalez un établissement à NTanova.</a></p>
+        <p>Votre localité manque&nbsp;? <a href="/contribuer/?type=manque&amp;depuis=villes">Signalez un établissement à NTanova.</a></p>
     </div>
 </x-public.page>

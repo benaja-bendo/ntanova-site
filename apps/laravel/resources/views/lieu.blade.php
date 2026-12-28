@@ -39,7 +39,7 @@
         @endif
         <div class="suite actions">
             <a href="/methode/">D’où viennent ces informations ?</a>
-            <a href="/contribuer/?type=manque">Signaler une école absente</a>
+            <a href="/contribuer/?type=manque&amp;depuis=villes">Signaler une école absente</a>
         </div>
     </div>
 </x-public.page>

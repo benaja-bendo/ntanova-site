@@ -16,8 +16,8 @@
         <nav aria-label="Participer">
             <h2>Participer</h2>
             <a href="{{ $racine }}/pour-les-ecoles/">Pour les écoles</a>
-            <a href="{{ $racine }}/contribuer/?type=manque">Signaler une école</a>
-            <a href="{{ $racine }}/contribuer/">Contribuer</a>
+            <a href="{{ $racine }}/contribuer/?type=manque&amp;depuis=pied">Signaler une école</a>
+            <a href="{{ $racine }}/contribuer/?depuis=pied">Contribuer</a>
             <a href="{{ $racine }}/guide-relais/">Guide des relais</a>
             <a href="{{ $racine }}/donnees/">Données</a>
         </nav>
@@ -25,9 +25,9 @@
             <h2>NTanova</h2>
             <a href="{{ $racine }}/a-propos/">Qui sommes-nous ?</a>
             <a href="{{ route('mon-compte') }}">Mon compte</a>
-            <a href="{{ $racine }}/contact/">Aide et contact</a>
-            <a href="{{ $racine }}/contribuer/?type=erreur">Corriger une fiche</a>
-            <a href="{{ $racine }}/contribuer/?type=retrait">Demander un retrait</a>
+            <a href="{{ $racine }}/contact/?depuis=pied">Aide et contact</a>
+            <a href="{{ $racine }}/contribuer/?type=erreur&amp;depuis=pied">Corriger une fiche</a>
+            <a href="{{ $racine }}/contribuer/?type=retrait&amp;depuis=pied">Demander un retrait</a>
         </nav>
         <div class="mentions">
             @if(App\Support\Demonstration::active())<span>Démonstration · Données fictives</span>@endif

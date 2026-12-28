@@ -69,7 +69,7 @@
         <nav class="suite actions" aria-label="Autres démarches">
             <a href="/villes/">Villes et quartiers</a>
             <a href="/methode/">Comprendre les mentions</a>
-            <a href="/contribuer/?type=manque">Signaler une école absente</a>
+            <a href="/contribuer/?type=manque&amp;depuis=ecoles">Signaler une école absente</a>
             @if(config('espaces.hotes'))<a href="{{ route('ecole.entree') }}">Accéder à mon école</a>@endif
         </nav>
     </div>
