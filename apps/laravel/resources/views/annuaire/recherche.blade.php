@@ -9,7 +9,8 @@
                 <span>{{ $criteres->intitule() ?: 'École, formation, lieu' }}</span>
                 <strong>{{ $criteres->intitule() ? 'Modifier' : 'Chercher' }}</strong>
             </a>
-            <form id="recherche" action="{{ route('annuaire') }}/" role="search" method="get" data-recherche>
+            {{-- « autocomplete » : le navigateur ne remet pas au retour des filtres que la page n’a pas appliqués. --}}
+            <form id="recherche" action="{{ route('annuaire') }}/" role="search" method="get" autocomplete="off" data-recherche="resultats">
                 <x-public.champs :criteres="$criteres">
                     @foreach(array_unique([...array_values($filtres['ville'] ?? []),...array_values($filtres['arrondissement'] ?? [])]) as $lieu)
                         <option value="{{ $lieu }}"></option>
