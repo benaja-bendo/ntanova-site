@@ -34,9 +34,10 @@
                     <h2 id="titre-villes" tabindex="-1">Explorer par ville</h2>
                     {{-- Affiché quand les mots de la recherche réduisent les nombres. --}}
                     <p class="filtre-villes" hidden><span role="status"></span> <button type="button">Effacer le filtre</button></p>
+                    {{-- Toutes les villes sont écrites : au repos les huit premières se voient, le filtre montre aussi les suivantes. --}}
                     <div class="lieux">
-                        @foreach(array_slice($villes, 0, 8) as $ville)
-                            <a href="{{ $ville['lien'] }}" data-lieu="{{ $ville['chemin'] }}" data-ville="{{ $ville['nom'] }}" data-cle="{{ $ville['cle'] }}"><strong>{{ $ville['nom'] }}</strong>
+                        @foreach($villes as $ville)
+                            <a href="{{ $ville['lien'] }}" data-lieu="{{ $ville['chemin'] }}" data-ville="{{ $ville['nom'] }}" data-cle="{{ $ville['cle'] }}" @if($loop->index >= 8) hidden @endif><strong>{{ $ville['nom'] }}</strong>
                                 <span data-nombre>{{ $ville['total'] }} {{ $ville['total'] > 1 ? 'sites' : 'site' }}</span>
                                 <x-public.icone nom="chevron"/>
                             </a>

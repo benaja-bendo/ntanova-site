@@ -216,6 +216,57 @@ try {
   assert.equal(await page.locator('.lieux').innerText(), avant);
   reussi('villes : survol lié, filtre et effacement');
 
+  // La dernière ville de la liste, masquée au repos quand il y en a plus de huit : le filtre la montre, puis la reprend.
+  page = await ouvrir(390, 844, { hasTouch: true, isMobile: true });
+  const derniere = page.locator('.lieux a').last();
+  const cle = await derniere.getAttribute('data-cle');
+  const masquee = await derniere.isHidden();
+  const repos = await page.locator('.lieux').innerText();
+  let repondre = (route) => route.fulfill({ json: { villes: { [cle]: 1 } } });
+  await page.route('**/villes.json?*', (route) => repondre(route));
+  await page.locator('#q').fill('mots');
+  await page.locator('.filtre-villes').waitFor();
+  assert.equal(await page.locator('.lieux a:visible').count(), 1);
+  assert.ok(await derniere.isVisible(), 'la ville trouvée reste invisible');
+  assert.match(await derniere.innerText(), new RegExp((await derniere.getAttribute('data-ville')) + '\\s+1 résultat'));
+  assert.equal(new URL(await derniere.evaluate((a) => a.href)).searchParams.get('q'), 'mots');
+
+  const effacerAuClavier = page.getByRole('button', { name: 'Effacer le filtre' });
+  await effacerAuClavier.focus();
+  await page.keyboard.press('Enter');
+  await page.locator('.filtre-villes').waitFor({ state: 'hidden' });
+  assert.equal(await derniere.isHidden(), masquee);
+  assert.equal(await page.locator('.lieux').innerText(), repos);
+  assert.equal(await page.evaluate(() => document.activeElement.id), 'titre-villes');
+
+  // Une réponse en retard ne remplace pas celle des derniers mots.
+  repondre = async (route) => {
+    const ancienne = new URL(route.request().url()).searchParams.get('q') === 'ancien';
+    if (ancienne) await new Promise((fin) => setTimeout(fin, 900));
+    await route.fulfill({ json: { villes: { [cle]: ancienne ? 9 : 2 } } }).catch(() => {});
+  };
+  await page.locator('#q').fill('ancien');
+  await page.waitForTimeout(450);
+  await page.locator('#q').fill('recent');
+  await page.waitForTimeout(1200);
+  assert.match(await derniere.innerText(), /2 résultats/);
+
+  repondre = (route) => route.abort();
+  const erreurs = incidents.length;
+  await page.locator('#q').fill('sans reseau');
+  await page.locator('.filtre-villes').waitFor({ state: 'hidden' });
+  assert.equal(await page.locator('.lieux').innerText(), repos, 'sans réseau, la liste du repos revient');
+  incidents.splice(erreurs); // la panne provoquée se lit dans la console
+
+  repondre = (route) => route.fulfill({ json: { villes: { [cle]: 1 } } });
+  await page.locator('#q').fill('mots');
+  await page.locator('.filtre-villes').waitFor();
+  const cible = await derniere.evaluate((a) => a.href);
+  await derniere.focus();
+  await page.keyboard.press('Enter');
+  await page.waitForURL(cible);
+  reussi('ville au-delà de la liste : trouvée, effacée, réponse tardive, panne et clavier');
+
   for (const [largeur, hauteur] of [[320, 690], [390, 844], [768, 844], [1512, 797]]) {
     page = await ouvrir(largeur, hauteur, largeur < 800 ? { hasTouch: true, isMobile: true } : {});
     const contenu = await page.evaluate(() => document.documentElement.scrollWidth);

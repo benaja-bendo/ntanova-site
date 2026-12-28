@@ -52,3 +52,24 @@ it('répond un objet vide quand rien n’est cherché ou trouvé', function (str
 it('refuse des mots mal formés', function (string $requete) {
     $this->getJson('/villes.json?'.$requete)->assertBadRequest();
 })->with(['q[]=a', 'q='.str_repeat('a', 101)]);
+
+it('écrit toutes les villes publiées dans la page, huit visibles au repos, pour que le filtre atteigne les suivantes', function () {
+    // Huit villes de deux sites, puis une neuvième d’un seul site, sans position, seule à proposer le lycée.
+    $rang = 0;
+    foreach (range('A', 'H') as $lettre) {
+        ecoleDAccueil(743000 + ++$rang, 'Ville '.$lettre);
+        ecoleDAccueil(743000 + ++$rang, 'Ville '.$lettre);
+    }
+    ecoleDAccueil(743099, 'Ville Z', 'lycee');
+
+    $page = HTMLDocument::createFromString($this->get('/')->assertOk()->getContent(), LIBXML_NOERROR);
+    $lignes = $page->querySelectorAll('.lieux a');
+    expect($lignes)->toHaveCount(9)
+        ->and($page->querySelectorAll('.lieux a:not([hidden])'))->toHaveCount(8);
+    $neuvieme = $page->querySelector('.lieux a[data-cle="ville z"]');
+    expect($neuvieme?->hasAttribute('hidden'))->toBeTrue()
+        ->and($neuvieme->getAttribute('href'))->toBe('/ecoles/ville-z/');
+
+    $this->getJson('/villes.json?q=lycee')->assertExactJson(['villes' => ['ville z' => 1]]);
+    $this->get('/ecoles/?q=lycee&ville=Ville+Z')->assertOk()->assertSeeText('1 résultat');
+});

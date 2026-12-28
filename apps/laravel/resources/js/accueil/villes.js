@@ -31,6 +31,7 @@ if (section) {
     const carte = section.querySelector('[data-carte]');
     const initial = lieux.map((lien) => ({
         lien,
+        cache: lien.hasAttribute('hidden'),
         adresse: lien.getAttribute('href'),
         nombre: lien.querySelector('[data-nombre]')?.textContent,
         nom: lien.getAttribute('aria-label'),
@@ -44,8 +45,8 @@ if (section) {
         filtre.hidden = true;
         section.classList.remove('sans-ville');
         carte.setAttribute('href', adresseCarte);
-        for (const { lien, adresse, nombre, nom } of initial) {
-            lien.removeAttribute('hidden');
+        for (const { lien, cache, adresse, nombre, nom } of initial) {
+            lien.toggleAttribute('hidden', cache);
             lien.setAttribute('href', adresse);
             if (nombre) lien.querySelector('[data-nombre]').textContent = nombre;
             else lien.setAttribute('aria-label', nom);
