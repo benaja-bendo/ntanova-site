@@ -1,5 +1,5 @@
 <x-public.page titre="Mentions légales" description="Consultez les informations sur l’éditeur de NTanova, l’hébergement, les crédits de la carte, des illustrations et des polices, ainsi que les conditions de réutilisation."
-    :assets="['resources/css/editorial.css']">
+    vitrine :assets="['resources/css/editorial.css']">
     <article class="ed-page cadre ed-article">
         <header class="ed-entree">
             <div>

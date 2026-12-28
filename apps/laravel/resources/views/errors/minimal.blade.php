@@ -46,7 +46,7 @@
     }
     $chercher = $code === 404 && ! $espace;
 @endphp
-<x-public.page :titre="$titre" :description="$explication" :indexable="false" :canonique="false" :racine="$racine"
+<x-public.page vitrine :titre="$titre" :description="$explication" :indexable="false" :canonique="false" :racine="$racine"
     :assets="['resources/css/recherche.css','resources/css/editorial.css']">
     <div class="cadre ed-page">
         <header class="ed-entree">
@@ -63,7 +63,7 @@
                     </div>
                 @endunless
             </div>
-            <img width="220" height="196" alt="" src="/dessins/orienter-carrefour.svg">
+            <img width="270" height="180" alt="" src="/dessins/repere-fiche.svg">
         </header>
         @if($chercher)
             <form role="search" method="get" action="{{ route('annuaire') }}/">

@@ -1,4 +1,4 @@
-<x-public.page titre="Guide des relais et contributeurs" description="Comment relever une école et transmettre les informations à NTanova au Congo-Brazzaville." :indexable="false" :assets="['resources/css/editorial.css']">
+<x-public.page titre="Guide des relais et contributeurs" description="Comment relever une école et transmettre les informations à NTanova au Congo-Brazzaville." :indexable="false" vitrine :assets="['resources/css/editorial.css']">
     <div class="ed-page">
         <header class="cadre ed-entree">
             <div>

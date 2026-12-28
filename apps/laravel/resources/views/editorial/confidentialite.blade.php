@@ -1,6 +1,6 @@
 <x-public.page titre="Confidentialité et données personnelles"
     description="Découvrez ce que NTanova publie, qui reçoit vos messages et comment faire corriger ou retirer une photo, un numéro ou une fiche."
-    :assets="['resources/css/editorial.css']">
+    vitrine :assets="['resources/css/editorial.css']">
     <article class="ed-page cadre ed-article">
         <header class="ed-entree">
             <div>

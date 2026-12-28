@@ -1,6 +1,6 @@
 <x-public.page titre="À propos de NTanova, annuaire des écoles et formations au Congo"
     description="Découvrez comment NTanova aide chacun à chercher une école ou une formation en République du Congo, avec la contribution des relais et des directions."
-    :assets="['resources/css/editorial.css']">
+    vitrine :assets="['resources/css/editorial.css']">
     <div class="ed-page">
         <header class="cadre ed-entree">
             <div>

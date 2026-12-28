@@ -1,7 +1,7 @@
 @use('App\Enums\NiveauPage')
 <x-public.page titre="Fiabilité des informations sur les écoles | Notre méthode"
     description="Apprenez à lire les dates, les mentions, les tarifs et les photos d’une fiche NTanova. Découvrez comment corriger une erreur ou demander un retrait."
-    :assets="['resources/css/editorial.css']">
+    vitrine :assets="['resources/css/editorial.css']">
     <div class="ed-page">
         <header class="cadre ed-entree">
             <div>

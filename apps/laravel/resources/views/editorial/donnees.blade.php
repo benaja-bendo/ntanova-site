@@ -3,7 +3,7 @@
 
 <x-public.page titre="Données de l’annuaire des écoles du Congo-Brazzaville"
     description="Consultez le nombre de sites publiés par ville et par niveau, les dates de passage sur place et les conditions de réutilisation des données de NTanova."
-    :assets="['resources/css/editorial.css']">
+    vitrine :assets="['resources/css/editorial.css']">
     <div class="ed-page">
         <header class="cadre ed-entree">
             <div>

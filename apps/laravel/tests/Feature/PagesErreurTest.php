@@ -26,7 +26,7 @@ it('dit en français, avec un retour vers les écoles, pourquoi une page ne s’
     $page = $this->get('/_essai-erreur?retour=1')->assertStatus($code)
         ->assertSee('<html lang="fr">', false)
         ->assertSeeText($titre)->assertSeeText($suite)
-        ->assertSeeInOrder(['class="bandeau"', 'class="symbole"', 'Écoles et formations', 'S’orienter', 'Pour les écoles', 'class="menu"', 'class="pied"', 'Mentions légales'], false)
+        ->assertSeeInOrder(['class="bandeau"', 'class="symbole"', 'Écoles et formations', 'S’orienter', 'Pour les écoles', 'class="menu"', 'class="pied-accueil"', 'Notre méthode', 'Confidentialité', 'Mentions et crédits'], false)
         ->assertSee('content="noindex"', false)->assertDontSee('rel="canonical"', false)->assertDontSee('SQLSTATE')->assertDontSee('dossier privé');
     expect(($this->boutons)($page))->toHaveKey('Voir les écoles', route('annuaire').'/');
 })->with([

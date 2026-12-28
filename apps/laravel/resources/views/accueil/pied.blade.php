@@ -24,6 +24,7 @@
         <nav aria-label="NTanova">
             <h2>NTanova</h2>
             <a href="{{ $racine }}/a-propos/">Qui sommes-nous ?</a>
+            <a href="{{ $racine }}/methode/">Notre méthode</a>
             <a href="{{ route('mon-compte') }}">Mon compte</a>
             <a href="{{ $racine }}/contact/?depuis=pied">Aide et contact</a>
             <a href="{{ $racine }}/contribuer/?type=erreur&amp;depuis=pied">Corriger une fiche</a>
