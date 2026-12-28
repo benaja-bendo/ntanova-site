@@ -1,4 +1,5 @@
-// « S’orienter » en vrai : choix direct, six questions, retour, ancres, sans script, clavier et doigt.
+// « S’orienter » en vrai : choix direct, six questions, retours, ancres, sans script, clavier et doigt.
+// La cible doit publier une formation en informatique à Brazzaville et au moins une ville sans cette offre.
 // Depuis la racine : node outils/espaces/verifier-orientation.mjs
 // Autre cible : NTANOVA_ORIENTATION=https://… ; accès protégé : NTANOVA_HTTP=identifiant:mot-de-passe (jamais écrit).
 import assert from 'node:assert/strict';
@@ -35,6 +36,64 @@ async function repondre(page, reponses) {
 const question = (page) => page.locator('[data-question]:visible h3').innerText();
 // Sans la marque de retour que le script ajoute au lien suivi.
 const pistes = (page) => page.locator('[data-piste] li:visible a').evaluateAll((liens) => liens.map((a) => a.href.split('#')[0]));
+
+// Les contrôles de retour se poursuivent après un échec, pour dire d’un coup tout ce qui ne va pas.
+const echecs = [];
+async function epreuve(nom, geste) {
+  try {
+    await geste();
+    reussi(nom);
+  } catch (erreur) {
+    echecs.push(nom);
+    console.log('✗ ' + nom + ' : ' + erreur.message.split('\n')[0]);
+  }
+}
+const appareils = [
+  { nom: '390 px au doigt', largeur: 390, hauteur: 844, options: { hasTouch: true, isMobile: true }, doigt: true },
+  { nom: '1 512 px à la souris', largeur: 1512, hauteur: 900, options: {}, doigt: false },
+];
+const appuyer = (appareil, cible) => (appareil.doigt ? cible.tap() : cible.click());
+
+/** Six réponses dont deux « J’aime » (téléphone, dossiers), puis la piste Informatique suivie. */
+async function suivreInformatique(page, appareil) {
+  await appuyer(appareil, page.getByRole('button', { name: 'Répondre à six questions' }));
+  await repondre(page, ['oui', 'non', 'non', 'non', 'non', 'oui']);
+  const retenues = await pistes(page);
+  await page.evaluate(() => (window.gardee = true));
+  const lien = page.locator('[data-piste] li:visible a[href*="/domaines/informatique/"]');
+  await lien.scrollIntoViewIfNeeded();
+  await lien.focus();
+  const hauteur = await page.evaluate(() => scrollY);
+  await appuyer(appareil, lien);
+  await page.waitForURL((url) => url.pathname === '/orienter/domaines/informatique/');
+  return { retenues, hauteur, piste: retenues.find((adresse) => adresse.includes('/informatique/')) };
+}
+
+/** Un seul appui sur « Revenir à mes activités ». Dit si le navigateur a rendu la page ou s’il l’a relue. */
+async function revenir(page, appareil, depart) {
+  // Si le navigateur relit la page, dire pourquoi : une machine à court de mémoire la jette, sans défaut du site.
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send('Page.enable');
+  cdp.on('Page.backForwardCacheNotUsed', (e) => console.log('  page non gardée par Chrome : ' + e.notRestoredExplanations.map((x) => x.reason).join(', ')));
+  await appuyer(appareil, page.getByRole('link', { name: 'Revenir à mes activités' }));
+  await page.waitForURL((url) => url.pathname === '/orienter/', { waitUntil: 'commit' });
+  await page.waitForTimeout(900);
+  if (!(await page.evaluate(() => window.gardee === true))) return false;
+  assert.deepEqual(await pistes(page), depart.retenues);
+  assert.ok(Math.abs((await page.evaluate(() => scrollY)) - depart.hauteur) < 4, 'la position est perdue');
+  assert.equal(await page.evaluate(() => document.activeElement.href?.split('#')[0]), depart.piste);
+  return true;
+}
+
+/** Choisit dans la liste déroulante une ville sans offre, différente de celle déjà choisie. */
+async function choisirVilleSansOffre(page, appareil, ville) {
+  await page.locator('#ville').selectOption({ label: ville });
+  await appuyer(appareil, page.locator('.or-ville button'));
+  await page.waitForURL((url) => url.searchParams.get('ville') === ville);
+  assert.match(await page.locator('main [role="status"]').innerText(), new RegExp('publiée à ' + ville));
+}
+const villesSansOffre = async (page) =>
+  (await page.locator('#ville option').allInnerTexts()).map((v) => v.trim()).slice(1);
 
 try {
   // Au clavier seul : ouvrir le questionnaire, répondre six fois, le focus suit la question.
@@ -92,7 +151,7 @@ try {
   await piste.focus();
   const hauteur = await page.evaluate(() => scrollY);
   await page.keyboard.press('Enter');
-  await page.waitForURL(/\/orienter\/domaines\/[a-z-]+\/#depuis-mes-activites$/);
+  await page.waitForURL(/\/orienter\/domaines\/[a-z-]+\/#depuis-mes-activites[.\w-]*$/);
   await page.getByRole('link', { name: 'Revenir à mes activités' }).click();
   await page.waitForURL((url) => url.pathname === '/orienter/', { waitUntil: 'commit' });
   await page.waitForTimeout(800);
@@ -123,14 +182,14 @@ try {
   await carte.scrollIntoViewIfNeeded();
   const dessin = await carte.locator('img').boundingBox();
   await page.touchscreen.tap(dessin.x + dessin.width / 2, dessin.y + dessin.height / 2);
-  await page.waitForURL(destination + '#depuis-mes-activites');
+  await page.waitForURL((url) => url.href.startsWith(destination + '#depuis-mes-activites'));
   reussi('au doigt : un appui sur la carte ouvre le domaine');
   page = await ouvrir(1512, 900);
   const survolee = page.locator('.or-carte-unique').first();
   await survolee.scrollIntoViewIfNeeded();
   const coin = await survolee.boundingBox();
   await page.mouse.click(coin.x + coin.width - 12, coin.y + coin.height - 8, { delay: 250 });
-  await page.waitForURL(destination + '#depuis-mes-activites');
+  await page.waitForURL((url) => url.href.startsWith(destination + '#depuis-mes-activites'));
   reussi('à la souris : un appui long dans un coin de la carte l’ouvre aussi');
 
   // Ouvert seul, sans historique : le retour aux activités est un lien ordinaire.
@@ -229,6 +288,139 @@ try {
   }
   reussi('320, 390, 768 et 1 512 px : six pages sans débordement, un seul titre, cibles de 44 px');
 
+  // La première question se quitte sans répondre, à l’arrivée, après « précédent » et après « recommencer ».
+  for (const appareil of appareils) {
+    for (const [moment, avant] of [
+      ['à l’arrivée', async () => {}],
+      ['après retour de la question 2', async (p) => {
+        await repondre(p, ['oui']);
+        await appuyer(appareil, p.getByRole('button', { name: 'Revenir à l’activité précédente' }));
+      }],
+      ['après « Recommencer »', async (p) => {
+        await repondre(p, Array(6).fill('non'));
+        await appuyer(appareil, p.getByRole('button', { name: 'Recommencer' }));
+      }],
+    ]) {
+      await epreuve('question 1 ' + moment + ', ' + appareil.nom + ' : « Revenir au choix direct » agit sans répondre', async () => {
+        const p = await ouvrir(appareil.largeur, appareil.hauteur, appareil.options);
+        const entrer = p.getByRole('button', { name: 'Répondre à six questions' });
+        const sortir = p.getByRole('button', { name: 'Revenir au choix direct' });
+        const revenu = async () => {
+          assert.ok(await p.locator('[data-direct]').isVisible(), 'le choix direct ne revient pas');
+          assert.ok(await entrer.evaluate((b) => b === document.activeElement), 'le focus ne revient pas au bouton');
+        };
+        await appuyer(appareil, entrer);
+        await avant(p);
+        assert.equal(await p.locator('[data-question]:visible .note').innerText(), 'Activité 1 sur 6');
+        assert.ok(await p.locator('[data-precedent]').isHidden());
+        assert.ok(await p.locator('[data-recommencer]').isHidden());
+        assert.ok(await sortir.isVisible(), 'le bouton est masqué');
+        await appuyer(appareil, sortir);
+        await revenu();
+        // Puis au clavier seul : de la question jusqu’au bouton par tabulation.
+        await p.keyboard.press('Enter');
+        for (let i = 0; i < 8 && !(await sortir.evaluate((b) => b === document.activeElement)); i++) await p.keyboard.press('Tab');
+        assert.ok(await sortir.evaluate((b) => b === document.activeElement), 'le bouton n’est pas atteint au clavier');
+        await p.keyboard.press('Enter');
+        await revenu();
+        await p.context().close();
+      });
+    }
+  }
+
+  // « Revenir à mes activités » : un seul appui, quel que soit le détour depuis la piste.
+  for (const appareil of appareils) {
+    const commencer = () => ouvrir(appareil.largeur, appareil.hauteur, appareil.options, depart + '#o-activites');
+
+    await epreuve('retour immédiat, ' + appareil.nom + ' : page rendue avec réponses, position et focus', async () => {
+      const p = await commencer();
+      const etat = await suivreInformatique(p, appareil);
+      assert.ok(await revenir(p, appareil, etat), 'page rechargée au lieu d’être rendue');
+      await p.context().close();
+    });
+
+    await epreuve('ville sans offre, plusieurs fois, ' + appareil.nom + ' : un appui rend les pistes', async () => {
+      const p = await commencer();
+      const etat = await suivreInformatique(p, appareil);
+      const villes = await villesSansOffre(p);
+      assert.ok(villes.length, 'aucune ville sans offre sur cette cible');
+      const rang = await p.evaluate(() => window.navigation.currentEntry.index);
+      for (const ville of villes.slice(0, 3)) await choisirVilleSansOffre(p, appareil, ville);
+      console.log('  villes choisies : ' + villes.slice(0, 3).join(', '));
+      assert.equal(await p.evaluate(() => window.navigation.currentEntry.index), rang, 'chaque ville empile une page');
+      assert.ok(await revenir(p, appareil, etat), 'page rechargée au lieu d’être rendue');
+      // Rien des réponses dans l’adresse ni gardé par le navigateur.
+      assert.equal(new URL(p.url()).search, '');
+      assert.deepEqual(await p.evaluate(() => [localStorage.length, document.cookie]), [0, '']);
+      await p.context().close();
+    });
+
+    await epreuve('Informatique, Brazzaville, liste, fiche, retours, ' + appareil.nom + ' : un appui rend les pistes', async () => {
+      const p = await commencer();
+      const etat = await suivreInformatique(p, appareil);
+      const domaine = p.url();
+      await appuyer(appareil, p.getByRole('link', { name: /^Brazzaville/ }));
+      await p.waitForURL(/\/ecoles\/\?domaine=informatique&ville=Brazzaville/);
+      const liste = p.url();
+      const fiche = await p.locator('main a').evaluateAll((liens) =>
+        liens.map((l) => l.getAttribute('href')).find((href) => /\/ecoles\/[^?]+-\d+\/$/.test(href || '')));
+      assert.ok(fiche, 'aucune fiche dans la liste');
+      await appuyer(appareil, p.locator('main a[href="' + fiche + '"]').first());
+      await p.waitForURL(/\/ecoles\/.+-\d+\//);
+      // Ces pages sont relues au retour : attendre la relecture avant le geste suivant.
+      for (const attendue of [liste, domaine]) {
+        await p.goBack();
+        await p.waitForURL(attendue);
+        await p.waitForTimeout(900);
+      }
+      assert.ok(await revenir(p, appareil, etat), 'page rechargée au lieu d’être rendue');
+      await p.context().close();
+    });
+
+    await epreuve('autre piste depuis un domaine, ' + appareil.nom + ' : un appui rend les pistes', async () => {
+      const p = await commencer();
+      const etat = await suivreInformatique(p, appareil);
+      await appuyer(appareil, p.getByRole('link', { name: /^Autre piste/ }));
+      await p.waitForURL((url) => !url.pathname.includes('/informatique/'));
+      assert.ok(await revenir(p, appareil, etat), 'page rechargée au lieu d’être rendue');
+      await p.context().close();
+    });
+  }
+
+  // La marque de l’adresse ne prouve rien : ouvert après une autre page, le lien reste un lien ordinaire.
+  for (const marque of ['#depuis-mes-activites', '#depuis-mes-activites.00000000-0000-0000-0000-000000000000']) {
+    await epreuve('accès direct marqué « ' + marque.slice(0, 30) + ' » : le lien mène aux activités', async () => {
+      const appareil = appareils[0];
+      const p = await ouvrir(390, 844, appareil.options, new URL('/ecoles/', depart).href);
+      await p.goto(new URL('/orienter/domaines/informatique/' + marque, depart).href);
+      await appuyer(appareil, p.getByRole('link', { name: 'Revenir à mes activités' }));
+      await p.waitForURL(new URL('/orienter/#o-activites', depart).href);
+      assert.ok(await p.locator('[data-direct]').isVisible());
+      await p.context().close();
+    });
+  }
+
+  // Navigateur qui ne garde pas la page : le même appui ramène aux activités, les réponses effacées.
+  const sansCache = await chromium.launch({ channel: 'chrome' });
+  try {
+    await epreuve('sans cache de navigation : un appui, page rechargée, réponses effacées', async () => {
+      const appareil = appareils[0];
+      const contexte = await sansCache.newContext({ viewport: { width: 390, height: 844 }, locale: 'fr-FR', ...acces, ...appareil.options });
+      contexte.setDefaultTimeout(7500);
+      const p = await contexte.newPage();
+      await p.goto(depart + '#o-activites');
+      const etat = await suivreInformatique(p, appareil);
+      const villes = await villesSansOffre(p);
+      await choisirVilleSansOffre(p, appareil, villes[0]);
+      assert.equal(await revenir(p, appareil, etat), false, 'la page a été gardée : ce contrôle ne prouve rien');
+      assert.ok(await p.locator('[data-direct]').isVisible());
+      assert.ok(await p.locator('[data-quiz]').isHidden());
+    });
+  } finally {
+    await sansCache.close();
+  }
+
+  assert.deepEqual(echecs, []);
   assert.deepEqual(incidents, []);
   reussi('aucune erreur de page');
 } finally {

@@ -62,7 +62,6 @@
 .or-question h3, .or-quiz [data-resultats] > h3 { font: 650 clamp(1.3rem,2vw,1.6rem)/1.2 var(--police-titre); }
 .or-question h3 { min-height: 2.4em; }
 .or-quiz .actions { justify-content: center; margin-top: 1rem; gap: .5rem; }
-.or-quiz .actions:has(> [hidden] + [hidden]) { display: none; }
 .or-retours button { color: var(--marque); text-decoration: underline; text-underline-offset: .2em; min-height: 2.75rem; }
 .or-piste { margin-top: 1rem; padding-top: 1rem; border-top: 1px solid var(--trait); text-align: start; }
 .or-piste li { display: grid; justify-items: start; padding-block: .25rem; }
