@@ -2,8 +2,9 @@
 // Aussi : champs de l’accueil au retour, panneau des filtres, carte et liste liées, pannes, réponses lentes, sans script.
 // Depuis la racine : NTANOVA_RECHERCHE=http://127.0.0.1:8098 node outils/espaces/verifier-recherche.mjs
 // Accès protégé : NTANOVA_HTTP=identifiant:mot-de-passe (jamais écrit). Aucune écriture sur la cible.
-// La pagination ne se vérifie que si la recherche donne plus d’une page ; sinon c’est dit.
+// ✓ réussie · ○ ignorée, la cible n’a pas de quoi l’éprouver · ✗ en échec. Une réussite partielle nomme ce qui lui manque.
 import assert from 'node:assert/strict';
+import { createServer } from 'node:http';
 import { chromium } from '@playwright/test';
 
 const site = new URL(process.env.NTANOVA_RECHERCHE || 'http://ntanova.localhost:2127/').origin;
@@ -13,9 +14,11 @@ const quoi = process.env.NTANOVA_MOTS || 'Primaire';
 const navigateur = await chromium.launch({ channel: 'chrome', ignoreDefaultArgs: ['--disable-back-forward-cache'] });
 const doigt = { hasTouch: true, isMobile: true };
 const echecs = [];
-const nonVerifies = [];
+const ignorees = [];
+const partielles = [];
+let reussies = 0;
 
-async function ouvrir(largeur, chemin, { attendus = [], avant, statut = 200, ...options } = {}) {
+async function ouvrir(largeur, chemin, { attendus = [], avant, statut = 200, base = site, ...options } = {}) {
   const contexte = await navigateur.newContext({ viewport: { width: largeur, height: largeur < 700 ? 844 : 900 }, locale: 'fr-FR', ...acces, ...options });
   // Un site distant sert quatre visites neuves à la fois : il lui faut plus de temps qu’au poste local.
   contexte.setDefaultTimeout(utilisateur ? 25000 : 9000);
@@ -27,9 +30,23 @@ async function ouvrir(largeur, chemin, { attendus = [], avant, statut = 200, ...
   page.on('console', (m) => m.type() === 'error' && noter(m.text() + ' ' + m.location().url));
   page.on('request', (r) => page.demandes.push(r.url() + ' ' + (r.postData() || '')));
   await avant?.(contexte, page);
-  assert.equal((await page.goto(site + chemin)).status(), statut);
+  assert.equal((await page.goto(base + chemin)).status(), statut);
   return page;
 }
+
+// Laravel envoie « no-store » : Chrome reconstruit alors la page au retour. D’autres navigateurs la gardent en mémoire, et
+// elle se relit d’elle-même (public.js). Ce relais local retire l’en-tête, sans rien changer d’autre, pour éprouver ce cas.
+const relais = createServer(async (demande, reponse) => {
+  const lue = await fetch(site + demande.url, { redirect: 'manual', headers: utilisateur ? { authorization: 'Basic ' + btoa(process.env.NTANOVA_HTTP) } : {} }).catch(() => null);
+  if (!lue) return reponse.writeHead(502).end();
+  const ici = 'http://' + demande.headers.host;
+  const entetes = { 'content-type': lue.headers.get('content-type') ?? '' };
+  if (lue.headers.has('location')) entetes.location = lue.headers.get('location').replaceAll(site, ici);
+  const texte = /html|json|css|javascript/.test(entetes['content-type']);
+  reponse.writeHead(lue.status, entetes).end(texte ? (await lue.text()).replaceAll(site, ici) : Buffer.from(await lue.arrayBuffer()));
+});
+await new Promise((pret) => relais.listen(0, '127.0.0.1', pret));
+const sansNoStore = 'http://127.0.0.1:' + relais.address().port;
 
 // Les épreuves sont indépendantes : quatre à la fois. Un mot en argument n’en garde que quelques-unes.
 const file = [];
@@ -37,9 +54,17 @@ const epreuve = (nom, geste) => nom.includes(process.argv[2] ?? '') && file.push
 async function derouler() {
   for (let suivante = file.shift(); suivante; suivante = file.shift()) {
     const [nom, geste] = suivante;
+    const manques = [];
     try {
-      await geste();
-      console.log('✓ ' + nom);
+      const raison = await geste((manque) => manques.push(manque));
+      if (raison) {
+        ignorees.push(nom);
+        console.log('○ ' + nom + ' : ignorée, ' + raison);
+        continue;
+      }
+      reussies++;
+      if (manques.length) partielles.push(nom);
+      console.log('✓ ' + nom + (manques.length ? ' (non éprouvé ici : ' + manques.join(', ') + ')' : ''));
     } catch (erreur) {
       echecs.push(nom);
       console.log('✗ ' + nom + ' : ' + erreur.message.split('\n').slice(0, 9).join(' '));
@@ -61,6 +86,25 @@ const cartePrete = async (page) => {
   await page.locator('[data-fond] canvas').waitFor({ timeout: 20000 });
   await page.locator('[data-recentrer]').waitFor({ timeout: 20000 });
 };
+// Une page de résultats ne montre qu’une recherche : adresse, résumé, champs, filtres et envoi disent la même chose.
+const concorde = async (page) => {
+  const lu = await page.evaluate(() => {
+    const envoi = {};
+    for (const [cle, valeur] of new FormData(document.querySelector('#recherche'))) envoi[cle] = valeur;
+    const montres = [...document.querySelectorAll('[form=recherche]:is(input,select)')].filter((c) => (c.type === 'checkbox' ? c.checked : c.value));
+    return {
+      envoi, resume: document.querySelector('.an-resume span').textContent.trim(), champs: ['q', 'ou'].map((id) => document.getElementById(id).value),
+      filtres: montres.reduce((lus, c) => ({ ...lus, [c.name]: [lus[c.name], c.value].filter(Boolean).join(',') }), {}),
+    };
+  });
+  const { page: _page, ecole: _ecole, vue, ...voulus } = criteres(page);
+  if (vue === 'carte') voulus.vue = vue;
+  assert.deepEqual(lu.champs, [voulus.q ?? '', voulus.ou ?? ''], 'Les champs suivent l’adresse');
+  assert.equal(lu.resume, lu.champs.filter(Boolean).join(' · ') || 'École, formation, lieu', 'Le résumé suit l’adresse');
+  assert.deepEqual(lu.envoi, voulus, 'Le formulaire enverrait la recherche affichée');
+  const { q: _q, ou: _ou, vue: _vue, cadre: _cadre, tri: _tri, ...filtres } = voulus;
+  assert.deepEqual(lu.filtres, filtres, 'Les filtres cochés suivent l’adresse');
+};
 const deborde = (page) => page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
 
 // Le lieu vient d’une vraie page de la cible : l’outil marche sur toute base fictive.
@@ -69,6 +113,20 @@ const deuxPages = (await total(eclaireur)) > 12;
 const lieu = process.env.NTANOVA_LIEU || (await eclaireur.locator('.ligne-lieu').first().innerText()).trim().split(' · ').at(-1);
 await fermer(eclaireur);
 const recherche = '/ecoles/?' + new URLSearchParams({ q: quoi, ou: lieu });
+// La projection publique de la carte, et un visiteur fictif à un peu plus de 2 km au sud de l’école située la plus au sud de Pointe-Noire.
+const positions = async (requete = '') => {
+  const reponse = await fetch(site + '/carte/ecoles.geojson?' + requete, utilisateur ? { headers: { authorization: 'Basic ' + btoa(process.env.NTANOVA_HTTP) } } : {});
+  return reponse.json();
+};
+const points = (await positions()).features.map((f) => f.geometry.coordinates);
+const [longitude, sud] = points.filter(([lon]) => lon < 12.2).sort((a, b) => a[1] - b[1])[0];
+const ici = { longitude: longitude + 0.000137, latitude: sud - 0.020137, accuracy: 25 };
+const metres = ([lon, lat]) => {
+  const rad = Math.PI / 180;
+  const a = Math.sin((lat - ici.latitude) * rad / 2) ** 2 + Math.cos(ici.latitude * rad) * Math.cos(lat * rad) * Math.sin((lon - ici.longitude) * rad / 2) ** 2;
+  return 12742000 * Math.asin(Math.sqrt(a));
+};
+const aPortee = (rayon) => points.filter((p) => metres(p) <= rayon).length;
 console.log('Cible : ' + site + ' · ' + quoi + ' · ' + lieu);
 
 const appareils = [
@@ -79,7 +137,7 @@ const appareils = [
 for (const appareil of appareils) {
   const appuyer = (cible) => (appareil.doigt ? cible.tap() : cible.click());
 
-  epreuve(appareil.nom + ' : le parcours entier, de l’accueil à la fiche et retour', async () => {
+  epreuve(appareil.nom + ' : le parcours entier, de l’accueil à la fiche et retour', async (sans) => {
     const p = await ouvrir(appareil.largeur, '/', appareil.options);
     await p.locator('#q').fill(quoi);
     await p.locator('#ou').fill(lieu);
@@ -99,7 +157,7 @@ for (const appareil of appareils) {
     // Page 2, quand elle existe.
     if (await p.locator('.pagination a[rel=next]').count()) {
       await Promise.all([p.waitForURL(/page=2/), appuyer(p.locator('.pagination a[rel=next]'))]);
-    } else if (!nonVerifies.includes('page 2')) nonVerifies.push('page 2');
+    } else sans('page 2');
     const page = criteres(p).page;
     const lignes = await numeros(p);
 
@@ -133,7 +191,8 @@ for (const appareil of appareils) {
     await fermer(p);
   });
 
-  epreuve(appareil.nom + ' : liste, fiche, puis « Retour aux résultats » et retour du navigateur', async () => {
+  epreuve(appareil.nom + ' : liste, fiche, puis « Retour aux résultats » et retour du navigateur', async (sans) => {
+    if (!deuxPages) sans('page 2');
     const p = await ouvrir(appareil.largeur, recherche + (deuxPages ? '&page=2' : ''), appareil.options);
     const ligne = p.locator('[data-liste] [data-resultat]').last();
     const numero = await ligne.getAttribute('data-resultat');
@@ -232,10 +291,248 @@ for (const appareil of appareils) {
     assert.equal(await total(p), avant);
     await fermer(p);
   });
+
+  for (const cache of [true, false]) {
+    epreuve(appareil.nom + ' : revenir en arrière ne laisse aucun critère caché' + (cache ? ', même gardée en mémoire' : ''), async () => {
+      const base = cache ? sansNoStore : site;
+      const p = await ouvrir(appareil.largeur, '/ecoles/', { ...appareil.options, base, avant: (contexte) => contexte.addInitScript(() => {
+        window.addEventListener('pageshow', (event) => { if (event.persisted) sessionStorage.setItem('gardee', '1'); });
+      }) });
+      const saisir = async (champs) => {
+        if (appareil.doigt) await appuyer(p.locator('.an-resume'));
+        for (const [id, valeur] of Object.entries(champs)) await p.locator('#' + id).fill(valeur);
+        await Promise.all([p.waitForEvent('load'), p.keyboard.press('Enter')]);
+        await concorde(p);
+      };
+      const revenir = async (sens = 'goBack') => {
+        await p[sens]();
+        await p.waitForTimeout(400);
+        await concorde(p);
+      };
+      const cocher = async (...choix) => {
+        if (appareil.doigt) await appuyer(p.locator('.ouvrir-filtres'));
+        for (const [nom, rang] of choix) await p.locator('.filtres input[name=' + nom + ']').nth(rang).check();
+        await Promise.all([p.waitForEvent('load'), appuyer(p.locator('.filtres-pied button'))]);
+        await concorde(p);
+      };
+      const tous = await total(p);
+
+      // Le mot, puis « Précédent », puis un filtre seul.
+      await saisir({ q: quoi });
+      assert.ok(await total(p) < tous);
+      await revenir();
+      assert.equal(await total(p), tous);
+      await cocher(['type', 0]);
+      const prives = await total(p);
+      assert.deepEqual(criteres(p), { type: 'privee' });
+      const direct = await p.context().newPage();
+      await direct.goto(site + '/ecoles/?type=privee');
+      assert.equal(prives, await total(direct));
+      await direct.close();
+
+      // Plusieurs choix d’un même filtre, retour, puis avance.
+      await cocher(['niveau', 1], ['niveau', 2]);
+      assert.match(criteres(p).niveau, /^\w,\w$/);
+      await revenir();
+      assert.equal(criteres(p).niveau, undefined);
+      await revenir('goForward');
+      assert.match(criteres(p).niveau, /^\w,\w$/);
+
+      // Le lieu, puis l’effacement d’un champ : chaque page retrouve le sien.
+      await p.goto(base + '/ecoles/');
+      await saisir({ ou: lieu });
+      await revenir();
+      await saisir({ q: quoi, ou: lieu });
+      await saisir({ q: '' });
+      assert.deepEqual(criteres(p), { ou: lieu });
+      await revenir();
+      assert.deepEqual(criteres(p), { q: quoi, ou: lieu });
+      if (cache) assert.ok(await p.evaluate(() => sessionStorage.getItem('gardee')), 'Le navigateur a gardé au moins une page');
+      await fermer(p);
+    });
+  }
+
+  epreuve(appareil.nom + ' : un seul rayon, de la pastille aux liens, au compte et au retour de fiche', async () => {
+    const p = await ouvrir(appareil.largeur, '/ecoles/?tri=proches&rayon=1000', { ...appareil.options, permissions: ['geolocation'], geolocation: ici });
+    const resultats = await total(p);
+    const verifier = async (rayon) => {
+      const lu = await p.evaluate(() => {
+        const visibles = (motif) => [...document.querySelectorAll(motif)].filter((e) => e.checkVisibility());
+        const liens = [...document.querySelectorAll('.annuaire a[href]')].filter((a) => a.pathname === '/ecoles/' && !a.getAttribute('href').startsWith('#'));
+        const du = (adresse) => new URL(adresse).searchParams.get('rayon');
+        const enlever = /Retirer Distance|^\s*Effacer( les filtres)?\s*$/;
+        return {
+          adresse: du(location.href), origine: du(document.querySelector('[data-origine]').dataset.origine), panneau: document.querySelector('#rayon').value || null,
+          pastilles: visibles('.criteres-actifs a').map((a) => a.textContent).filter((t) => t.includes('Distance')),
+          bouton: document.querySelector('[data-choix-rayon][aria-pressed=true]')?.dataset.choixRayon,
+          suivent: [...new Set(liens.filter((a) => !enlever.test(a.textContent)).map((a) => du(a.href)))],
+          enlevent: [...new Set(liens.filter((a) => enlever.test(a.textContent)).map((a) => du(a.href)))],
+          filtres: document.querySelector('.ouvrir-filtres').textContent.trim(), classes: visibles('[data-proches] [data-resultat]').length,
+          titre: document.querySelector('#resultats').textContent.trim(), detail: document.querySelector('[data-distance]').textContent,
+          attente: visibles('[data-attente-gps]').length,
+        };
+      });
+      const voulu = rayon ? String(rayon) : null;
+      assert.deepEqual([lu.adresse, lu.origine, lu.panneau, lu.suivent, lu.enlevent], [voulu, voulu, voulu, [voulu], [null]]);
+      assert.equal(lu.pastilles.length, rayon ? 1 : 0);
+      if (rayon) assert.match(lu.pastilles[0], new RegExp('moins de ' + rayon / 1000 + ' km'));
+      assert.equal(/\(1\)/.test(lu.filtres), Boolean(rayon));
+      return lu;
+    };
+    const localiser = async () => {
+      await p.locator('[data-gps]').click();
+      await p.locator('[data-rayons]').waitFor();
+    };
+    const choisir = async (rayon, attendus) => {
+      await appuyer(p.locator('[data-choix-rayon="' + rayon + '"]'));
+      return classer(rayon, attendus);
+    };
+    // Le compte dit ce qui est classé, et le détail pourquoi le reste ne l’est pas.
+    const classer = async (rayon, attendus) => {
+      const lu = await verifier(rayon);
+      assert.equal(lu.classes, attendus);
+      assert.equal(parseInt(lu.titre, 10), attendus);
+      assert.equal(lu.bouton, String(rayon));
+      const [loin, sansPoint] = [/(\d+) plus loin/, /(\d+) sans point/].map((motif) => parseInt(lu.detail.match(motif)?.[1] ?? 0, 10));
+      assert.equal(attendus + loin + sansPoint, resultats, lu.detail);
+      assert.match(lu.detail, new RegExp('\\b' + resultats + ' résultats'));
+      assert.equal(lu.attente, 0);
+    };
+    await verifier(1000);
+    await localiser();
+    await appuyer(p.locator('[data-choix-rayon="10000"]'));
+    await verifier(10000);
+    // Un seul bouton se lit comme choisi, sans qu’on le survole.
+    await p.mouse.move(0, 0);
+    await p.waitForTimeout(300);
+    const fonds = await p.locator('[data-choix-rayon]').evaluateAll((boutons) => boutons.map((bouton) => getComputedStyle(bouton).backgroundColor));
+    assert.equal(new Set(fonds.slice(0, 3)).size, 1);
+    assert.notEqual(fonds[3], fonds[0], 'La distance choisie se voit');
+    await classer(10000, aPortee(10000));
+    assert.ok(aPortee(10000) > 0);
+    assert.equal(aPortee(1000), 0, 'Aucune école à moins de 1 km de ce point');
+    await choisir(1000, 0);
+    await choisir(10000, aPortee(10000));
+    assert.equal(await deborde(p), 0);
+
+    // La fiche d’une école classée, puis le retour : même rayon, bonne ligne.
+    const ligne = p.locator('[data-proches] [data-resultat]').last();
+    const numero = await ligne.getAttribute('data-resultat');
+    await Promise.all([p.waitForURL((u) => u.pathname !== '/ecoles/'), appuyer(ligne.locator('h3 a'))]);
+    await Promise.all([p.waitForURL(/\/ecoles\/\?/), appuyer(p.locator('[data-retour]'))]);
+    assert.ok(await aLEcran(p.locator('#site-' + numero)), 'Le retour mène à la ligne, même sur une autre page');
+    assert.equal(criteres(p).rayon, '10000');
+    // La position n’a pas suivi : la page le dit, garde le rayon et montre tout.
+    assert.equal((await verifier(10000)).attente, 1);
+    assert.equal(await total(p), resultats);
+
+    // Carte, puis liste : le rayon suit, la position se redemande.
+    await Promise.all([p.waitForURL(/vue=carte/), appuyer(p.locator('[data-vers-carte]'))]);
+    await cartePrete(p);
+    assert.equal((await verifier(10000)).attente, 1);
+    await localiser();
+    await classer(10000, aPortee(10000));
+    await choisir(3000, aPortee(3000));
+    await Promise.all([p.waitForNavigation(), appuyer(p.locator('[data-vers-liste]'))]);
+    await verifier(3000);
+    await localiser();
+    await choisir(0, aPortee(Infinity));
+
+    // Effacer la position, puis la refuser : tout revient, le rayon choisi reste seul.
+    await choisir(1000, 0);
+    await appuyer(p.locator('[data-oublier]'));
+    assert.equal((await verifier(1000)).attente, 1);
+    assert.equal(await total(p), resultats);
+    assert.ok(await p.locator('[data-liste]').isVisible());
+    await p.context().clearPermissions();
+    await p.locator('[data-gps]').click();
+    await p.locator('[data-distance]').filter({ hasText: 'refusée' }).waitFor();
+    assert.equal((await verifier(1000)).attente, 1);
+    assert.equal(await total(p), resultats);
+
+    // Ni l’adresse, ni le réseau, ni un stockage ne connaissent la position.
+    const secret = new RegExp([ici.latitude, ici.longitude].map((n) => String(n).split('.')[1].slice(0, 5)).join('|'));
+    assert.equal(p.demandes.some((d) => secret.test(d)), false);
+    assert.doesNotMatch(p.url() + await p.evaluate(() => JSON.stringify([{ ...sessionStorage }, { ...localStorage }, history.state, document.cookie])), secret);
+    await fermer(p);
+  });
+
+  epreuve(appareil.nom + ' : une école sans point garde son retour, depuis le volet ou depuis sa ligne', async (sans) => {
+    // De préférence une école qui n’est pas à la première page de la liste.
+    const essais = await Promise.all([{ type: 'privee', tri: 'nom' }, { ou: lieu, tri: 'nom' }].map(async (choix) => ({ choix, ...await positions(new URLSearchParams(choix)) })));
+    const possibles = essais.filter((e) => e.horsCarte.length && e.features.length);
+    if (!possibles.length) return 'il faut des écoles avec et sans point';
+    const { choix, horsCarte } = possibles.find((e) => e.horsCarte.at(-1).page > 1) ?? possibles[0];
+    const filtres = { ...choix, vue: 'carte' };
+    const carte = '/ecoles/?' + new URLSearchParams(filtres);
+    const site_ = horsCarte.at(-1);
+    if (site_.page < 2) sans('autre page');
+    const versLaFiche = async (page, lien) => {
+      await lien.scrollIntoViewIfNeeded();
+      await Promise.all([page.waitForURL((u) => u.pathname !== '/ecoles/'), appuyer(lien)]);
+    };
+    const volet = async (page, numero) => {
+      await page.locator('[data-hors-carte]').waitFor();
+      await appuyer(page.locator('[data-hors-carte] summary'));
+      await versLaFiche(page, page.locator('[data-hors-carte-liste] a[href*="-' + numero + '/"]'));
+    };
+    const revenue = async (page, numero, voulus) => {
+      await cartePrete(page);
+      const { ecole, page: rang, ...lus } = criteres(page);
+      assert.deepEqual([lus, ecole], [voulus, String(numero)]);
+      const ligne = page.locator('[data-liste] #site-' + numero);
+      await page.waitForTimeout(500);
+      assert.ok(await aLEcran(ligne), 'La ligne de l’école est à l’écran');
+      assert.equal(await ligne.evaluate((e) => e.matches(':target')), true);
+      assert.equal(await page.locator('[data-apercu] h3, .est-choisie').count(), 0, 'Aucune épingle inventée');
+      assert.match(await page.locator('[data-apercu]').innerText(), /pas (encore )?de point/);
+      return rang;
+    };
+    const p = await ouvrir(appareil.largeur, carte, appareil.options);
+    await cartePrete(p);
+    await volet(p, site_.id);
+    assert.equal(await p.locator('[data-retour]').innerText(), 'Retour à la carte');
+    await Promise.all([p.waitForURL(/\/ecoles\/\?/), appuyer(p.locator('[data-retour]'))]);
+    assert.equal(await revenue(p, site_.id, filtres), site_.page > 1 ? String(site_.page) : undefined);
+    // La ligne ordinaire, puis « Précédent » du navigateur.
+    await versLaFiche(p, p.locator('#site-' + site_.id + ' h3 a'));
+    await p.goBack();
+    await revenue(p, site_.id, filtres);
+
+    // La même fiche depuis une autre recherche : chaque visite garde la sienne.
+    await p.goto(site + '/ecoles/?tri=nom&vue=carte');
+    await cartePrete(p);
+    await volet(p, site_.id);
+    assert.match(await p.locator('[data-retour]').getAttribute('href'), /tri=nom/);
+    assert.doesNotMatch(await p.locator('[data-retour]').getAttribute('href'), /type=|ou=/);
+    await p.goto(site + '/ecoles/?type=privee');
+    await versLaFiche(p, p.locator('[data-liste] h3 a').first());
+    const premiere = await p.locator('[data-retour]').getAttribute('href');
+    const fiche = p.url();
+    await p.goto(site + '/ecoles/?q=' + encodeURIComponent(await p.locator('h1').innerText()));
+    await versLaFiche(p, p.locator('[data-liste] h3 a[href="' + fiche + '"], [data-liste] h3 a[href="' + new URL(fiche).pathname + '"]').first());
+    assert.match(await p.locator('[data-retour]').getAttribute('href'), /q=/);
+    await p.goBack();
+    await p.goBack();
+    await p.waitForFunction(() => document.querySelector('[data-retour]'));
+    assert.equal(await p.locator('[data-retour]').getAttribute('href'), premiere, 'La première visite garde son retour');
+    await fermer(p);
+
+    // Stockage refusé : le lien ordinaire et « Précédent » suffisent.
+    const refus = await ouvrir(appareil.largeur, carte, { ...appareil.options, avant: (contexte) => contexte.addInitScript(() => {
+      Object.defineProperty(window, 'sessionStorage', { get() { throw new Error('refusé'); } });
+    }) });
+    await cartePrete(refus);
+    await volet(refus, site_.id);
+    assert.equal(await refus.locator('[data-retour]').getAttribute('href'), '/ecoles/');
+    await refus.goBack();
+    await revenue(refus, site_.id, filtres);
+    await fermer(refus);
+  });
 }
 
 epreuve('Une école d’une autre page : « Voir dans la liste » mène à sa ligne', async () => {
-  if (!deuxPages) return nonVerifies.push('école d’une autre page');
+  if (!deuxPages) return 'une seule page de résultats';
   const loin = await ouvrir(1512, recherche + '&page=2');
   const numero = await loin.locator('[data-liste] [data-resultat]:has([data-situer])').first().getAttribute('data-resultat');
   await fermer(loin);
@@ -417,5 +714,6 @@ epreuve('Au clavier seul : trier, puis situer et fermer', async () => {
 
 await Promise.all([derouler(), derouler(), derouler(), derouler()]);
 await navigateur.close();
-if (nonVerifies.length) console.log('Non vérifiable ici, catalogue trop petit : ' + [...new Set(nonVerifies)].join(', '));
+relais.close();
+console.log([reussies + ' réussies, dont ' + partielles.length + ' en partie', ignorees.length + ' ignorées', echecs.length + ' en échec'].join(' · '));
 assert.deepEqual(echecs, []);
