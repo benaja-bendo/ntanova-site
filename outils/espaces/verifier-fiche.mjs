@@ -1,6 +1,8 @@
 // La fiche d’une école dans un vrai navigateur, sur une base fictive : retour, galerie, offre, partage, sans JavaScript.
 // NTANOVA_FICHE=<origine> (défaut : http://ntanova.localhost:2127), NTANOVA_HTTP=<nom:secret> pour un site protégé.
 // NTANOVA_GALERIE, NTANOVA_GRANDE : numéros d’une école avec photos et d’une école de plus de huit formations.
+// NTANOVA_COMPTE=<adresse:secret> et NTANOVA_CHOIX=« 910008/?formation=anglais&groupe=soir … » : un compte fictif et des fiches
+// qui reçoivent des questions, sur une base jetable seulement. Rien n’est envoyé.
 import assert from 'node:assert/strict';
 import { chromium } from '@playwright/test';
 
@@ -213,6 +215,46 @@ for (const [mode, attendu] of [['natif', ''], ['natif-annule', ''], ['natif-refu
     if (attendu) {
       await page.keyboard.press('Escape');
       assert.ok(!(await page.locator('.partage').evaluate((e) => e.open)));
+    }
+    await fermer(page);
+  });
+}
+
+const [courriel, ...motDePasse] = (process.env.NTANOVA_COMPTE ?? '').split(':');
+const choix = (process.env.NTANOVA_CHOIX ?? '').split(/\s+/).filter(Boolean);
+for (const appareil of [appareils[0], { ...appareils[1], nom: 'sans JavaScript', javaScriptEnabled: false }]) {
+  epreuve(appareil.nom + ' : le choix tient de la fiche à la question, puis au retour et à la question rouverte', async () => {
+    if (!courriel || !choix.length) return 'ni compte fictif ni fiche indiqués';
+    const page = await ouvrir(null, appareil);
+    page.setDefaultTimeout(10000);
+    const poser = page.locator('.actions a[href*="/poser-une-question"]');
+    const lu = async () => {
+      await page.locator('[data-fiche]').waitFor();
+      return (await page.locator('.choix-recu').allInnerTexts()).join().replace(/\s+/g, ' ');
+    };
+    const contexte = async () => {
+      await page.locator('#question').waitFor();
+      return page.locator('p.contexte').allInnerTexts();
+    };
+    for (const chemin of choix) {
+      await page.goto(site + '/ecoles/' + chemin);
+      const attendu = await lu();
+      assert.equal(attendu !== '', chemin.includes('?'));
+      await appuyer(poser);
+      await page.locator('#password, #question').first().waitFor();
+      if (await page.locator('#password').count()) {
+        await page.locator('#email').fill(courriel);
+        await page.locator('#password').fill(motDePasse.join(':'));
+        await appuyer(page.locator('main form button[type=submit]').first());
+      }
+      const premier = await contexte();
+      assert.equal(premier.length, chemin.includes('?') ? 2 : 1);
+      await appuyer(page.getByRole('link', { name: 'Revenir à la page de l’établissement' }));
+      assert.equal(await lu(), attendu, 'La fiche garde le choix à l’arrivée : ' + chemin);
+      const codes = (adresse) => [...new URL(adresse).searchParams].sort().join('&');
+      assert.equal(codes(page.url()), codes(site + '/' + chemin), 'Les codes publics du choix, rien d’autre');
+      await appuyer(poser);
+      assert.deepEqual(await contexte(), premier, 'La question rouverte garde le choix : ' + chemin);
     }
     await fermer(page);
   });
