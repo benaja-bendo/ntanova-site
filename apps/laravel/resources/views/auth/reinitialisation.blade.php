@@ -1,19 +1,11 @@
-<x-mise-en-page titre="Nouveau mot de passe">
+<x-acces titre="Nouveau mot de passe">
     <form method="POST" action="{{ route('password.update') }}" data-sans-garde>
         @csrf
         <input type="hidden" name="token" value="{{ $request->route('token') }}">
-
-        <label for="email">Adresse e-mail</label>
-        <input id="email" type="email" name="email" value="{{ old('email') }}" required autocomplete="username">
-        <x-erreur champ="email" />
-
-        <label for="password">Nouveau mot de passe</label>
-        <input id="password" type="password" name="password" required autofocus autocomplete="new-password">
-        <x-erreur champ="password" />
-
-        <label for="password_confirmation">Confirmer le mot de passe</label>
-        <input id="password_confirmation" type="password" name="password_confirmation" required autocomplete="new-password">
-
-        <button type="submit">Changer le mot de passe</button>
+        <x-acces.champ nom="email" libelle="Adresse e-mail" type="email" :valeur="old('email')" autocomplete="username"/>
+        <x-acces.champ nom="password" libelle="Nouveau mot de passe" type="password" autofocus autocomplete="new-password"/>
+        <x-acces.champ nom="password_confirmation" libelle="Confirmer le mot de passe" type="password" autocomplete="new-password"/>
+        <button type="submit" class="bouton">Changer le mot de passe</button>
     </form>
-</x-mise-en-page>
+    <p class="acces-suite">Le lien ne marche plus ? <a href="{{ route('password.request') }}">Demander un nouveau lien</a></p>
+</x-acces>

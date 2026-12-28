@@ -52,7 +52,8 @@ test('la même personne retrouve son UUID avec Google seul après déconnexion d
 test('Google ne réunit jamais des comptes sur une adresse ou une preuve incomplète', function (string $sujet, string $adresse, bool $verifie) {
     User::factory()->create(['email' => 'lien@example.test', 'google_subject' => 'connu']);
     simulerGoogle($sujet, $adresse, $verifie);
-    $this->get(route('google.retour'))->assertRedirect(route('login'))->assertSessionHasErrors('email');
+    $this->get(route('google.retour'))->assertRedirect(route('login'))
+        ->assertSessionHasErrors(['google' => 'Connexion Google impossible. Utilisez votre adresse e-mail et votre mot de passe, ou un autre compte Google.']);
     $this->assertGuest();
     $this->assertDatabaseCount('users', 1);
 })->with([

@@ -3,6 +3,7 @@
 namespace App\Actions\Fortify;
 
 use App\Models\User;
+use App\Support\Demonstration;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\Rule;
@@ -29,7 +30,8 @@ class CreateNewUser implements CreatesNewUsers
                 'string',
                 'email',
                 'max:255',
-                Rule::when(config('espaces.simulation'), ['ends_with:@exemple.test,@example.test']),
+                // Un site d’essai ouvert à tous ne garde l’adresse réelle de personne.
+                Rule::when(Demonstration::active(), ['ends_with:@exemple.test,@example.test']),
                 Rule::unique(User::class),
             ],
             'password' => $this->passwordRules(),

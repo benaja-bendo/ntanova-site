@@ -3,6 +3,7 @@
 namespace App\Providers;
 
 use App\Actions\Dialogue\QuestionEnAttente;
+use App\Actions\Ecoles\RepresentationDemandee;
 use App\Actions\Fortify\CourrierLocal;
 use App\Actions\Fortify\CreateNewUser;
 use App\Actions\Fortify\ResetUserPassword;
@@ -70,8 +71,8 @@ class FortifyServiceProvider extends ServiceProvider
         }
 
         // Ces pages rappellent la question en cours, quand c'est elle qui demande un compte.
-        Fortify::loginView(fn (Request $request) => view('auth.connexion', ['question' => app(QuestionEnAttente::class)->demandee($request)]));
-        Fortify::registerView(fn (Request $request) => view('auth.inscription', ['question' => app(QuestionEnAttente::class)->demandee($request)]));
+        Fortify::loginView(fn (Request $request) => view('auth.connexion', $this->reprise($request)));
+        Fortify::registerView(fn (Request $request) => view('auth.inscription', $this->reprise($request)));
         Fortify::requestPasswordResetLinkView('auth.mot-de-passe-oublie');
         Fortify::resetPasswordView('auth.reinitialisation');
         Fortify::verifyEmailView(function (Request $request) {
@@ -79,7 +80,10 @@ class FortifyServiceProvider extends ServiceProvider
 
             return view('auth.verification', ['question' => $questions->demandee($request) ?? $questions->retenue($request)]);
         });
-        Fortify::twoFactorChallengeView('auth.defi-deux-facteurs');
+        // Le rappel sur l'administration ne concerne que ses comptes, une fois le mot de passe reconnu.
+        Fortify::twoFactorChallengeView(fn (Request $request) => view('auth.defi-deux-facteurs', [
+            'interne' => (bool) User::query()->find($request->session()->get('login.id'))?->peutEnInterne('entrer'),
+        ]));
         Fortify::confirmPasswordView('auth.confirmation-mot-de-passe');
 
         Fortify::createUsersUsing(CreateNewUser::class);
@@ -90,6 +94,14 @@ class FortifyServiceProvider extends ServiceProvider
 
         RateLimiter::for('login', function (Request $request) {
             return Limit::perMinute(5)->by(app(LoginRateLimiter::class)->throttleKeyFor($request));
+        });
+
+        // Par adresse réseau, donc large : un même opérateur mobile y rassemble beaucoup de personnes.
+        RateLimiter::for('acces', fn (Request $request) => match (true) {
+            ! $request->isMethod('POST') => Limit::none(),
+            $request->routeIs('login.store') => Limit::perMinute(60)->by('entrer|'.$request->ip()),
+            $request->routeIs('register.store', 'password.email', 'password.update') => Limit::perMinute(12)->by('compte|'.$request->ip()),
+            default => Limit::none(),
         });
 
         RateLimiter::for('two-factor', function (Request $request) {
@@ -103,5 +115,17 @@ class FortifyServiceProvider extends ServiceProvider
                 ($credentialId ?: $request->session()->getId()).'|'.$request->ip()
             );
         });
+    }
+
+    /**
+     * Ce que la personne venait faire, rappelé au-dessus du formulaire.
+     *
+     * @return array{question:?array<string,?string>,demande:?array{ecole:string}}
+     */
+    private function reprise(Request $request): array
+    {
+        $question = app(QuestionEnAttente::class)->demandee($request);
+
+        return ['question' => $question, 'demande' => $question ? null : app(RepresentationDemandee::class)->handle($request)];
     }
 }

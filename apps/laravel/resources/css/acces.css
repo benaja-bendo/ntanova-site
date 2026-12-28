@@ -1,0 +1,57 @@
+/* Entrer dans son compte : une colonne étroite au téléphone, le dessin à côté sur grand écran. */
+.acces main { background: #fffefa; }
+.acces-page { width: calc(100% - 2.5rem); max-width: 29.5rem; margin-inline: auto; padding-block: 1.25rem 3rem; }
+.acces-tete { display: flex; align-items: center; justify-content: space-between; gap: 1rem; }
+.acces-tete h1 { font: 650 clamp(1.9rem,8vw,3.4rem)/1.05 var(--police-titre); letter-spacing: -.048em; color: var(--texte); }
+.acces-tete img { flex: none; width: 5.25rem; height: auto; }
+.acces-intro { margin-top: .75rem; font-size: 1.0625rem; color: #3e5a50; }
+.acces-note, .acces .statut { margin-top: 1rem; padding: .75rem 1rem; border-radius: .7rem; font-size: .94rem; background: #fcf1d6; color: #5c4520; }
+.acces .statut { background: #edf3e9; color: var(--marque); }
+.acces-contexte { margin-top: 1rem; padding: .9rem 1rem; border-radius: .875rem; background: #edf3e9; border: 1px solid #d3ddce; }
+.acces-contexte p:first-child { font-size: 1.0625rem; }
+.acces-contexte p + p { margin-top: .35rem; font-size: .94rem; color: #3e5a50; }
+.acces-page > h2 { margin-top: 1.5rem; padding-top: 1.35rem; border-top: 1px solid var(--trait); }
+.acces-page > p { margin-top: 1rem; }
+.acces-page form { margin-top: 1.15rem; }
+.acces-page form + form { margin-top: .75rem; }
+.acces-page form > label:not(.acces-case) { display: block; font-weight: 700; margin: 1rem 0 .35rem; }
+.acces-page form > input[type=hidden] + label:not(.acces-case) { margin-top: 0; }
+.acces-page :is(input:not([type=hidden],[type=checkbox]),select) { min-height: 3.125rem; border-color: #799e8e; border-radius: .7rem; padding-inline: 1rem; font-size: 1rem; }
+.acces-page [aria-invalid=true] { border-color: var(--erreur); box-shadow: 0 0 0 1px var(--erreur); }
+.acces-page .erreur { margin-top: .4rem; font-weight: 700; color: var(--erreur); }
+.acces-secret { display: block; position: relative; }
+.acces-secret input { padding-right: 6.25rem !important; }
+.acces-secret button { position: absolute; right: .35rem; top: 50%; translate: 0 -50%; min-height: 2.75rem; padding-inline: .7rem; font-size: .9rem; color: var(--marque); }
+.acces-secret button:active { transform: none; }
+.acces-oubli { margin-top: .25rem; text-align: right; }
+.acces-case { display: flex; gap: .7rem; align-items: flex-start; min-height: 2.75rem; padding-block: .5rem; cursor: pointer; }
+.acces-case input { margin-top: .15rem; flex: none; }
+.acces-case small { display: block; font-size: .875rem; color: #415d54; }
+.acces-page .bouton { width: 100%; min-height: 3.25rem; margin-top: 1rem; font-size: 1.0625rem; }
+.acces-page p > .bouton, .acces-page > .bouton { margin-top: 0; }
+.acces-page > .bouton { margin-top: 1.25rem; }
+.acces-page > .bouton + .note, .acces-google + .note { margin-top: .5rem; text-align: center; }
+.acces-google {
+    display: flex; align-items: center; justify-content: center; gap: .75rem; min-height: 3.25rem; margin-top: 1.25rem;
+    background: white; color: #1f1f1f; border: 1px solid #747775; border-radius: .5rem; font: 500 1rem/1.25 Roboto, system-ui, sans-serif;
+}
+.acces-ou { display: flex; align-items: center; gap: 1rem; font-size: .9rem; color: #415d54; }
+.acces-ou::before, .acces-ou::after { content: ''; flex: 1; border-top: 1px solid var(--trait); }
+.vitrine .acces-page :is(p,li) > a:not(.bouton) { display: inline-flex; align-items: center; min-height: 2.75rem; text-decoration: underline; text-underline-offset: .2em; }
+.acces-page > .acces-suite { margin-top: 1.25rem; padding-top: .75rem; border-top: 1px solid var(--trait); }
+.acces-page > .acces-suite + .acces-suite { margin-top: 0; padding-top: 0; border: 0; }
+.acces-page details { margin-top: 1.25rem; border-top: 1px solid var(--trait); }
+
+@media (min-width: 61.01rem) {
+    /* Le papier va du bord de l’écran au milieu ; le formulaire garde la grille du site. */
+    .acces main { background: linear-gradient(to right, var(--papier) 49%, #fffefa 49%); }
+    .acces-page { position: relative; width: min(76.875rem, 100% - clamp(2.5rem,11.2vw,10.75rem)); max-width: none; min-height: 40rem; padding: clamp(2.5rem,4.5vw,4rem) 0 4rem calc(min(76.875rem, 100vw - clamp(2.5rem,11.2vw,10.75rem)) * .56); }
+    .acces-page > * { max-width: 29.5rem; }
+    .acces-tete { position: static; }
+    .acces-tete img { position: absolute; left: 0; top: clamp(3rem,7vw,6.5rem); width: min(42%,30rem); }
+}
+@media (hover: hover) {
+    .acces-google:hover { background: #f7f8f8; }
+    .vitrine .acces-page .bouton:hover { background: #0d5a49; }
+    .vitrine .acces-page .bouton.secondaire:hover { background: #e2ecdf; }
+}

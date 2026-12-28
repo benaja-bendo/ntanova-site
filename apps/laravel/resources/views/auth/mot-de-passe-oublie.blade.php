@@ -1,15 +1,18 @@
-<x-mise-en-page titre="Mot de passe oublié">
-    <p>Indiquez votre adresse e-mail : nous vous envoyons un lien pour choisir un nouveau mot de passe.</p>
+@if (App\Support\Demonstration::courrielsPartent())
+<x-acces titre="Mot de passe oublié" intro="Indiquez votre adresse e-mail : nous vous envoyons un lien pour choisir un nouveau mot de passe.">
     <form method="POST" action="{{ route('password.email') }}" data-sans-garde>
         @csrf
-        <label for="email">Adresse e-mail</label>
-        <input id="email" type="email" name="email" value="{{ old('email') }}" required autofocus autocomplete="username">
-        <x-erreur champ="email" />
-
-        <button type="submit">Envoyer le lien</button>
+        <x-acces.champ nom="email" libelle="Adresse e-mail" type="email" :valeur="old('email')" autofocus autocomplete="username"/>
+        <button type="submit" class="bouton">Envoyer le lien</button>
     </form>
-    <nav><a href="{{ route('login') }}">Retour à la connexion</a></nav>
-    @if (config('espaces.simulation'))
-        <p><x-ui.ligne target="_blank" rel="noopener" href="{{ route('simulation.courrier') }}">Ouvrir le courrier local <span>Simulation sur ce Mac, dans un nouvel onglet</span></x-ui.ligne></p>
-    @endif
-</x-mise-en-page>
+    <x-acces.courrier-local/>
+    <p class="acces-suite"><a href="{{ route('login') }}">Retour à la connexion</a></p>
+</x-acces>
+@else
+{{-- Aucun formulaire : il ne ferait rien, et la personne attendrait un e-mail qui ne viendra pas. --}}
+<x-acces titre="Mot de passe oublié" :saisie="false">
+    <p class="acces-note">Ce site n’envoie aucun e-mail pour le moment. Un mot de passe ne peut pas y être changé par un lien.</p>
+    <p>Le mot de passe d’un compte d’essai se redemande à la personne qui vous l’a donné.</p>
+    <p><a class="bouton" href="{{ route('login') }}">Retour à la connexion</a></p>
+</x-acces>
+@endif

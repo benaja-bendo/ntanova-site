@@ -5,9 +5,9 @@ namespace App\Actions\Dialogue;
 use App\Models\Campus;
 use App\Models\SchoolEnquiry;
 use App\Models\User;
+use App\Support\AdresseVisee;
 use Illuminate\Http\Request;
 use Illuminate\Support\Arr;
-use Illuminate\Support\Facades\Route;
 use Symfony\Component\HttpKernel\Exception\HttpException;
 
 /**
@@ -25,33 +25,21 @@ final class QuestionEnAttente
     /**
      * La question désignée par l'adresse demandée avant la connexion, relue par les routes.
      *
-     * @return ?array{ecole:string,libelle:?string,url:string}
+     * @return ?array{ecole:string,libelle:?string,url:string,page:string}
      */
     public function demandee(Request $request): ?array
     {
-        $adresse = $request->session()->get('url.intended');
-        if (! is_string($adresse)) {
-            return null;
-        }
-        $demande = Request::create($adresse);
-        try {
-            $route = Route::getRoutes()->match($demande);
-        } catch (HttpException) {
-            return null;
-        }
-        if ($route->getName() !== 'dialogue.ecrire') {
-            return null;
-        }
+        $visee = AdresseVisee::lire($request, 'dialogue.ecrire');
 
-        return $this->retenir($request, ['numero' => (string) $route->parameter('numero')]
-            + array_filter(Arr::only($demande->query(), self::CODES), 'is_string'));
+        return $visee === null ? null : $this->retenir($request, ['numero' => (string) $visee['route']->parameter('numero')]
+            + array_filter(Arr::only($visee['choix'], self::CODES), 'is_string'));
     }
 
     /**
      * Garde la question jusqu'à son envoi, pour la proposer à nouveau.
      *
      * @param  array<string,string>  $codes
-     * @return ?array{ecole:string,libelle:?string,url:string}
+     * @return ?array{ecole:string,libelle:?string,url:string,page:string}
      */
     public function retenir(Request $request, array $codes): ?array
     {
@@ -64,7 +52,7 @@ final class QuestionEnAttente
         return Arr::except($question, 'codes');
     }
 
-    /** @return ?array{ecole:string,libelle:?string,url:string} */
+    /** @return ?array{ecole:string,libelle:?string,url:string,page:string} */
     public function retenue(Request $request): ?array
     {
         $codes = $request->session()->get(self::CLE);
@@ -84,7 +72,7 @@ final class QuestionEnAttente
      * Seulement pour une école publiée et joignable par cette personne.
      *
      * @param  array<string,string>  $codes
-     * @return ?array{ecole:string,libelle:?string,url:string,codes:array<string,string>}
+     * @return ?array{ecole:string,libelle:?string,url:string,page:string,codes:array<string,string>}
      */
     private function relire(array $codes, ?User $auteur): ?array
     {
@@ -108,6 +96,7 @@ final class QuestionEnAttente
             'ecole' => implode(' · ', array_unique(array_filter([$site->institution->name, $site->label]))),
             'libelle' => $selection['label'],
             'url' => route('dialogue.ecrire', $codes),
+            'page' => ResoudreContexteQuestion::adresse($site, $selection['retour_query']),
             'codes' => $codes,
         ];
     }

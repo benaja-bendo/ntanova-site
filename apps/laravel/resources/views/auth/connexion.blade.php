@@ -1,34 +1,23 @@
-<x-mise-en-page titre="Connexion">
-    @if (config('espaces.simulation'))
-        <p class="indication">Démonstration locale. Utilisez uniquement un compte fictif en @exemple.test.</p>
-    @endif
+<x-acces :titre="$question ? 'Poser votre question' : 'Se connecter'" :intro="$question || $demande ? null : 'Retrouvez vos messages, vos demandes et vos écoles.'">
     @if ($question)
         <x-question-en-cours :question="$question"/>
-        <p><x-ui.bouton href="{{ route('register') }}">Créer un compte</x-ui.bouton></p>
+        <p><a class="bouton" href="{{ route('register') }}">Créer un compte</a></p>
         <h2>J’ai déjà un compte</h2>
+    @elseif ($demande)
+        <x-acces.representation :ecole="$demande['ecole']"/>
     @endif
+    <x-acces.google/>
     <form method="POST" action="{{ route('login.store') }}" data-sans-garde>
         @csrf
-        <label for="email">Adresse e-mail</label>
-        <input id="email" type="email" name="email" value="{{ old('email') }}" required @if (! $question || $errors->any()) autofocus @endif autocomplete="username">
-        <x-erreur champ="email" />
-
-        <label for="password">Mot de passe</label>
-        <input id="password" type="password" name="password" required autocomplete="current-password">
-        <x-erreur champ="password" />
-
-        <label><input type="checkbox" name="remember" value="1" @checked(old('remember'))> Rester connecté (30&nbsp;jours)</label>
-        <p class="indication">Option réservée aux visiteurs, écoles et relais (évitez-la sur un appareil partagé). L’administration reste limitée à 2&nbsp;heures avec double vérification.</p>
-
-        <button type="submit">Se connecter</button>
+        <x-acces.champ nom="email" libelle="Adresse e-mail" type="email" :valeur="old('email')" :autofocus="! $question || $errors->any()" autocomplete="username"/>
+        <x-acces.champ nom="password" libelle="Mot de passe" type="password" autocomplete="current-password"/>
+        <p class="acces-oubli"><a href="{{ route('password.request') }}">Mot de passe oublié ?</a></p>
+        <label class="acces-case"><input type="checkbox" name="remember" value="1" @checked(old('remember'))> <span>Rester connecté 30&nbsp;jours<small>À éviter sur un téléphone partagé.</small></span></label>
+        <button type="submit" class="bouton" data-patience="Connexion en cours…">Se connecter</button>
     </form>
-    @if (config('espaces.simulation'))
-        <p><a class="lien-compte" href="{{ route('google.depart') }}">Simuler la connexion Google</a></p>
-    @elseif (config('services.google.enabled'))
-        <p><a class="lien-compte" href="{{ route('google.depart') }}">Continuer avec Google</a></p>
+    @if ($question)
+        <p class="acces-suite"><a href="{{ $question['page'] }}">Revenir à la page de l’école</a></p>
+    @else
+        <p class="acces-suite">Première visite ? <a href="{{ route('register') }}">Créer un compte</a></p>
     @endif
-    <nav>
-        <a href="{{ route('password.request') }}">Mot de passe oublié ?</a>
-        @unless ($question)<br><a href="{{ route('register') }}">Créer un compte</a>@endunless
-    </nav>
-</x-mise-en-page>
+</x-acces>

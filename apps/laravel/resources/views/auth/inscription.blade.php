@@ -1,30 +1,20 @@
-<x-mise-en-page titre="Créer un compte">
+<x-acces titre="Créer un compte" :saisie="false" :intro="$question || $demande ? null : 'Un seul compte pour vos questions, vos demandes et vos écoles.'">
     @if ($question)
         <x-question-en-cours :question="$question"/>
-    @else
-        <p>Un même compte vous permet de retrouver vos écoles et vos demandes. Chaque accès est accordé séparément.</p>
+    @elseif ($demande)
+        <x-acces.representation :ecole="$demande['ecole']"/>
     @endif
-    @if (config('espaces.simulation'))
-        <x-ui.message>Essai local. Utilisez un nom fictif et une adresse en @exemple.test.</x-ui.message>
+    @if (App\Support\Demonstration::active())
+        <p class="acces-note"><strong>Démonstration</strong> · Utilisez uniquement des informations fictives : un nom inventé et une adresse en <strong>@exemple.test</strong>.@unless (App\Support\Demonstration::courrielsPartent()) Ce site d’essai n’envoie aucun e-mail : un nouveau compte y restera en attente de confirmation.@endunless</p>
     @endif
     <form method="POST" action="{{ route('register.store') }}" data-sans-garde>
         @csrf
-        <label for="name">Nom</label>
-        <input id="name" type="text" name="name" value="{{ old('name') }}" required autofocus autocomplete="name">
-        <x-erreur champ="name" />
-
-        <label for="email">Adresse e-mail</label>
-        <input id="email" type="email" name="email" value="{{ old('email') }}" required autocomplete="username">
-        <x-erreur champ="email" />
-
-        <label for="password">Mot de passe</label>
-        <input id="password" type="password" name="password" required autocomplete="new-password">
-        <x-erreur champ="password" />
-
-        <label for="password_confirmation">Confirmer le mot de passe</label>
-        <input id="password_confirmation" type="password" name="password_confirmation" required autocomplete="new-password">
-
-        <button type="submit">Créer mon compte</button>
+        <x-acces.champ nom="name" libelle="Nom" :valeur="old('name')" autofocus autocomplete="name"/>
+        <x-acces.champ nom="email" libelle="Adresse e-mail" type="email" :valeur="old('email')" autocomplete="username"/>
+        <x-acces.champ nom="password" libelle="Mot de passe" type="password" autocomplete="new-password"/>
+        <x-acces.champ nom="password_confirmation" libelle="Confirmer le mot de passe" type="password" autocomplete="new-password"/>
+        <button type="submit" class="bouton" data-patience="Création en cours…">Créer mon compte</button>
     </form>
-    <nav><a href="{{ route('login') }}">J’ai déjà un compte</a></nav>
-</x-mise-en-page>
+    <p class="acces-suite"><a href="{{ route('login') }}">J’ai déjà un compte</a></p>
+    @if ($question)<p class="acces-suite"><a href="{{ $question['page'] }}">Revenir à la page de l’école</a></p>@endif
+</x-acces>

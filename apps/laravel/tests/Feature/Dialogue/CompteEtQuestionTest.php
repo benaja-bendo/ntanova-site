@@ -23,6 +23,7 @@ beforeEach(function () {
 
 it('dit pourquoi un compte est demandé et ramène à la même question après la confirmation de l’adresse', function () {
     Notification::fake();
+    config(['mail.default' => 'smtp']);
     $explication = 'Un compte permet de recevoir la réponse. L’école ne voit ni votre nom ni votre e-mail.';
 
     $this->get($this->question)->assertRedirect(route('login'));
@@ -62,6 +63,7 @@ it('dit pourquoi un compte est demandé et ramène à la même question après l
 });
 
 it('retrouve la question quand le lien est confirmé dans un autre navigateur', function () {
+    config(['mail.default' => 'smtp']);
     $compte = User::factory()->unverified()->create();
     $this->actingAs($compte)->get($this->question)->assertRedirect(route('verification.notice'));
     $this->get(route('verification.notice'))->assertOk()

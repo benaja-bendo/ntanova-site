@@ -29,14 +29,20 @@ class ConnexionGoogleController extends Controller
 
     public function depart(): RedirectResponse
     {
-
         return $this->fournisseur()->redirect();
     }
 
     public function retour(Request $request): RedirectResponse
     {
+        $fournisseur = $this->fournisseur();
+        // Annulé chez Google : rien à échanger. La page demandée avant la connexion reste en mémoire.
+        if ($request->filled('error')) {
+            $request->session()->forget('state');
+
+            return $this->refus('Connexion Google annulée. Vous pouvez réessayer ou utiliser votre adresse e-mail.');
+        }
         try {
-            $identite = $this->fournisseur()->user();
+            $identite = $fournisseur->user();
         } catch (InvalidStateException|GuzzleException) {
             return $this->refus();
         }
@@ -67,8 +73,9 @@ class ConnexionGoogleController extends Controller
         return redirect()->intended(route('mon-compte'));
     }
 
-    private function refus(): RedirectResponse
+    /** Le même message pour un compte inconnu, une adresse différente ou une preuve incomplète : il n’apprend rien sur les comptes. */
+    private function refus(string $motif = 'Connexion Google impossible. Utilisez votre adresse e-mail et votre mot de passe, ou un autre compte Google.'): RedirectResponse
     {
-        return redirect()->route('login')->withErrors(['email' => 'Connexion Google impossible. Vérifiez le compte choisi ou demandez de l’aide.']);
+        return redirect()->route('login')->withErrors(['google' => $motif]);
     }
 }
