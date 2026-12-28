@@ -29,6 +29,28 @@ it('regroupe les outils sur la page des écoles et propose de vraies démarches'
         ->assertSeeText(['Exemple fictif', 'Pistes à l’étude'])->assertSee('motif=raconter');
 });
 
+it('fait retrouver son école avant toute démarche, dans le cadre de la vitrine', function () {
+    $page = $this->get('/pour-les-ecoles/')->assertOk()->assertCookieMissing(config('session.cookie'))
+        ->assertSee('class="vitrine"', false)->assertSee('class="pied-accueil"', false)
+        ->assertSeeInOrder(['Retrouvez la page de votre école', 'Nom de l’établissement ou numéro de fiche', 'Accéder à mon espace', 'Réservé aux personnes déjà invitées'])
+        ->assertSeeText(['J’ai un code de liaison', 'Je représente cette école', 'Proposer une correction', 'Mon école est absente', 'Demander un retrait', 'Voir un exemple de page']);
+    // Sans JavaScript : un formulaire ordinaire vers la liste, et des liens ordinaires vers chaque démarche.
+    $page->assertSee('action="'.route('annuaire').'/" method="get"', false);
+    foreach ([route('representation.index'), route('contact.liaison').'/', route('mon-compte').'#invitations', ...array_map(fn ($type) => e(route('contribuer').'/?type='.$type.'&depuis=pour-les-ecoles'), ['erreur', 'manque', 'retrait'])] as $lien) {
+        $page->assertSee('href="'.$lien.'"', false);
+    }
+});
+
+it('laisse la direction reconnaître son site par son nom, son lieu et son numéro', function () {
+    $ecole = Institution::factory()->create(['name' => 'Institut fictif des Passerelles']);
+    foreach ([[812371, 'Bacongo', 'Brazzaville'], [812372, 'Tié-Tié', 'Pointe-Noire'], [812373, 'Moungali', 'Brazzaville']] as [$numero, $quartier, $ville]) {
+        Campus::factory()->publiee()->for($ecole)->create(['public_slug' => 'passerelles', 'public_number' => $numero, 'district' => $quartier, 'city' => $ville]);
+    }
+    $this->get('/ecoles/?q=812371')->assertOk()->assertSeeText(['1 résultat', 'Bacongo', 'nº 812371'])->assertDontSeeText('nº 812372');
+    $this->get('/ecoles/?q=Passerelles')->assertOk()->assertSeeText(['3 résultats', 'nº 812371', 'nº 812372', 'nº 812373', 'Tié-Tié', 'Moungali']);
+    $this->get('/ecoles/?q=zzxqj')->assertOk()->assertSeeText(['Aucun résultat', 'Modifier la recherche', 'Signaler une école absente']);
+});
+
 it('distingue les établissements de leurs sites publiés et les sources de chaque chiffre', function () {
     $institution = Institution::factory()->create();
     $site = Campus::factory()->publiee()->for($institution)->create(['public_slug' => 'test', 'public_number' => 812361, 'origin' => 'school', 'city' => 'Ville fictive', 'surveyed_at' => '2026-11-08 23:38:00']);

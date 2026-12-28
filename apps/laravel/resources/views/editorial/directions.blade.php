@@ -1,51 +1,62 @@
-<x-public.page titre="Pour les écoles du Congo-Brazzaville | Présenter et corriger sa page"
+@php
+    $espace = config('espaces.hotes') ? route('ecole.entree') : route('mon-compte');
+    $contribuer = fn (string $type): string => route('contribuer').'/?type='.$type.'&depuis=pour-les-ecoles';
+@endphp
+<x-public.page vitrine titre="Pour les écoles du Congo-Brazzaville | Présenter et corriger sa page"
     description="Retrouvez la page de votre établissement, signalez un changement, proposez une école et accédez à votre espace de direction sur NTanova."
-    rubrique="directions" :assets="['resources/css/editorial.css']">
+    rubrique="directions" :assets="['resources/css/recherche.css', 'resources/css/editorial.css', 'resources/css/orientation.css', 'resources/css/directions.css']">
     <div class="ed-page">
-        <header class="cadre ed-entree">
-            <div>
-                <p class="ed-kicker">Pour les écoles et les centres de formation</p>
-                <h1 id="titre-ecoles">Que voit-on de votre école&nbsp;?</h1>
-                <p>Vérifiez l’adresse, les niveaux et les frais que consultent les familles. Commencez par retrouver votre site.</p>
-                <form action="{{ route('annuaire') }}/" method="get" role="search" aria-label="Retrouver la page de mon école" class="ed-recherche">
-                    <label for="ecoles-q">Nom de l’établissement ou numéro de page</label>
-                    <div>
-                        <input id="ecoles-q" type="search" name="q" maxlength="100" required pattern=".*\S.*" autocomplete="off" enterkeyhint="search">
-                        <button class="bouton" type="submit">Rechercher</button>
+        <div class="di-tete">
+            <header class="cadre di-entree">
+                <h1 id="titre-ecoles">Retrouvez la page de votre école</h1>
+                <img src="/dessins/ecole-directrice.svg" width="370" height="270" alt="">
+                <p>Vérifiez l’adresse, les formations et les frais que voient les familles.</p>
+                <form action="{{ route('annuaire') }}/" method="get" role="search" aria-label="Retrouver la page de mon école">
+                    <div class="capsule">
+                        <label for="ecoles-q">Nom de l’établissement ou numéro de fiche
+                            <span class="champ-icone">
+                                <x-public.icone nom="recherche"/>
+                                <input id="ecoles-q" type="search" name="q" maxlength="100" required pattern=".*\S.*" placeholder="Nom, sigle ou six chiffres" autocomplete="off" enterkeyhint="search">
+                            </span>
+                        </label>
+                        <button class="bouton accent" type="submit">Rechercher <x-public.icone nom="fleche"/></button>
                     </div>
                 </form>
-                <div class="actions">
-                    <a class="lien-icone" href="/demo/fiche-ecole/">Voir un exemple de page</a>
-                    <a class="lien-icone" href="#referencer">Mon école est absente</a>
-                    <a class="lien-icone" href="{{ route('contact.liaison') }}/">J’ai un code de liaison</a>
-                </div>
-            </div>
-            <img src="/dessins/ecole-directrice.svg" width="370" height="270" alt="">
-        </header>
-
-        <div class="ed-bande">
-            <section class="cadre ed-section" aria-labelledby="titre-besoins">
-                <h2 id="titre-besoins">Que souhaitez-vous faire&nbsp;?</h2>
-                <div class="ed-cartes">
-                    <article class="panneau">
-                        <h3>Corriger la page publique</h3>
-                        <p>Un nouveau repère, un tarif, un numéro qui change&nbsp;? Précisez le site concerné.</p>
-                        <a class="lien-icone" href="#e-fiche">Mettre la page à jour</a>
-                    </article>
-                    <article class="panneau">
-                        <h3>Accéder à mon espace</h3>
-                        <p>Vous avez reçu une invitation&nbsp;? Connectez-vous avec le compte invité pour retrouver vos accès.</p>
-                        <a class="lien-icone" href="{{ config('espaces.hotes') ? route('ecole.entree') : route('mon-compte') }}">Ouvrir mon espace école</a>
-                    </article>
-                    <article class="panneau">
-                        <h3>Décrire un besoin</h3>
-                        <p>Quels renseignements vous redemande-t-on&nbsp;? Qu’est-ce qui prend du temps au secrétariat&nbsp;?</p>
-                        <a class="lien-icone" href="#e-outils">Voir un exemple et nous écrire</a>
-                    </article>
-                </div>
-            </section>
+                <nav class="di-acces" aria-label="Accès des directions">
+                    <a class="or-ligne" href="{{ $espace }}">
+                        <x-public.icone nom="acces"/>
+                        <span><strong>Accéder à mon espace</strong><small>Réservé aux personnes déjà invitées par une école</small></span>
+                        <x-public.icone nom="chevron"/>
+                    </a>
+                </nav>
+            </header>
         </div>
 
+        <section class="cadre ed-section" aria-labelledby="titre-besoins">
+            <h2 id="titre-besoins">Que souhaitez-vous faire&nbsp;?</h2>
+            {{-- Trois démarches à ne pas confondre : un accès déjà ouvert, une demande d’accès, un simple signalement. --}}
+            <div class="di-demarches">
+                <div>
+                    <h3>J’ai reçu une invitation ou un code</h3>
+                    <x-orientation.ligne :href="route('mon-compte').'#invitations'" icone="message" titre="Répondre à une invitation" detail="Avec le compte de l’adresse invitée"/>
+                    <x-orientation.ligne :href="route('contact.liaison').'/'" icone="acces" titre="J’ai un code de liaison" detail="Pour relire votre page avec NTanova. Il n’ouvre aucun accès"/>
+                </div>
+                <div>
+                    <h3>Je dirige cette école</h3>
+                    <x-orientation.ligne href="#ecoles-q" icone="batiment" titre="Je représente cette école" detail="Retrouvez sa page, puis demandez l’accès tout en bas"/>
+                    <x-orientation.ligne :href="route('representation.index')" icone="liste" titre="Suivre ma demande d’accès" detail="NTanova vérifie qui vous êtes avant d’ouvrir un accès"/>
+                </div>
+                <div>
+                    <h3>Je signale, sans compte</h3>
+                    <x-orientation.ligne :href="$contribuer('erreur')" icone="crayon" titre="Proposer une correction" detail="Adresse, frais, formation ou numéro"/>
+                    <x-orientation.ligne :href="$contribuer('manque')" icone="alerte" titre="Mon école est absente" detail="Son nom, sa ville et un repère suffisent"/>
+                    <x-orientation.ligne :href="$contribuer('retrait')" icone="fermer" titre="Demander un retrait" detail="Une photo, un numéro ou une page"/>
+                </div>
+            </div>
+            <p class="di-exemple"><a class="lien-icone" href="/demo/fiche-ecole/"><x-public.icone nom="oeil"/>Voir un exemple de page</a></p>
+        </section>
+
+        <div class="ed-bande">
         <section class="cadre ed-section" id="e-fiche" aria-labelledby="titre-fiche">
             <h2 id="titre-fiche">Présenter et corriger sa page</h2>
             <div class="ed-duo">
@@ -76,8 +87,9 @@
                 @endforeach
             </ul>
         </section>
+        </div>
 
-        <div class="ed-bande" id="e-com">
+        <div id="e-com">
             <section class="cadre ed-section" aria-labelledby="titre-com">
                 <h2 id="titre-com">Préparer une réponse à partager</h2>
                 <p>Une information précise sur la page peut éviter plusieurs appels. Après publication, partagez le lien de la page ou celui de la formation concernée.</p>
@@ -97,6 +109,7 @@
             </section>
         </div>
 
+        <div class="ed-bande">
         <section class="cadre ed-section" id="e-outils" aria-labelledby="titre-outils">
             <p class="ed-kicker">Pistes à l’étude</p>
             <h2 id="titre-outils">Qu’aimeriez-vous simplifier au secrétariat&nbsp;?</h2>
@@ -131,6 +144,7 @@
                 <span class="note">Évitez les noms d’élèves et les documents réels.</span>
             </div>
         </section>
+        </div>
 
         <section class="cadre ed-section ed-article" aria-labelledby="titre-questions">
             <h2 id="titre-questions">Questions des directions</h2>
