@@ -1,6 +1,7 @@
 import { noterOrigine } from './origine';
 
-// Une école ouverte depuis le volet « sans point », refermé au retour : la page s’ouvre sur sa ligne, pas à l’ancienne hauteur.
+// Au retour vers une école sans point, la page s’ouvre sur sa ligne et non à l’ancienne hauteur : le volet s’est refermé,
+// et la carte, qui se charge ensuite, pousserait la ligne hors de l’écran.
 if (history.scrollRestoration === 'manual') document.getElementById(location.hash.slice(1))?.scrollIntoView();
 
 // Le retour depuis une fiche : les paramètres validés par Laravel, la vue, la page et l’école choisie.
@@ -20,13 +21,14 @@ document.addEventListener('click', (event) => {
     else if (ligne.dataset.page) url.searchParams.delete('page');
     const enCarte = url.searchParams.get('vue') === 'carte' || (url.searchParams.has('ecole') && url.searchParams.get('vue') !== 'liste');
     // Sans point, l’école se retrouve sur sa ligne : la carte n’a rien à montrer d’elle.
-    url.hash = enCarte && !('sansPoint' in ligne.dataset) ? 'carte' : 'site-' + numero;
+    const sansPoint = 'sansPoint' in ligne.dataset;
+    url.hash = enCarte && !sansPoint ? 'carte' : 'site-' + numero;
     if (enCarte) {
         url.searchParams.set('vue', 'carte');
         url.searchParams.set('ecole', numero);
         // « Précédent » mène au même endroit que le lien de la fiche.
         history.replaceState(history.state, '', url);
-        history.scrollRestoration = ligne.closest('[data-hors-carte]') ? 'manual' : 'auto';
+        history.scrollRestoration = sansPoint ? 'manual' : 'auto';
     } else {
         for (const cle of ['ecole', 'vue']) url.searchParams.delete(cle);
     }
