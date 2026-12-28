@@ -7,6 +7,6 @@
         @if($capacites)<a href="#classes">Places</a>@endif
         @if($galerie->isNotEmpty())<a href="#photos">Photos</a>@endif
         <a href="#lieu">Adresse</a>
-        @if($autres->isNotEmpty())<a href="#sites">Autres sites</a>@endif
+        @if($autres->isNotEmpty())<a href="#sites">Sites</a>@endif
     </div>
 </nav>

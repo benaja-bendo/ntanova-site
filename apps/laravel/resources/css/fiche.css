@@ -69,6 +69,13 @@
 .sections a { flex: none; display: inline-flex; align-items: center; min-height: 3.5rem; border-block: 3px solid transparent; }
 .sections a:focus-visible { outline-offset: -4px; }
 .sections a[aria-current] { border-bottom-color: #e79c08; }
+/* Tant qu'une partie reste hors champ, la barre s'estompe à droite ; entière, elle ne change pas. */
+@supports (animation-timeline: scroll(self inline)) {
+    @media (prefers-reduced-motion: no-preference) {
+        .sections > .cadre { scroll-padding-inline: 2.5rem; animation: suite linear both; animation-timeline: scroll(self inline); }
+    }
+    @keyframes suite { 0%, 98% { mask-image: linear-gradient(to left, transparent, black 2.5rem); } 100% { mask-image: none; } }
+}
 
 .fiche-corps { display: grid; grid-template-columns: minmax(0,1fr) minmax(17rem,23.3rem); gap: 2rem clamp(1.75rem,6vw,5.6rem); padding-block: 1.5rem 2rem; }
 .fiche-contenu, .fiche-corps aside { display: grid; gap: 1.85rem; align-content: start; min-width: 0; }
