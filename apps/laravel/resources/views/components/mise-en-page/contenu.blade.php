@@ -1,4 +1,4 @@
-@if (config('espaces.simulation') || (app()->isLocal() && ! config('annuaire.indexable')))
+@if (\App\Support\Demonstration::locale())
     <div class="simulation">Démonstration locale · Données fictives</div>
 @endif
 <main id="contenu" tabindex="-1">

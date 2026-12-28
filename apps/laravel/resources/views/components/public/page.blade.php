@@ -1,17 +1,19 @@
 @props([
     'titre', 'description', 'rubrique' => null, 'assets' => [], 'indexable' => true,
     'canonique' => null, 'donnees' => null, 'image' => null,
-    'accueil' => false, 'racine' => '', 'avant' => null, 'vitrine' => false,
+    'accueil' => false, 'racine' => '', 'avant' => null, 'vitrine' => false, 'compte' => null,
 ])
 {{-- « avant » : une page privée rendue comme la page publique (aperçu) ; ce bandeau dit où l'on est, et l'accès se revérifie. --}}
 {{-- « vitrine » : le cadre refait (en-tête crème, grand pied). L’accueil en fait partie. --}}
+{{-- « compte » : [adresse, libellé, courant], pour une page qui sait qui est là ; false n’affiche rien. --}}
 @php
     use App\Support\AdressesPubliques;
+    use App\Support\Demonstration;
     $vitrine = $vitrine || $accueil;
     $canonique ??= AdressesPubliques::absolue(trim(request()->path(), '/').'/');
     $image ??= AdressesPubliques::absolue('partage/ntanova.png');
-    // Un aperçu privé s’ouvre avec un compte : rien à proposer.
-    $proposerConnexion = $vitrine && ! $avant && ! request()->hasCookie(config('session.cookie'));
+    // Une page publique ne sait pas qui la lit : un cookie de visite ne prouve rien. Le libellé reste donc le même pour tous.
+    $compte ??= [route('mon-compte'), 'Mon compte', false];
     $navigation = [
         'ecoles' => [$racine.'/ecoles/', 'Écoles et formations'],
         'orienter' => [$racine.'/orienter/', 'S’orienter'],
@@ -61,12 +63,9 @@
                 @endforeach
             </div>
             {{-- Le site public ne démarre pas de session. Seul Mon compte vérifie les accès. --}}
-            @if($proposerConnexion)
-                <a class="compte" href="{{ route('mon-compte') }}"><x-public.icone nom="compte"/>Connexion</a>
-                <a class="inscription" href="{{ route('register') }}">Créer un compte</a>
-            @else
-                @unless($vitrine)<span class="pays">Congo-Brazzaville</span>@endunless
-                <a class="compte" href="{{ route('mon-compte') }}"><x-public.icone nom="compte"/>Mon compte</a>
+            @unless($vitrine)<span class="pays">Congo-Brazzaville</span>@endunless
+            @if($compte)
+                <a class="compte" href="{{ $compte[0] }}" @if($compte[2]) aria-current="page" @endif><x-public.icone nom="compte"/>{{ $compte[1] }}</a>
             @endif
             <details class="menu">
                 {{-- Le cadre refait montre une croix quand le menu est ouvert. --}}
@@ -77,15 +76,12 @@
                     @endforeach
                     <a href="{{ $racine }}/villes/">Villes et quartiers</a>
                     <a href="{{ Illuminate\Support\Facades\Route::has('ecole.entree') ? route('ecole.entree') : route('mon-compte') }}">Espace école</a>
-                    @if($proposerConnexion)
-                        <a href="{{ route('register') }}">Créer un compte</a>
-                    @endif
                     <a href="{{ $racine }}/contact/">Contacter NTanova</a>
                 </div>
             </details>
         </nav>
     </header>
-    @if(config('espaces.simulation') || (app()->isLocal() && !config('annuaire.indexable')))
+    @if(Demonstration::locale())
         <div class="simulation">Démonstration locale · Données fictives</div>
     @endif
     {{ $avant }}

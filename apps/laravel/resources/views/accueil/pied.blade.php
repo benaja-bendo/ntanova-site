@@ -29,7 +29,7 @@
             <a href="/contribuer/?type=retrait">Demander un retrait</a>
         </nav>
         <div class="mentions">
-            @unless(App\Support\AdressesPubliques::indexable())<span>Démonstration · Données fictives</span>@endunless
+            @if(App\Support\Demonstration::active())<span>Démonstration · Données fictives</span>@endif
             <a href="/confidentialite/">Confidentialité</a>
             <a href="/mentions-legales/">Mentions et crédits</a>
         </div>

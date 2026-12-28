@@ -28,7 +28,6 @@
 .vitrine .marque { font-weight: 750; display: inline-flex; align-items: center; gap: .45rem; color: var(--marque); font-size: 1.8125rem; letter-spacing: -.05em; }
 .vitrine .symbole path { stroke: none; }
 .vitrine .barre-creme { fill: var(--marque); }
-.vitrine .inscription { border: 1px solid #799e8e; padding-inline: 1.125rem; font-size: .94rem; border-radius: .7rem; color: var(--marque); }
 .vitrine .bandeau .menu summary { color: inherit; }
 .vitrine .menu > div { background: var(--papier); }
 .vitrine .menu summary span { position: absolute; clip-path: inset(50%); }
@@ -77,12 +76,11 @@
     .pistes small { font-size: .875rem; }
     .vitrine .bandeau nav { gap: .85rem; font-size: .9rem; }
     .vitrine .bandeau .marque { font-size: 1.5rem; }
-    .vitrine .inscription { padding-inline: .7rem; }
 }
 @media (max-width: 61rem) {
     /* Avec un texte agrandi, l’en-tête passe à la ligne au lieu de déborder. */
     .vitrine .bandeau nav { min-height: 4rem; flex-wrap: wrap; }
-    .vitrine .portails, .vitrine .inscription { display: none; }
+    .vitrine .portails { display: none; }
     .vitrine .compte { margin-left: auto; }
     .vitrine .menu { display: block; }
     .vitrine .bandeau { position: relative; }
@@ -128,7 +126,6 @@
 @media (hover: hover) {
     .vitrine .portails a:hover::after { transform: none; }
     .vitrine .bandeau :is(.compte,.menu > div a):hover { color: var(--survol); text-decoration: none; }
-    .vitrine .bandeau .inscription:hover { background: #e2ecdf; }
     .vitrine .pistes a:hover strong { color: var(--teinte); }
     .pistes a:hover > svg:not(.dessin) { transform: translateX(4px); }
     .vitrine .pied-accueil a:not(.marque):hover { color: #354e45; text-decoration: underline; text-underline-offset: .25em; }
