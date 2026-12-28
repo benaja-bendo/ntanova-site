@@ -243,6 +243,10 @@ for (const appareil of appareils) {
     assert.equal(criteres(p).ecole, premier);
     assert.ok(await p.locator('#site-' + premier + '.est-choisie').count());
     assert.match(await p.locator('[data-vers-liste]').getAttribute('href'), new RegExp('ecole=' + premier + '.*#site-' + premier));
+    // Au centre de la carte, ou plus haut quand l’aperçu l’y recouvrirait.
+    const [apercu, fond] = await Promise.all(['[data-apercu]', '[data-fond]'].map((bloc) => p.locator(bloc).boundingBox()));
+    const bas = fond.y + fond.height;
+    const hausse = apercu.y < bas && fond.y + fond.height / 2 > apercu.y - 30 ? (apercu.y - bas) / 2 : 0;
     // Fermer rend le focus à « Situer » et retire la sélection de l’adresse et de la bascule.
     await p.keyboard.press('Escape');
     assert.ok(await p.locator('[data-apercu]').isHidden());
@@ -259,7 +263,7 @@ for (const appareil of appareils) {
     await p.locator('[data-carte-attente]').waitFor({ state: 'detached' });
     await p.waitForTimeout(400);
     const cadre = await p.locator('[data-fond]').boundingBox();
-    const centre = [cadre.x + cadre.width / 2, cadre.y + cadre.height / 2];
+    const centre = [cadre.x + cadre.width / 2, cadre.y + cadre.height / 2 + hausse];
     if (appareil.doigt) await p.touchscreen.tap(...centre);
     else await p.mouse.click(...centre);
     await p.locator('[data-apercu] h3').waitFor();
@@ -494,7 +498,11 @@ for (const appareil of appareils) {
     assert.equal(await p.locator('[data-retour]').innerText(), 'Retour à la carte');
     await Promise.all([p.waitForURL(/\/ecoles\/\?/), appuyer(p.locator('[data-retour]'))]);
     assert.equal(await revenue(p, site_.id, filtres), site_.page > 1 ? String(site_.page) : undefined);
-    // La ligne ordinaire, puis « Précédent » du navigateur.
+    // La ligne ordinaire, puis « Précédent » du navigateur. Les positions tardent : la page change encore de hauteur après s’être ouverte.
+    await p.route('**/carte/ecoles.geojson*', async (route) => {
+      await new Promise((suite) => setTimeout(suite, 1200));
+      await route.continue();
+    });
     await versLaFiche(p, p.locator('#site-' + site_.id + ' h3 a'));
     await p.goBack();
     await revenue(p, site_.id, filtres);
