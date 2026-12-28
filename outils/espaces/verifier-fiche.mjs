@@ -45,6 +45,9 @@ for (const appareil of appareils) {
     const fil = page.locator('.chemin a').first();
     const titre = page.locator('h1');
     await titre.waitFor();
+    // Rien ne s’affiche avant la feuille de style : on mesure à partir de là.
+    await page.waitForFunction(() => getComputedStyle(document.querySelector('.fiche-fil')).display === 'flex');
+    await page.evaluate(() => document.fonts.ready);
     const avant = [await fil.innerText(), await fil.getAttribute('href'), await place(fil), await place(titre)];
     assert.equal(avant[0], 'Écoles');
     const retour = page.locator('[data-retour]');
