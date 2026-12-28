@@ -143,6 +143,8 @@ it('fait de même pour des horaires approuvés', function () {
 });
 
 it('laisse les écrans de connexion hors de la question avant de quitter, et « Rechercher » sur une ligne', function () {
+    // Sans courriel sortant, « Mot de passe oublié » n'a aucun formulaire.
+    config(['mail.default' => 'smtp']);
     foreach (['login', 'register', 'password.request'] as $route) {
         $formulaire = HTMLDocument::createFromString($this->get(route($route))->assertOk()->getContent(), LIBXML_NOERROR)
             ->querySelector('main form');
