@@ -29,12 +29,12 @@ async function explorer(bloc) {
     const sites = donnees.features;
     const horsCarte = Array.isArray(donnees.horsCarte) ? donnees.horsCarte : [];
     // Le total de la liste et celui de la carte diffèrent quand une fiche n’a pas de point : le dire là où on compte.
-    const bilan = sites.length + ' avec un point' + (horsCarte.length ? ' · ' + horsCarte.length + ' sans point, dans la liste seulement' : '');
+    const bilan = sites.length + ' avec un point' + (horsCarte.length ? ' · ' + horsCarte.length + ' sans point' : '');
     info.textContent = el('fond') ? bilan : '';
 
     if (horsCarte.length && el('hors-carte') && el('hors-carte-liste')) {
         el('hors-carte').hidden = false;
-        el('hors-carte-titre').textContent = 'Sans point sur la carte (' + horsCarte.length + ')';
+        el('hors-carte-titre').textContent = 'Sans point, dans la liste seulement (' + horsCarte.length + ')';
         const items = horsCarte.map((p) => {
             const li = document.createElement('li');
             const a = document.createElement('a');

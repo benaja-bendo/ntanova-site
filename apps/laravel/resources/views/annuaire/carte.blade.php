@@ -1,24 +1,24 @@
 @use('App\Http\Controllers\CarteController')
 @use('App\Enums\NiveauPage')
 @php($tuiles = CarteController::urlTuiles())
-<section id="carte" class="exploration" data-exploration data-source="/carte/ecoles.geojson?{{ Arr::query(Arr::except($criteres->valeurs,['page','ecole'])) }}" data-ecole="{{ $criteres->valeur('ecole') }}"
+<section class="exploration" data-exploration data-source="/carte/ecoles.geojson?{{ Arr::query(Arr::except($criteres->valeurs,['page','ecole'])) }}" data-ecole="{{ $criteres->valeur('ecole') }}"
     data-rayon="{{ $criteres->valeur('rayon') }}" aria-label="Explorer les résultats">
     <noscript>Activez JavaScript pour la carte et les distances. Toutes les fiches sont accessibles dans la liste.</noscript>
     @foreach(NiveauPage::cases() as $niveau)<template data-pastille="{{ $niveau->value }}"><x-niveau :niveau="$niveau"/></template>@endforeach
     @foreach(['fermer','liste','fleche'] as $picto)<template data-trace="{{ $picto }}"><x-public.icone :nom="$picto"/></template>@endforeach
     <p role="status" class="an-bilan" data-info></p>
     @if($carte)
-        <details data-hors-carte hidden>
-            <summary data-hors-carte-titre>Sites sans position sur la carte</summary>
-            <ul data-hors-carte-liste></ul>
-        </details>
-        <div class="carte-et-apercu">
+        <div class="carte-et-apercu" id="carte">
             <div class="cadre-carte">
                 <p class="carte-attente" data-carte-attente>La carte se charge. La liste, plus bas, est déjà prête.</p>
                 <div data-fond data-rues="{{ $tuiles ? 1 : 0 }}" data-tuiles="{{ $tuiles ?? '' }}" hidden></div>
             </div>
             <div class="apercu" data-apercu role="region" aria-label="École choisie sur la carte" aria-live="polite" tabindex="-1" hidden></div>
         </div>
+        <details data-hors-carte hidden>
+            <summary data-hors-carte-titre>Sans point, dans la liste seulement</summary>
+            <ul data-hors-carte-liste></ul>
+        </details>
         <div class="actions carte-gestes">
             <a class="bouton secondaire" data-zone href="{{ $criteres->affiner(['cadre'=>null]) }}" hidden><x-public.icone nom="recherche"/>Chercher ici</a>
             <button type="button" class="lien-icone" data-recentrer hidden>Recentrer</button>

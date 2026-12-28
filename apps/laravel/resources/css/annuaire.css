@@ -160,7 +160,7 @@
 }
 
 /* La carte. */
-.exploration { display: grid; gap: .6rem; margin-top: .5rem; scroll-margin-top: .5rem; }
+.exploration { display: grid; gap: .6rem; margin-top: .5rem; }
 .exploration p:empty { display: none; }
 .exploration details { font-size: .94rem; }
 .exploration details li a { display: inline-block; padding-block: .6rem; }
@@ -177,8 +177,8 @@
 .cadre-carte + .note { margin: 0; }
 [data-fond] .maplibregl-ctrl-group button { width: 44px; height: 44px; }
 [data-fond] .maplibregl-ctrl-group button span { background-color: white; }
-.carte-et-apercu { position: relative; display: grid; gap: .6rem; }
-.apercu { position: relative; display: grid; max-height: 20rem; overflow-y: auto; padding-inline: 1rem; background: white; border: 1px solid #a5bba9; border-radius: .85rem; scroll-margin: .5rem; }
+.carte-et-apercu { position: relative; display: grid; gap: .6rem; scroll-margin-top: 1.5rem; }
+.apercu { position: relative; display: grid; max-height: 20rem; overflow-y: auto; padding-inline: 1rem; background: white; border: 1px solid #a5bba9; border-radius: .85rem; scroll-margin: .5rem 0 5rem; }
 .apercu:focus { outline: none; }
 .apercu .ligne-ecole { grid-template-columns: minmax(0,1fr); }
 .apercu .ligne-ecole:last-of-type { border: 0; }
