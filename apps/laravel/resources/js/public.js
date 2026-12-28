@@ -28,8 +28,9 @@ window.addEventListener('pagehide', () => {
     hauteur = window.scrollY;
 });
 window.addEventListener('pageshow', (event) => {
-    // Une page restaurée telle quelle peut contenir un contact retiré dans l’intervalle.
-    if (!event.persisted) return;
+    // Une page restaurée telle quelle peut contenir un contact retiré dans l’intervalle. « data-reprise » marque
+    // celles qui n’en portent aucun : la relire effacerait les réponses d’orientation, qui ne sont gardées nulle part.
+    if (!event.persisted || document.body.hasAttribute('data-reprise')) return;
     document.documentElement.dataset.quitter = '';
     try {
         sessionStorage.setItem(PLACE, JSON.stringify({ page: location.href, hauteur }));
