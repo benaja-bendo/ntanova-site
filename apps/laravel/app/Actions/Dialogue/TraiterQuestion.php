@@ -127,6 +127,26 @@ final class TraiterQuestion
         ];
     }
 
+    /** Ce formulaire a-t-il été ouvert par ce compte, pour ce site ? Un site retiré depuis compte encore. */
+    public function estSonBrouillon(User $compte, string $numero, mixed $envoi): bool
+    {
+        if (! is_string($envoi)) {
+            return false;
+        }
+        try {
+            $clair = Crypt::decryptString($envoi);
+        } catch (DecryptException) {
+            return false;
+        }
+        $donnees = json_decode($clair, true);
+        [$auteur, $site] = is_array($donnees)
+            ? [$donnees['auteur'] ?? null, $donnees['campus'] ?? null]
+            : [explode('|', $clair)[1] ?? null, explode('|', $clair)[3] ?? null];
+
+        return $auteur === $compte->id && is_string($site)
+            && Campus::query()->withTrashed()->where('public_number', $numero)->value('id') === $site;
+    }
+
     public function envoyer(User $auteur, string $numero, string $envoi, string $sujet, string $question): SchoolEnquiry
     {
         abort_if($auteur->estBloqueDialogue(), 403, 'L’envoi de messages aux établissements est actuellement suspendu sur votre compte.');
