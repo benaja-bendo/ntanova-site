@@ -4,10 +4,11 @@
     <section class="accueil-intro">
         <div class="cadre ouverture">
             <h1>Trouvez une école<br> ou une <em>formation.</em></h1>
+            {{-- Ces fichiers restent un an dans le cache des navigateurs : un dessin retouché prend un nouveau nom. --}}
             <picture>
-                <source type="image/webp" srcset="/build/assets/livre-480.webp 480w, /build/assets/livre-850.webp 850w"
+                <source type="image/webp" srcset="/build/assets/livre-transparent-480.webp 480w, /build/assets/livre-transparent-850.webp 850w"
                     sizes="(max-width:740px) 48vw, (max-width:1220px) 42vw, 555px">
-                <img width="1080" height="720" alt="" fetchpriority="high" src="/build/assets/livre-850.webp">
+                <img width="1080" height="720" alt="" fetchpriority="high" src="/build/assets/livre-transparent-850.webp">
             </picture>
             <p>Pour vous ou un proche, comparez les lieux d’études <span class="pays-accueil">au Congo-Brazzaville.</span></p>
             <form role="search" method="get" action="/ecoles/" data-recherche>

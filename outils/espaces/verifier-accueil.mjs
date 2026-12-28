@@ -42,6 +42,32 @@ const reussi = (etape) => console.log('✓ ' + etape);
 try {
   const pieces = [2, 1, 2, 2];
 
+  // Le dessin du livre se pose sur le papier : aucun bord peint, quel que soit le fichier choisi par le navigateur.
+  for (const [largeur, densite, fichier] of [[320, 1, 480], [320, 3, 480], [390, 1, 480], [390, 3, 850], [1512, 1, 850], [1512, 2, 850]]) {
+    const vue = await ouvrir(largeur, 844, { deviceScaleFactor: densite });
+    const dessin = await vue.locator('.ouverture picture img').evaluate(async (img) => {
+      await img.decode();
+      const toile = Object.assign(document.createElement('canvas'), { width: img.naturalWidth, height: img.naturalHeight });
+      const encre = toile.getContext('2d');
+      const image = await createImageBitmap(await (await fetch(img.currentSrc)).blob());
+      toile.width = image.width;
+      toile.height = image.height;
+      encre.drawImage(image, 0, 0);
+      const { data } = encre.getImageData(0, 0, image.width, image.height);
+      let bord = 0;
+      for (let i = 0; i < data.length; i += 4) {
+        const x = (i / 4) % image.width;
+        const y = Math.floor(i / 4 / image.width);
+        if (!x || !y || x === image.width - 1 || y === image.height - 1) bord = Math.max(bord, data[i + 3]);
+      }
+      const style = (e) => [getComputedStyle(e).mixBlendMode, getComputedStyle(e).filter];
+      return { fichier: image.width, bord, fusion: [...style(img), ...style(img.parentElement)] };
+    });
+    assert.deepEqual(dessin, { fichier, bord: 0, fusion: ['normal', 'none', 'normal', 'none'] }, `dessin du livre à ${largeur} px, densité ${densite}`);
+    await vue.context().close();
+  }
+  reussi('dessin du livre : bords transparents, sans fusion, aux deux tailles');
+
   // Souris puis clavier : chaque dessin bouge de l’intérieur, le titre se colore, le chevron avance, tout revient.
   let page = await ouvrir(1512, 797);
   let liens = page.locator('.pistes a');

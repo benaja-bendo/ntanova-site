@@ -38,8 +38,8 @@
 .ouverture h1 { grid-area: titre; align-self: end; font: 650 clamp(2.69rem,5.06vw,4.5rem)/1.025 var(--police-titre); letter-spacing: -.053em; text-wrap: pretty; }
 .ouverture em { color: #af3918; font-style: normal; position: relative; }
 .ouverture em::after { content: ''; position: absolute; left: 1%; right: 1%; height: .25rem; bottom: -.2rem; border-radius: 100% 34% 81% 44%; background: #f1a609; transform: rotate(-2.2deg); }
-.ouverture picture { grid-area: livre; mix-blend-mode: multiply; }
-.ouverture picture img { width: 100%; filter: brightness(1.11); transform: translate(1%,-3%); }
+.ouverture picture { grid-area: livre; }
+.ouverture picture img { width: 100%; transform: translate(1%,-3%); }
 .ouverture p { grid-area: texte; max-width: 48ch; font-size: clamp(1.0625rem,1.43vw,1.25rem); color: #284c40; margin-top: 1.2rem; text-wrap: pretty; }
 .ouverture form { grid-area: recherche; margin-top: 1.5rem; max-width: 41.25rem; align-self: start; }
 .raccourcis { display: flex; flex-wrap: wrap; gap: 0 1.6rem; margin-top: .55rem; }
