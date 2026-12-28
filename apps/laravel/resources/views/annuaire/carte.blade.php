@@ -4,6 +4,7 @@
 <section class="exploration" data-exploration data-source="/carte/ecoles.geojson?{{ Arr::query(Arr::except($criteres->valeurs,['page','ecole'])) }}" data-ecole="{{ $criteres->valeur('ecole') }}" aria-label="Explorer les résultats">
     <noscript>Activez JavaScript pour la carte et les distances. Toutes les fiches sont accessibles dans la liste.</noscript>
     @foreach(NiveauPage::cases() as $niveau)<template data-pastille="{{ $niveau->value }}"><x-niveau :niveau="$niveau"/></template>@endforeach
+    @foreach(['ecole','superieur','metier'] as $type)<template data-embleme="{{ $type }}"><x-public.embleme :type="$type"/></template>@endforeach
     @foreach(['fermer','liste','fleche'] as $picto)<template data-trace="{{ $picto }}"><x-public.icone :nom="$picto"/></template>@endforeach
     <p role="status" class="an-bilan" data-info></p>
     @if($carte)

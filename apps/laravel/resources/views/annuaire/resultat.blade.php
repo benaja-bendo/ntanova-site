@@ -2,7 +2,7 @@
 @use('App\Enums\NiveauPage')
 @use('App\Actions\Recherche\ResultatPublic')
 @php
-    ['url'=>$url,'localite'=>$localite,'cycles'=>$cycles,'cyclePrecis'=>$cyclePrecis,'lien'=>$lien]=ResultatPublic::presenter($site,$criteres);
+    ['url'=>$url,'localite'=>$localite,'cycles'=>$cycles,'cyclePrecis'=>$cyclePrecis,'lien'=>$lien,'embleme'=>$embleme]=ResultatPublic::presenter($site,$criteres);
     $precision = ResultatPublic::precision($site);
     $mention = $niveaux[$site->id]->niveau;
     $statut = Enseignement::TYPES[$site->statut] ?? null;
@@ -15,7 +15,7 @@
             <img src="{{ route('annuaire.media', [$site->public_number, $site->getAttribute('vignette'), 'vignette']) }}" alt="" width="64" height="64" loading="lazy">
         </span>
     @else
-        <x-rond-ecole :ecole="$site->institution"/>
+        <x-public.embleme :type="$embleme"/>
     @endif
     <div class="ligne-corps">
         <h3><a href="{{ $url }}">{{ $site->institution->name }}</a></h3>

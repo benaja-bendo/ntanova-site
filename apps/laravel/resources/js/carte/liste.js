@@ -22,11 +22,12 @@ export function ligneEcole({ properties: p, distance }, gestes = []) {
     for (const texte of [p.lieu, [p.cours, p.groupe].filter(Boolean).join(' · ') || p.niveaux.join(' · '), p.repere]) {
         if (texte) corps.append(element('p', texte));
     }
-    // La même pastille que dans la liste : son modèle vient de la page.
-    const pastille = document.querySelector('[data-pastille="' + p.niveau + '"]')?.content.cloneNode(true);
+    // La même pastille et le même emblème que dans la liste : leurs modèles viennent de la page.
+    const modele = (motif) => document.querySelector('template' + motif)?.content.cloneNode(true);
+    const pastille = modele('[data-pastille="' + p.niveau + '"]');
     corps.append(element('p', [pastille, element('span', p.preuveTexte), element('span', 'nº ' + p.id)], 'ligne-mentions'));
     if (gestes.length) corps.append(element('div', gestes, 'actions'));
-    const ligne = element('article', corps, 'ligne-ecole');
+    const ligne = element('article', [modele('[data-embleme="' + p.embleme + '"]'), corps], 'ligne-ecole');
     ligne.dataset.resultat = p.id;
     ligne.dataset.page = p.page;
     return ligne;

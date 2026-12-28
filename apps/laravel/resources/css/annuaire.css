@@ -44,7 +44,11 @@
 /* Une ligne par lieu : trois cibles séparées, aucun trou quand un renseignement manque. */
 .lignes-ecoles { margin-top: .6rem; border-top: 1px solid var(--trait); }
 .ligne-ecole { display: grid; grid-template-columns: auto minmax(0,1fr) auto; gap: .25rem 1rem; align-items: start; padding-block: 1.1rem; border-bottom: 1px solid var(--trait); scroll-margin-top: 1rem; }
-.ligne-ecole > .rond-ecole { margin-top: .15rem; }
+.ligne-ecole > :is(.rond-ecole,.embleme) { margin-top: .15rem; }
+.embleme { flex: none; display: grid; place-items: center; width: 3.3rem; aspect-ratio: 1; border-radius: 50%; background: #e4efdf; color: #174e3c; }
+.embleme svg { width: 60%; }
+.embleme[data-embleme=superieur] { background: #e6edf2; color: #1e4260; }
+.embleme[data-embleme=metier] { background: #f9ecd4; color: #75301e; }
 .ligne-ecole > .avec-photo { --diametre: 3.5rem; }
 .ligne-corps { display: grid; justify-items: start; gap: .2rem; min-width: 0; }
 .ligne-ecole h3 { font: 650 1.3rem/1.2 var(--police-titre); letter-spacing: -.025em; text-wrap: pretty; }
@@ -117,8 +121,7 @@
     .en-carte .an-resultats > .exploration { grid-column: 1; grid-row: span 4; position: sticky; top: .75rem; }
     .en-carte .an-resultats > .exploration ~ * { grid-column: 2; }
     .en-carte .an-resultats > .lignes-ecoles { margin-top: 1rem; }
-    .en-carte .ligne-ecole > .rond-ecole { display: none; }
-    .en-carte .ligne-ecole { grid-template-columns: minmax(0,1fr) auto; }
+    .en-carte .embleme, .en-carte .avec-photo { width: 2.75rem; --diametre: 2.75rem; }
     .en-carte .exploration[data-sans-carte], .en-carte .exploration[data-sans-carte] ~ * { grid-column: 1/-1; position: static; }
 }
 @media (max-width: 61rem) {
@@ -146,9 +149,8 @@
     .an-barre .ouvrir-filtres { margin-left: auto; padding-inline: .9rem; }
     .an-barre .lien-icone { font-size: .94rem; }
     .an-resultats { padding-top: .6rem; }
-    .ligne-ecole { grid-template-columns: minmax(0,1fr) auto; gap: .25rem .5rem; padding-block: .85rem; }
-    .ligne-ecole > .rond-ecole:not(.avec-photo) { display: none; }
-    .ligne-ecole:has(> .avec-photo) { grid-template-columns: auto minmax(0,1fr) auto; }
+    .ligne-ecole { gap: .25rem .65rem; padding-block: .85rem; }
+    .embleme { width: 2.5rem; }
     .ligne-ecole h3 { font-size: 1.16rem; }
     .vitrine .situer { display: grid; justify-items: center; align-content: center; gap: .1rem; font-size: .85rem; min-width: 3.25rem; padding-block: .3rem; }
     .pagination { justify-content: space-between; }
@@ -183,7 +185,7 @@
 .carte-et-apercu { position: relative; display: grid; gap: .6rem; scroll-margin-top: 1.5rem; }
 .apercu { position: relative; display: grid; max-height: 20rem; overflow-y: auto; padding-inline: 1rem; background: white; border: 1px solid #a5bba9; border-radius: .85rem; scroll-margin: .5rem 0 5rem; }
 .apercu:focus { outline: none; }
-.apercu .ligne-ecole { grid-template-columns: minmax(0,1fr); }
+.apercu .ligne-ecole { grid-template-columns: auto minmax(0,1fr); }
 .apercu .ligne-ecole:last-of-type { border: 0; }
 .apercu .ligne-ecole:first-of-type { padding-right: 2.5rem; }
 .apercu-fermer { position: absolute; right: .35rem; top: .35rem; display: grid; place-items: center; width: 2.75rem; height: 2.75rem; }

@@ -163,6 +163,27 @@ it('tient prête la pastille du rayon là où le lecteur peut le changer sur pla
     expect(placePage('/ecoles/')->querySelector('.criteres-actifs, [data-attente-gps]'))->toBeNull();
 });
 
+it('dessine le genre d’établissement sur chaque ligne, sur la carte comme dans la liste', function (array $cycles, string $recherche, string $embleme) {
+    $site = Campus::factory()->publiee()->create(['public_number' => 910300, 'public_slug' => 'genre', 'city' => 'Oyo', 'district' => null, 'neighbourhood' => null, 'latitude' => -1.15, 'longitude' => 15.97, 'position_source' => 'relais']);
+    foreach ($cycles as $cycle) {
+        $site->cycles()->create(['cycle' => $cycle]);
+    }
+    $dessin = placePage('/ecoles/?ville=Oyo'.$recherche)->querySelector('[data-resultat="910300"] .embleme');
+    expect($dessin->getAttribute('data-embleme'))->toBe($embleme)
+        // Le dessin ne dit rien de plus que les niveaux écrits à côté.
+        ->and($dessin->getAttribute('aria-hidden'))->toBe('true');
+    $this->getJson('/carte/ecoles.geojson?ville=Oyo'.$recherche)->assertOk()->assertJsonPath('features.0.properties.embleme', $embleme);
+    expect(placePage('/ecoles/?vue=carte')->querySelector('template[data-embleme="'.$embleme.'"]'))->not->toBeNull();
+})->with([
+    'une école' => [['maternelle', 'primaire'], '', 'ecole'],
+    'un établissement supérieur' => [['superieur'], '', 'superieur'],
+    'une formation à un métier' => [['technique'], '', 'metier'],
+    'des cours de langues' => [['autre_formation'], '', 'metier'],
+    'un groupe scolaire avec un lycée technique' => [['college', 'lycee', 'technique'], '', 'ecole'],
+    'le même, cherché pour le technique' => [['college', 'lycee', 'technique'], '&niveau=T', 'metier'],
+    'des niveaux inconnus' => [[], '', 'ecole'],
+]);
+
 it('propose, sans rien élargir seule, de garder le lieu ou la matière, avec le nombre que chaque lien ouvre', function () {
     $page = placePage('/ecoles/?q=Anglais&ou=Ti%C3%A9-Ti%C3%A9');
     expect(placeNumeros($page))->toBe([])->and($page->querySelector('.aucun h2')->textContent)->toContain('Anglais', 'Tié-Tié')
