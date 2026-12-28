@@ -148,7 +148,7 @@ function repondre(alias) {
     if (chemin.startsWith('/build/') || chemin === '/favicon.ico') {
       if (
         !['GET', 'HEAD'].includes(req.method) ||
-        !/^\/(?:build\/assets\/[\w.-]+|favicon\.ico)$/.test(chemin)
+        !/^\/(?:build\/assets\/(?:orientation\/)?[\w.-]+|favicon\.ico)$/.test(chemin)
       )
         return erreur(404);
       const type = types[extname(chemin)],
