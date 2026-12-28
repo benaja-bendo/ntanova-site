@@ -109,10 +109,12 @@ const deborde = (page) => page.evaluate(() => document.documentElement.scrollWid
 
 // Le lieu vient d’une vraie page de la cible : l’outil marche sur toute base fictive.
 const eclaireur = await ouvrir(1280, '/ecoles/?q=' + quoi);
-const deuxPages = (await total(eclaireur)) > 12;
 const lieu = process.env.NTANOVA_LIEU || (await eclaireur.locator('.ligne-lieu').first().innerText()).trim().split(' · ').at(-1);
-await fermer(eclaireur);
 const recherche = '/ecoles/?' + new URLSearchParams({ q: quoi, ou: lieu });
+// Deux pages dans ce lieu, pas seulement dans tout le pays.
+await eclaireur.goto(site + recherche);
+const deuxPages = (await total(eclaireur)) > 12;
+await fermer(eclaireur);
 // La projection publique de la carte, et un visiteur fictif à un peu plus de 2 km au sud de l’école située la plus au sud de Pointe-Noire.
 const positions = async (requete = '') => {
   const reponse = await fetch(site + '/carte/ecoles.geojson?' + requete, utilisateur ? { headers: { authorization: 'Basic ' + btoa(process.env.NTANOVA_HTTP) } } : {});
@@ -239,7 +241,8 @@ for (const appareil of appareils) {
     const avecPoint = p.locator('[data-liste] [data-resultat]:has([data-situer])');
     const premier = await avecPoint.first().getAttribute('data-resultat');
     await appuyer(p.locator('#site-' + premier + ' [data-situer]'));
-    await p.locator('[data-apercu] h3').waitFor();
+    // Deux écoles au même point se présentent ensemble.
+    await p.locator('[data-apercu] h3').first().waitFor();
     assert.equal(criteres(p).ecole, premier);
     assert.ok(await p.locator('#site-' + premier + '.est-choisie').count());
     assert.match(await p.locator('[data-vers-liste]').getAttribute('href'), new RegExp('ecole=' + premier + '.*#site-' + premier));
@@ -495,7 +498,7 @@ for (const appareil of appareils) {
     const p = await ouvrir(appareil.largeur, carte, appareil.options);
     await cartePrete(p);
     await volet(p, site_.id);
-    assert.equal(await p.locator('[data-retour]:not([hidden])').innerText(), 'Retour à la carte');
+    assert.equal((await p.locator('[data-retour]:not([hidden])').innerText()).replace(/\s+/g, ' '), 'Retour à la carte');
     await Promise.all([p.waitForURL(/\/ecoles\/\?/), appuyer(p.locator('[data-retour]:not([hidden])'))]);
     assert.equal(await revenue(p, site_.id, filtres), site_.page > 1 ? String(site_.page) : undefined);
     // La ligne ordinaire, puis « Précédent » du navigateur. Les positions tardent : la page change encore de hauteur après s’être ouverte.
