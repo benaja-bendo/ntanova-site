@@ -112,7 +112,11 @@ final class Enseignement
     public static function rang(?string $classe): int
     {
         $code = str_replace([' ', '-', 'eme'], ['', '', 'e'], Str::lower(Str::ascii((string) $classe)));
-        foreach (['cp1', 'cp2', 'ce1', 'ce2', 'cm1', 'cm2', '6e', '5e', '4e', '3e', '2nde', 'seconde', '1ere', 'premiere', 'terminale'] as $rang => $debut) {
+        // « 3e année » d'études n'est pas la classe de 3e.
+        if (preg_match('/^(\d)(?:re|ere|er|e)?annee/', $code, $annee)) {
+            return 20 + (int) $annee[1];
+        }
+        foreach (['cp1', 'cp2', 'ce1', 'ce2', 'cm1', 'cm2', '6e', '5e', '4e', '3e', '2nde', 'seconde', '1re', '1ere', 'premiere', 'terminale'] as $rang => $debut) {
             if (str_starts_with($code, $debut)) {
                 return $rang;
             }

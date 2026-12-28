@@ -59,6 +59,9 @@
 .choix-recu .etiquette svg, .choix-tete .lien-icone svg { width: 1.125rem; }
 .choix-recu .lien-icone { justify-self: start; }
 .choix-recu .grille { max-width: 34rem; }
+.places-du-choix .complet { margin: 0; }
+.places-du-choix .note { margin-top: .2rem; }
+.renvoi-frais a { display: flex; align-items: center; width: fit-content; min-height: 2.75rem; }
 
 /* Aller aux parties présentes. */
 .sections { position: sticky; top: 0; z-index: 4; background: #fffefa; border-bottom: 1px solid var(--trait); }
@@ -135,6 +138,7 @@
 .grille > div { display: flex; justify-content: space-between; align-items: baseline; flex-wrap: wrap; gap: 0 1.25rem; padding-block: .65rem; border-bottom: 1px solid var(--trait); }
 .grille > .annexe { color: var(--texte-doux); padding-left: 1rem; }
 .grille > div:has(+ .annexe) { border-bottom: 0; padding-bottom: .1rem; }
+.grille dt { text-wrap: balance; }
 .grille dd .note { display: block; }
 .grille dd { font-variant-numeric: tabular-nums; }
 .grille > div:not(.conditions) > dd { margin-left: auto; text-align: right; }
@@ -170,7 +174,7 @@
 .fiche-suite { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 1.5rem 2rem; border-top: 1px solid var(--trait); padding-block: 1.5rem 2.5rem; }
 .fiche-suite h2 { font-size: 1.18rem; margin-bottom: .25rem; }
 .fiche-suite a { display: flex; align-items: center; min-height: 2.75rem; font-size: .97rem; }
-.fiche .fiche-suite a, .fiche .alerte a, .fiche .panneau a:not(.bouton), .fiche .choix-recu > .lien-icone { text-decoration: underline; text-underline-offset: .25em; }
+.fiche .fiche-suite a, .fiche .alerte a, .fiche .panneau a:not(.bouton), .fiche .renvoi-frais a { text-decoration: underline; text-underline-offset: .25em; }
 
 /* La sélection garde l'école et le campus en tête, en petit. */
 .compacte .fiche-entete { padding-block: 1rem; }

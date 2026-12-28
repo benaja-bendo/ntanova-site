@@ -4,7 +4,6 @@ namespace App\Actions\Pages;
 
 use App\Actions\Dialogue\DirectionJoignable;
 use App\Models\Campus;
-use App\Models\CampusFee;
 use App\Models\CampusProgram;
 use App\Models\CampusSectionProposal;
 use App\Support\AdressesPubliques;
@@ -124,18 +123,11 @@ final readonly class PresenterSite
         $intitules = implode(', ', $offres['formations']->take(3)->pluck('title')->all()) ?: implode(', ', $offres['cycles']);
         $resume = $site->curriculum_note ?: $this->resumer($offres['formations']);
         $grille = FraisPublics::grille($offres['frais'], $offres['formations']);
-        // Les frais du choix, seulement s'ils portent sur lui : le tarif d'une autre formation ne le remplace jamais.
-        $fraisDuChoix = FraisPublics::grille(match (true) {
-            isset($public['rubriques']['frais']) => $offres['frais']->take(0),
-            $offres['detail'] !== null => $offres['frais']->where('program_id', $offres['detail']->id),
-            filled($offres['classe']) => $offres['frais']->whereNull('program_id')->where('level_label', $offres['classe'])
-                ->filter(fn (CampusFee $tarif): bool => str_starts_with($choix['classe'] ?? '', $tarif->cycle.'-')),
-            default => $offres['frais']->take(0),
-        }, $offres['formations']);
+        $duChoix = RenseignerChoix::lire($offres, $choix['classe'] ?? '', isset($public['rubriques']['frais']));
         $description = Str::limit($titre.'. '.($site->curriculum_note || $intitules ? ($site->curriculum_note ?: $intitules).'. ' : '').($site->landmark ?: 'Consultez les renseignements sur ce site et préparez vos questions.'), 161);
 
         return [
-            ...$public, ...$offres, ...compact('resume', 'grille', 'fraisDuChoix', 'joignable', 'logo', 'couverture', 'galerie', 'whatsapp', 'sourceTelephone', 'site', 'ecole', 'nom', 'lieu', 'titre', 'description', 'canonique', 'cheminPage', 'autres', 'donnees',
+            ...$public, ...$offres, ...$duChoix, ...compact('resume', 'grille', 'joignable', 'logo', 'couverture', 'galerie', 'whatsapp', 'sourceTelephone', 'site', 'ecole', 'nom', 'lieu', 'titre', 'description', 'canonique', 'cheminPage', 'autres', 'donnees',
                 'telephone', 'position', 'terrain', 'origine', 'court', 'choix', 'siteWeb', 'facebook', 'premiereAction', 'sansContact', 'choixPublic'),
             'type' => Enseignement::TYPES[$ecole->kind] ?? null,
             'numero' => $site->public_number,

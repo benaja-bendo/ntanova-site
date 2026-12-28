@@ -1,3 +1,4 @@
+@use('App\Support\Enseignement')
 {{-- Ce que la personne a choisi dans la recherche, dit avant tout le reste. Un choix disparu s'explique, il ne se remplace pas. --}}
 <div class="cadre">
     @if($indisponible)
@@ -12,16 +13,20 @@
                 @include('fiche.formation', ['formation' => $detail, 'selectionnee' => true])
             @else
                 <h2>{{ $classe }}</h2>
-                @if(isset($classes[$choix['classe']]))
-                    <p>Confirmez auprès de l’établissement que cette classe est ouverte cette année ainsi que les conditions d’inscription.</p>
-                @else
-                    <p>Demandez à l’établissement les classes ouvertes et les conditions d’entrée.</p>
+                @if($placesDuChoix)
+                    <div class="places-du-choix">
+                        @foreach($placesDuChoix as $annonce)
+                            <p><span class="hors-ecran">Places annoncées : </span>@unless($annonce['exacte'])<strong>{{ $annonce['classe'] }}</strong> · @endunless<strong @class(['complet' => $annonce['complet']])>{{ $annonce['etat'] }}</strong>@if($annonce['precision']) · {{ $annonce['precision'] }}@endif</p>
+                            <p class="note">{{ Enseignement::provenance($annonce['source'] ?? null) }}, le {{ Enseignement::date($annonce['date']) }}.</p>
+                        @endforeach
+                    </div>
                 @endif
+                <p>{{ $consigne }}</p>
             @endif
             @if($fraisDuChoix)
-                @include('fiche.grille', ['grille' => $fraisDuChoix, 'choix' => true])
-            @elseif($avecFrais)
-                <a class="lien-icone" href="#frais">{{ $detail ? 'Lire les frais publiés' : 'Consulter les frais par classe' }}</a>
+                @include('fiche.grille', ['grille' => $fraisDuChoix])
+            @elseif($renvoiFrais)
+                <p class="renvoi-frais">{{ $renvoiFrais['phrase'] }} <a href="#frais">{{ $renvoiFrais['lien'] }}</a></p>
             @endif
         </section>
     @endif

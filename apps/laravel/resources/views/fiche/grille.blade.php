@@ -1,11 +1,11 @@
 @use('App\Support\Enseignement')
 {{-- Scolarité, inscription, cantine : chaque montant sur sa ligne, jamais additionné. --}}
 @foreach($grille as $periode)
-    @if($periode['annee'])<p class="grille-annee">Année scolaire {{ $periode['annee'] }}</p>@endif
+    <p class="grille-annee">Année scolaire {{ $periode['annee'] ?? 'à confirmer' }}</p>
     <dl class="grille">
         @foreach($periode['lignes'] as $ligne)
             <div>
-                <dt>{{ $choix ?? false ? 'Scolarité' : ($ligne['formation'] ?? $ligne['nom']) }}</dt>
+                <dt>{{ $ligne['intitule'] }}</dt>
                 <dd><strong>{{ $ligne['scolarite'] }}</strong>@if($ligne['mois'])<span class="note">{{ $ligne['mois'] }}</span>@endif</dd>
             </div>
             @foreach($ligne['annexes'] as $nomAnnexe => $montant)

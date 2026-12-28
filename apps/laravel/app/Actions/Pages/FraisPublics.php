@@ -145,13 +145,15 @@ class FraisPublics
     }
 
     /**
-     * Les tarifs d'un site, par année et par accord : la classe d'un côté, chaque montant à sa place.
+     * Les tarifs d'un site, par année et par accord : ce que l'on paie d'un côté, chaque montant à sa place.
+     * L'année la plus récente se lit d'abord ; une année inconnue reste écrite, à la fin.
      *
      * @param  Collection<int,CampusFee>  $frais
      * @param  Collection<int,CampusProgram>  $formations
-     * @return list<array{annee:?string,accord:string,lignes:list<array{nom:string,formation:?string,scolarite:string,mois:?string,annexes:array<string,string>,conditions:?string}>}>
+     * @param  bool  $choix  la grille d'une formation ou d'une classe déjà nommée au-dessus
+     * @return list<array{annee:?string,accord:string,lignes:list<array{intitule:string,scolarite:string,mois:?string,annexes:array<string,string>,conditions:?string}>}>
      */
-    public static function grille(Collection $frais, Collection $formations): array
+    public static function grille(Collection $frais, Collection $formations, bool $choix = false): array
     {
         $titres = $formations->pluck('title', 'id');
         $grille = [];
@@ -160,14 +162,32 @@ class FraisPublics
             $cle = $tarif->school_year.'|'.$tarif->confirmed_on;
             $grille[$cle] ??= ['annee' => $tarif->school_year, 'accord' => $tarif->confirmed_on, 'lignes' => []];
             $grille[$cle]['lignes'][] = [
-                // « Autre formation · Anglais » se lit « Anglais ».
-                'nom' => $tarif->cycle === 'autre_formation' && filled($tarif->level_label) ? $tarif->level_label
-                    : implode(' · ', array_filter([self::CYCLES[$tarif->cycle], $tarif->level_label], filled(...))),
-                'formation' => $titres->get($tarif->program_id ?? ''),
+                'intitule' => self::intitule($tarif, $titres->get($tarif->program_id ?? ''), $choix),
                 ...self::postes($tarif->ligne()),
             ];
         }
 
-        return array_values($grille);
+        usort($grille, fn (array $a, array $b): int => [$b['annee'] ?? '', $b['accord']] <=> [$a['annee'] ?? '', $a['accord']]);
+
+        return $grille;
+    }
+
+    /** La formation et le niveau d'études, chacun une fois : « Bachelor Web · 2e année ». */
+    private static function intitule(CampusFee $tarif, ?string $formation, bool $choix): string
+    {
+        $niveau = $tarif->level_label;
+        if ($formation !== null) {
+            // « Droit · 2e année » relié à « Droit » : le titre ne se répète pas. « Droits de l'homme » n'est pas ce titre.
+            $niveau = preg_replace('/^'.preg_quote($formation, '/').'(?![\pL\pN])[\s·:–-]*/iu', '', (string) $niveau);
+        }
+
+        return implode(' · ', array_filter(match (true) {
+            // La classe choisie est déjà le titre ; le niveau d'une formation, non.
+            $choix => [$formation !== null && filled($niveau) ? $niveau : 'Scolarité'],
+            $formation !== null => [$formation, $niveau],
+            // « Autre formation · Anglais » se lit « Anglais ».
+            $tarif->cycle === 'autre_formation' && filled($niveau) => [$niveau],
+            default => [self::CYCLES[$tarif->cycle], $niveau],
+        }, filled(...)));
     }
 }

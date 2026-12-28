@@ -11,7 +11,7 @@ use Illuminate\Support\Str;
 
 final class RenseignementsPublics
 {
-    private const PLACES = ['disponibles' => 'Places disponibles', 'peu' => 'Peu de places', 'complet' => 'Complet', 'autre' => 'Situation particulière'];
+    public const PLACES = ['disponibles' => 'Places disponibles', 'peu' => 'Peu de places', 'complet' => 'Complet', 'autre' => 'Situation particulière'];
 
     private const TAILLES = ['moins_de_20' => 'Moins de 20 élèves', '20_a_34' => '20 à 34 élèves', '35_a_49' => '35 à 49 élèves', '50_et_plus' => '50 élèves ou plus', 'autre' => 'Effectif à préciser'];
 
@@ -82,11 +82,7 @@ final class RenseignementsPublics
             if (blank($ligne['classe']) || $ligne['classe'] === (Enseignement::CYCLES[$ligne['cycle']] ?? '')) {
                 continue;
             }
-            $niveau = Str::slug($ligne['classe']);
-            if ($ligne['cycle'] === 'primaire' && preg_match('/^(cp|ce|cm)-?[12]$/', $niveau)) {
-                $niveau = str_replace('-', '', $niveau);
-            }
-            $code = $ligne['cycle'].'-'.$niveau;
+            $code = self::codeClasse($ligne['cycle'], $ligne['classe']);
             if (strlen($code) <= 80) {
                 $classes[$code] = $ligne['classe'];
             }
@@ -94,6 +90,17 @@ final class RenseignementsPublics
         $mot = self::mot($site);
 
         return compact('echeance', 'inscriptions', 'actualites', 'agrements', 'equipements', 'capacites', 'classes', 'mot');
+    }
+
+    /** Le code public d'une classe, le même pour ses places, ses frais et son lien : « CM 2 » et « CM2 » donnent « primaire-cm2 ». Sans classe, celui du niveau. */
+    public static function codeClasse(string $cycle, ?string $classe): string
+    {
+        if (blank($classe) || $classe === (Enseignement::CYCLES[$cycle] ?? '')) {
+            return $cycle;
+        }
+        $niveau = Str::slug((string) $classe);
+
+        return $cycle.'-'.($cycle === 'primaire' && preg_match('/^(cp|ce|cm)-?[12]$/', $niveau) ? str_replace('-', '', $niveau) : $niveau);
     }
 
     /** Le mot de la direction que lisent les familles. Un retrait urgent le cache aussitôt, sur toutes les pages de l'école. */

@@ -79,7 +79,7 @@
             <x-public.accord section="frais" :numero="$numero" :rubrique="$rubriques['frais']"/>
             <p class="note">Publication autorisée le {{ Enseignement::date($rubriques['frais']['date']) }}.</p>
         @else
-            @include('fiche.grille', ['choix' => false])
+            @include('fiche.grille')
         @endif
     </section>
 @endif
