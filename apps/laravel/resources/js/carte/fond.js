@@ -50,8 +50,11 @@ function dansPays(lon, lat) {
     return lon >= ouest && lon <= est && lat >= sud && lat <= nord;
 }
 
-/** « vues » : l’aperçu (montrer, dire, vider) et la liste (survoler, choisir), que la carte tient à jour. */
-export async function dessiner(el, numero, vues, initiaux = []) {
+/**
+ * « vues » : l’aperçu (montrer, dire, vider) et la liste (survoler, choisir), que la carte tient à jour.
+ * « sansPoint » : l’école demandée répond à la recherche, mais n’a pas de point.
+ */
+export async function dessiner(el, numero, vues, initiaux = [], sansPoint = false) {
     const cible = el('fond');
     const tuiles = cible.dataset.tuiles || (cible.dataset.rues === '1' ? '/carte/congo.pmtiles' : '');
     const rues = Boolean(tuiles);
@@ -206,6 +209,8 @@ export async function dessiner(el, numero, vues, initiaux = []) {
         else url.searchParams.delete('ecole');
         // Sans sélection, l’adresse doit encore dire que c’est la carte.
         url.searchParams.set('vue', 'carte');
+        // L’adresse visait la ligne d’une autre école, au retour de sa fiche.
+        if (url.hash.startsWith('#site-')) url.hash = '';
         history.replaceState(history.state, '', url);
     };
     // Sur grand écran, l’aperçu est posé sur la carte : un point choisi dessous remonte au centre.
@@ -383,7 +388,8 @@ export async function dessiner(el, numero, vues, initiaux = []) {
             // Déjà recadré sur le hash valide (et resynchronisé si plafonné).
         } else {
             recentrer();
-            if (numero && !prive) vues.dire('Ce site n’a pas de point sur cette carte. Sa fiche est dans la liste si elle répond à la recherche.');
+            if (numero && !prive) vues.dire(sansPoint ? 'Cette école n’a pas encore de point sur la carte. Retrouvez-la dans la liste.'
+                : 'Ce site n’a pas de point sur cette carte. Sa fiche est dans la liste si elle répond à la recherche.');
         }
     }};
 }

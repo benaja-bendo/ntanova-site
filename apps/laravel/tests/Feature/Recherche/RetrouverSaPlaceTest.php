@@ -104,6 +104,8 @@ it('ouvre une fiche, situe un site et choisit un cours par trois liens indépend
         $situer = $ligne->querySelector('[data-situer]');
         $sansPoint = (int) $numero % 5 === 0;
         expect($situer === null)->toBe($sansPoint)
+            // Au retour de sa fiche, une école sans point se retrouve sur sa ligne et non sur la carte.
+            ->and($ligne->hasAttribute('data-sans-point'))->toBe($sansPoint)
             ->and(str_contains($ligne->textContent, 'Adresse à préciser'))->toBe($sansPoint)
             ->and(str_contains($ligne->textContent, 'Repère approximatif'))->toBe(! $sansPoint && (int) $numero % 2 === 0)
             ->and(str_contains($ligne->textContent, 'Position relevée sur place'))->toBe(! $sansPoint && (int) $numero % 2 === 1);

@@ -32,7 +32,8 @@ window.addEventListener('pageshow', (event) => {
     // celles qui n’en portent aucun : la relire effacerait les réponses d’orientation, qui ne sont gardées nulle part.
     if (!event.persisted || document.body.hasAttribute('data-reprise')) return;
     document.documentElement.dataset.quitter = '';
-    try {
+    // « manual » : la page s’ouvrira sur la ligne d’une école (recherche/retour.js), pas à cette hauteur.
+    if (history.scrollRestoration === 'auto') try {
         sessionStorage.setItem(PLACE, JSON.stringify({ page: location.href, hauteur }));
     } catch {
         // Même réponse que ci-dessus.

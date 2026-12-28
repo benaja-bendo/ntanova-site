@@ -1,4 +1,4 @@
-import { apercu, ligneEcole, suivreLaListe } from './carte/liste.js';
+import { apercu, ligneEcole, ligneSansPoint, suivreLaListe } from './carte/liste.js';
 
 // Les coordonnées du lecteur ne quittent jamais cette fonction. Aucune sauvegarde.
 const bloc = document.querySelector('[data-exploration]');
@@ -35,17 +35,7 @@ async function explorer(bloc) {
     if (horsCarte.length && el('hors-carte') && el('hors-carte-liste')) {
         el('hors-carte').hidden = false;
         el('hors-carte-titre').textContent = 'Sans point, dans la liste seulement (' + horsCarte.length + ')';
-        const items = horsCarte.map((p) => {
-            const li = document.createElement('li');
-            const a = document.createElement('a');
-            a.href = p.lien;
-            a.textContent = p.nom;
-            li.append(a);
-            const detail = [p.lieu, p.repere].filter(Boolean).join(' · ');
-            if (detail) li.append(' — ' + detail);
-            return li;
-        });
-        el('hors-carte-liste').replaceChildren(...items);
+        el('hors-carte-liste').replaceChildren(...horsCarte.map(ligneSansPoint));
     }
 
     if (!sites.length) {
@@ -138,7 +128,7 @@ async function explorer(bloc) {
         const lignes = suivreLaListe({ survoler: (id) => carte?.survoler(id), situer: (id) => carte?.choisir(id) ?? false });
         carte = await dessiner(el, bloc.dataset.ecole, {
             ...apercu(el('apercu')), survoler: lignes.lier, choisir: lignes.choisir,
-        }, selection);
+        }, selection, horsCarte.some((p) => bloc.dataset.ecole.endsWith(String(p.id))));
         const pos = personnel && dernierePosition ? [dernierePosition.longitude, dernierePosition.latitude] : null;
         carte.actualiser(selection, personnel, pos);
     } catch {

@@ -1,4 +1,5 @@
 import { ouvrirEnGrand } from './commun/visionneuse.js';
+import { lireOrigine } from './recherche/origine.js';
 
 const champ = document.querySelector('#lien-partage');
 const nom = document.querySelector('h1').textContent.trim();
@@ -93,14 +94,9 @@ function selectionner() {
 window.addEventListener('hashchange', selectionner);
 selectionner();
 
-try {
-    const choix = JSON.parse(sessionStorage.getItem('nt-retour'));
-    if (choix?.numero === document.querySelector('[data-fiche]').dataset.fiche && Date.now()-choix.date < 900000) {
-        const url = new URL(choix.url);
-        if (url.origin === location.origin && url.pathname === '/ecoles/') {
-            const retour = document.querySelector('[data-retour]');
-            retour.href = url.href;
-            retour.textContent = url.searchParams.has('ecole') ? 'Retour à la carte' : 'Retour aux résultats';
-        }
-    } else sessionStorage.removeItem('nt-retour');
-} catch { /* La navigation normale reste disponible. */ }
+const origine = numeroFiche && lireOrigine(numeroFiche);
+if (origine) {
+    const retour = document.querySelector('[data-retour]');
+    retour.href = origine.href;
+    retour.textContent = origine.searchParams.get('vue') === 'carte' ? 'Retour à la carte' : 'Retour aux résultats';
+}

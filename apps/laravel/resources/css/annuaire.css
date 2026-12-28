@@ -63,6 +63,8 @@
 .situer span:not(.hors-ecran) { text-decoration: underline; text-underline-offset: .25em; }
 .situer svg { width: 1.125rem; }
 .ligne-ecole:is(:target,.est-choisie) { background: linear-gradient(90deg,transparent,var(--vert-pale) 1rem calc(100% - 1rem),transparent); }
+/* Une école choisie ensuite sur la carte prend la place de celle que visait l’adresse. */
+.lignes-ecoles:has(.est-choisie) .ligne-ecole:target:not(.est-choisie) { background: none; }
 .ligne-ecole.est-liee { background: #f6f5ea; }
 
 .pagination { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: .25rem; padding-top: 1.25rem; }

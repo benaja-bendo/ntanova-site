@@ -9,7 +9,7 @@
     $situe = in_array($precision['sorte'], ['releve','approximatif'], true);
 @endphp
 {{-- Une ligne par lieu : le nom ouvre la fiche, le cours ouvre ce cours, « Situer » ouvre la carte. « origine » : la recherche à garder. --}}
-<article class="ligne-ecole" data-resultat="{{ $site->public_number }}" id="site-{{ $site->public_number }}">
+<article class="ligne-ecole" data-resultat="{{ $site->public_number }}" @if(!$situe) data-sans-point @endif id="site-{{ $site->public_number }}">
     @if($site->getAttribute('vignette'))
         <span class="rond-ecole avec-photo" aria-hidden="true">
             <img src="{{ route('annuaire.media', [$site->public_number, $site->getAttribute('vignette'), 'vignette']) }}" alt="" width="64" height="64" loading="lazy">

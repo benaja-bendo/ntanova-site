@@ -32,6 +32,16 @@ export function ligneEcole({ properties: p, distance }, gestes = []) {
     return ligne;
 }
 
+/** Une école sans point : son nom, son lieu, et de quoi la retrouver au retour de sa fiche. */
+export function ligneSansPoint(p) {
+    const nom = element('a', p.nom);
+    nom.href = p.lien;
+    const lieu = [p.lieu, p.repere].filter(Boolean).join(' · ');
+    const ligne = element('li', [nom, lieu && ' — ' + lieu]);
+    Object.assign(ligne.dataset, { resultat: p.id, page: p.page, sansPoint: '' });
+    return ligne;
+}
+
 /** Mène à la ligne d’une école, dans cette page ou dans celle où elle se trouve. */
 function versLaLigne({ properties: p }) {
     const lien = element('a', [trace('liste'), 'Voir dans la liste'], 'lien-icone');
