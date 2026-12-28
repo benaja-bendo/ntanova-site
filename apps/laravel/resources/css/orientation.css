@@ -66,7 +66,11 @@
 .or-carte:focus-within { border-color: var(--marque); }
 
 .or-quiz { max-width: 40rem; margin-inline: auto; padding: clamp(1rem,3vw,2rem); text-align: center; background: var(--papier); border: 1px solid var(--trait); border-radius: 1.125rem; }
-.or-question progress { height: .6rem; width: min(100%,16rem); accent-color: var(--marque); }
+/* Safari ignore accent-color ici et garde son vert vif : la barre est donc peinte pièce par pièce. */
+.or-question progress { appearance: none; height: .6rem; width: min(100%,16rem); border: 0; border-radius: 1rem; overflow: hidden; background: var(--trait); color: var(--marque); }
+.or-question progress::-webkit-progress-bar { background: var(--trait); }
+.or-question progress::-webkit-progress-value { background: var(--marque); }
+.or-question progress::-moz-progress-bar { background: var(--marque); }
 .or-question img { display: block; margin: .9rem auto; }
 .or-question h3, .or-quiz [data-resultats] > h3 { font: 650 clamp(1.3rem,2vw,1.6rem)/1.2 var(--police-titre); }
 .or-question h3 { min-height: 2.4em; }

@@ -59,6 +59,8 @@ async function suivreInformatique(page, appareil) {
   await appuyer(appareil, page.getByRole('button', { name: 'Répondre à six questions' }));
   // Sinon Safari prend deux réponses rapprochées pour un double appui et agrandit la page.
   assert.equal(await page.locator('[data-choix="oui"]').evaluate((b) => getComputedStyle(b).touchAction), 'manipulation');
+  // Sinon Safari peint la barre avec son vert et son gris à lui.
+  assert.equal(await page.locator('progress').first().evaluate((b) => getComputedStyle(b).appearance), 'none');
   await repondre(page, ['oui', 'non', 'non', 'non', 'non', 'oui']);
   const retenues = await pistes(page);
   await page.evaluate(() => (window.gardee = true));
