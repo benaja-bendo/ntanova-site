@@ -98,7 +98,9 @@
 
     @if ($blocage)<x-ui.message><x-raison :phrase="$blocage" :ecole="$site->institution_id"/></x-ui.message>@endif
 
-    <h2>{{ $enLigne ? 'Actuellement publié' : 'Dans le brouillon' }}</h2>
+    <div class="pp-rubrique-grille">
+    <div class="pp-rubrique-apercu">
+    <h2 class="mt-0">{{ $enLigne ? 'Actuellement publié' : 'Dans le brouillon' }}</h2>
     @if ($rubrique === 'identite')
         <article class="dossier">
             <p><strong>Établissement :</strong> {{ $ecole->name }}@if ($ecole->acronym) ({{ $ecole->acronym }})@endif · {{ Enseignement::TYPES[$ecole->kind] ?? 'Statut non indiqué' }}</p>
@@ -253,7 +255,9 @@
             <x-ui.vide>Aucune actualité publiée pour le moment.</x-ui.vide>
         @endforelse
     @endif
+    </div>
 
+    <div class="pp-rubrique-edition">
     @if ($rubrique === 'mot_direction' && $motFerme)
         <p>{{ VerifierRepresentationSite::MOT_SANS_COMPTE }}</p>
         <x-erreur champ="rubrique" viser/>
@@ -273,7 +277,7 @@
             @endif
         </section>
     @else
-    <h2 id="formulaire-rubrique">{{ $ecranLogo ? 'Envoyer un logo' : ($dossierModifie ? 'Modifier '.$dossierModifie['school_year'] : ($mandat ? 'Ajouter ou mettre à jour' : 'Proposer un ajout ou une mise à jour')) }}</h2>
+    <h2 id="formulaire-rubrique" class="mt-0">{{ $ecranLogo ? 'Envoyer un logo' : ($dossierModifie ? 'Modifier '.$dossierModifie['school_year'] : ($mandat ? 'Ajouter ou mettre à jour' : 'Proposer un ajout ou une mise à jour')) }}</h2>
     @if ($ecoleConfirme && ! $desaccord)
         <p>Cette école a un compte : tu prépares, elle confirme, puis tu publies.</p>
         @if ($personneNeRepond)
@@ -287,8 +291,8 @@
     @if ($rubrique === 'identite')
         <form method="post" action="{{ $lienEnregistrer('identite') }}" aria-labelledby="formulaire-rubrique" @if ($repris) data-non-envoye @endif>
             @csrf
-            <label for="id-label">Nom du lieu (facultatif, ex. Campus Centre)</label>
-            <input id="id-label" type="text" name="label" maxlength="120" value="{{ $saisi('label', $site->label) }}">
+            <label for="id-label">Nom du lieu</label>
+            <input id="id-label" type="text" name="label" maxlength="120" placeholder="Ex. Campus Centre" value="{{ $saisi('label', $site->label) }}">
             <x-erreur champ="label" viser/>
             @if ($peutCommun)
                 <fieldset class="mt-4">
@@ -296,10 +300,10 @@
                     @if ($autresSitesCommuns->isNotEmpty())
                         <p class="indication"><strong>Sites également affectés :</strong> {{ $autresSitesCommuns->map(fn ($s) => $s->nomEtVille($autresSitesCommuns))->implode(' ; ') }}.</p>
                     @endif
-                    <label for="id-name">Nom officiel (obligatoire)</label>
+                    <label for="id-name">Nom officiel <abbr class="pp-requis" title="Obligatoire">*</abbr></label>
                     <input id="id-name" type="text" name="name" maxlength="160" value="{{ $saisi('name', $ecole->name) }}" required>
                     <x-erreur champ="name" viser/>
-                    <label for="id-acronym">Sigle (facultatif)</label>
+                    <label for="id-acronym">Sigle</label>
                     <input id="id-acronym" type="text" name="acronym" maxlength="24" value="{{ $saisi('acronym', $ecole->acronym) }}">
                     <x-erreur champ="acronym" viser/>
                     <label for="id-kind">Statut</label>
@@ -312,14 +316,14 @@
                         @endforeach
                     </select>
                     <x-erreur champ="kind" viser/>
-                    <label for="id-year">Année de fondation (facultative)</label>
+                    <label for="id-year">Année de fondation</label>
                     <input id="id-year" type="text" inputmode="numeric" name="founded_year" value="{{ $saisi('founded_year', $ecole->founded_year) }}">
                     <x-erreur champ="founded_year" viser/>
-                    <label for="id-web">Site web (facultatif)</label>
-                    <input id="id-web" type="url" name="website_url" autocorrect="off" autocapitalize="none" spellcheck="false" value="{{ $saisi('website_url', $ecole->website_url) }}">
+                    <label for="id-web">Site web</label>
+                    <input id="id-web" type="url" name="website_url" autocorrect="off" autocapitalize="none" spellcheck="false" placeholder="https://…" value="{{ $saisi('website_url', $ecole->website_url) }}">
                     <x-erreur champ="website_url" viser/>
-                    <label for="id-fb">Page Facebook https:// (facultative)</label>
-                    <input id="id-fb" type="url" name="facebook_url" autocorrect="off" autocapitalize="none" spellcheck="false" value="{{ $saisi('facebook_url', $ecole->facebook_url) }}">
+                    <label for="id-fb">Page Facebook</label>
+                    <input id="id-fb" type="url" name="facebook_url" autocorrect="off" autocapitalize="none" spellcheck="false" placeholder="https://facebook.com/…" value="{{ $saisi('facebook_url', $ecole->facebook_url) }}">
                     <x-erreur champ="facebook_url" viser/>
                     <input type="hidden" name="facebook_public" value="0">
                     <label><input type="checkbox" name="facebook_public" value="1" @checked($saisi('facebook_public', $ecole->facebook_public))> Afficher le lien Facebook sur la page publique</label>
@@ -331,21 +335,21 @@
     @elseif ($rubrique === 'localisation')
         <form method="post" action="{{ $lienEnregistrer('localisation') }}" aria-labelledby="formulaire-rubrique" @if ($repris) data-non-envoye @endif>
             @csrf
-            <label for="loc-city">Ville (obligatoire)</label>
+            <label for="loc-city">Ville <abbr class="pp-requis" title="Obligatoire">*</abbr></label>
             <input id="loc-city" type="text" name="city" maxlength="120" required value="{{ $saisi('city', $site->city) }}">
             <x-erreur champ="city" viser/>
-            <label for="loc-district">Arrondissement (facultatif)</label>
+            <label for="loc-district">Arrondissement</label>
             <input id="loc-district" type="text" name="district" maxlength="120" value="{{ $saisi('district', $site->district) }}">
             <x-erreur champ="district" viser/>
-            <label for="loc-neighbourhood">Quartier (facultatif)</label>
+            <label for="loc-neighbourhood">Quartier</label>
             <input id="loc-neighbourhood" type="text" name="neighbourhood" maxlength="120" value="{{ $saisi('neighbourhood', $site->neighbourhood) }}">
             <x-erreur champ="neighbourhood" viser/>
-            <label for="loc-landmark">Repère écrit pour trouver l’entrée (facultatif)</label>
+            <label for="loc-landmark">Repère pour trouver l’entrée</label>
             <span class="champ-aide">Ex. : 200 m après le rond-point Tié-Tié, face à la pharmacie.</span>
             <input id="loc-landmark" type="text" name="landmark" maxlength="250" value="{{ $saisi('landmark', $site->landmark) }}">
             <x-erreur champ="landmark" viser/>
             <fieldset class="mt-4">
-                <legend>Coordonnées GPS (facultatives, République du Congo)</legend>
+                <legend>Coordonnées GPS</legend>
                 <label for="loc-lat">Latitude (-6 à 5)</label>
                 <input id="loc-lat" type="text" inputmode="decimal" name="latitude" value="{{ $saisi('latitude', $site->latitude) }}">
                 <x-erreur champ="latitude" viser/>
@@ -372,7 +376,7 @@
         <form method="post" action="{{ $lienEnregistrer('enseignement') }}" aria-labelledby="formulaire-rubrique" @if ($repris) data-non-envoye @endif>
             @csrf
             <fieldset class="mt-4">
-                <legend>Niveaux enseignés sur ce site (obligatoire, un au moins)</legend>
+                <legend>Niveaux enseignés sur ce site <abbr class="pp-requis" title="Obligatoire">*</abbr></legend>
                 <x-erreur champ="cycles" viser/>
                 <div class="jours">
                     @foreach (Enseignement::CYCLES as $cle => $libelle)
@@ -381,7 +385,7 @@
                 </div>
             </fieldset>
             <fieldset class="mt-4">
-                <legend>Langues d’enseignement (facultatif)</legend>
+                <legend>Langues d’enseignement</legend>
                 <x-erreur champ="teaching_languages" viser/>
                 <div class="jours">
                     @foreach (ContenuRubrique::LANGUES as $cle => $libelle)
@@ -390,7 +394,7 @@
                 </div>
             </fieldset>
             <fieldset class="mt-4">
-                <legend>Horaires (facultatif)</legend>
+                <legend>Horaires</legend>
                 <x-erreur champ="shifts" viser/>
                 <div class="jours">
                     @foreach (PageProposal::HORAIRES as $cle => $libelle)
@@ -398,10 +402,10 @@
                     @endforeach
                 </div>
             </fieldset>
-            <label for="ens-note">Précision sur le programme (facultative, 300 caractères max)</label>
-            <textarea id="ens-note" name="curriculum_note" rows="3" maxlength="300">{{ $saisi('curriculum_note', $site->curriculum_note) }}</textarea>
+            <label for="ens-note">Précision sur le programme</label>
+            <textarea id="ens-note" name="curriculum_note" rows="3" maxlength="300" placeholder="300 caractères maximum">{{ $saisi('curriculum_note', $site->curriculum_note) }}</textarea>
             <x-erreur champ="curriculum_note" viser/>
-            <label for="ens-date">Date de déclaration (obligatoire)</label>
+            <label for="ens-date">Date de mise à jour <abbr class="pp-requis" title="Obligatoire">*</abbr></label>
             <input id="ens-date" type="date" name="declared_on" value="{{ $saisi('declared_on', $jour) }}" max="{{ $jour }}" required>
             <x-erreur champ="declared_on" viser/>
             @include('rubriques.source')
@@ -436,12 +440,12 @@
                 <x-erreur :champ="$champ.'.value'" viser/>
                 <details @if ($note !== $noteEnLigne || $errors->has($champ.'.note')) open @endif>
                     <summary>{{ filled($noteEnLigne) ? 'Changer la précision' : 'Ajouter une précision' }}</summary>
-                    <label for="eq-{{ $cle }}-note">Précision sur « {{ $libelle }} » (facultative)</label>
+                    <label for="eq-{{ $cle }}-note">Précision sur « {{ $libelle }} »</label>
                     <input id="eq-{{ $cle }}-note" type="text" name="equipements[{{ $cle }}][note]" maxlength="120" value="{{ $note }}">
                     <x-erreur :champ="$champ.'.note'" viser/>
                 </details>
             @endforeach
-            <label for="eq-date">Date de déclaration (obligatoire)</label>
+            <label for="eq-date">Date de mise à jour <abbr class="pp-requis" title="Obligatoire">*</abbr></label>
             <input id="eq-date" type="date" name="observed_on" value="{{ $saisi('observed_on', $jour) }}" max="{{ $jour }}" required>
             <x-erreur champ="observed_on" viser/>
             @include('rubriques.source')
@@ -485,7 +489,7 @@
                                 @if ($ligne === [])
                                     <p class="champ-aide">Rien à annoncer ? Cette ligne peut rester vide.</p>
                                 @endif
-                                <label for="{{ $id }}-cycle">Cycle (obligatoire)</label>
+                                <label for="{{ $id }}-cycle">Cycle <abbr class="pp-requis" title="Obligatoire">*</abbr></label>
                                 <select id="{{ $id }}-cycle" name="{{ $nom }}[cycle]">
                                     <option value="">Choisir</option>
                                     @foreach ($cyclesActifs as $c)
@@ -493,10 +497,10 @@
                                     @endforeach
                                 </select>
                                 <x-erreur :champ="$champ.'.cycle'" viser/>
-                                <label for="{{ $id }}-classe">Classe ou niveau (facultatif)</label>
+                                <label for="{{ $id }}-classe">Classe ou niveau</label>
                                 <input id="{{ $id }}-classe" type="text" name="{{ $nom }}[level_label]" maxlength="80" placeholder="{{ $exemple }}" value="{{ $ligne['level_label'] ?? '' }}">
                                 <x-erreur :champ="$champ.'.level_label'" viser/>
-                                <label for="{{ $id }}-etat">{{ $nomEtat }} (obligatoire)</label>
+                                <label for="{{ $id }}-etat">{{ $nomEtat }} <abbr class="pp-requis" title="Obligatoire">*</abbr></label>
                                 <select id="{{ $id }}-etat" name="{{ $nom }}[{{ $etat }}]">
                                     <option value="">Choisir</option>
                                     @foreach ($etats as $k => $l)
@@ -504,11 +508,11 @@
                                     @endforeach
                                 </select>
                                 <x-erreur :champ="$champ.'.'.$etat" viser/>
-                                <label for="{{ $id }}-precision">Précision (facultative)</label>
+                                <label for="{{ $id }}-precision">Précision</label>
                                 <input id="{{ $id }}-precision" type="text" name="{{ $nom }}[detail]" maxlength="160" value="{{ $ligne['detail'] ?? '' }}">
                                 <x-erreur :champ="$champ.'.detail'" viser/>
                                 @if ($liste === 'openings')
-                                    <label for="{{ $id }}-expire">Valable jusqu’au (obligatoire)</label>
+                                    <label for="{{ $id }}-expire">Valable jusqu’au <abbr class="pp-requis" title="Obligatoire">*</abbr></label>
                                     @if ($passee)
                                         <span class="champ-aide">Date passée : les familles ne voient plus cette annonce.</span>
                                     @endif
@@ -534,10 +538,10 @@
         <x-mot-retire :site="$site" :ecole="(bool) $mandat"/>
         <form method="post" action="{{ $lienEnregistrer('mot_direction') }}" aria-labelledby="formulaire-rubrique" @if ($repris) data-non-envoye @endif>
             @csrf
-            <label for="mot-corps">Mot de la direction (obligatoire, 600 caractères max)</label>
-            <textarea id="mot-corps" name="statement_body" rows="5" maxlength="600" required>{{ $saisi('statement_body', $site->statement_body) }}</textarea>
+            <label for="mot-corps">Mot de la direction <abbr class="pp-requis" title="Obligatoire">*</abbr></label>
+            <textarea id="mot-corps" name="statement_body" rows="5" maxlength="600" placeholder="600 caractères maximum" required>{{ $saisi('statement_body', $site->statement_body) }}</textarea>
             <x-erreur champ="statement_body" viser/>
-            <label for="mot-date">Date de déclaration (obligatoire)</label>
+            <label for="mot-date">Date de mise à jour <abbr class="pp-requis" title="Obligatoire">*</abbr></label>
             <span class="champ-aide">
                 Date à laquelle la direction formule ce texte (affichée sur la page publique).
                 @if ($site->statement_stated_on) Texte actuellement publié : déclaré le {{ Enseignement::date($site->statement_stated_on) }}. @endif
@@ -555,7 +559,7 @@
         @endif
         <form method="post" enctype="multipart/form-data" action="{{ $lienEnregistrer('photos') }}" aria-labelledby="formulaire-rubrique" @if ($mandat) data-envoi-simple @endif @if ($repris) data-non-envoye @endif>
             @csrf
-            <label for="ph-kind">Emplacement (obligatoire)</label>
+            <label for="ph-kind">Emplacement <abbr class="pp-requis" title="Obligatoire">*</abbr></label>
             <select id="ph-kind" name="kind" required>
                 <option value="">Choisir</option>
                 @foreach (ContenuRubrique::GENRES_MEDIA as $cle => $libelle)
@@ -576,7 +580,8 @@
             @php
                 ['format' => $format, 'poids' => $poids] = ContenuRubrique::refusPhoto();
             @endphp
-            <label for="ph-file">Image (obligatoire ; JPEG, PNG ou WebP, {{ ContenuRubrique::photoMo() }} Mo max)</label>
+            <label for="ph-file">Image <abbr class="pp-requis" title="Obligatoire">*</abbr></label>
+            <span class="champ-aide">JPEG, PNG ou WebP · {{ ContenuRubrique::photoMo() }} Mo max.</span>
             @if ($repris && ! $errors->has('fichier'))
                 <span class="champ-aide">Photo à choisir de nouveau : elle n’est pas gardée après un refus.</span>
             @endif
@@ -584,18 +589,18 @@
                 aria-describedby="ph-file-refus" data-format="{{ $format }}" data-poids="{{ $poids }}" data-octets="{{ ContenuRubrique::photoMo() * 1024 ** 2 }}">
             <p class="erreur" id="ph-file-refus" role="alert" @if ($errors->has('fichier')) tabindex="-1" autofocus @else hidden @endif>{{ $errors->first('fichier') }}</p>
             @vite('resources/js/photo.js')
-            <label for="ph-caption">Légende (facultative)</label>
+            <label for="ph-caption">Légende</label>
             <input id="ph-caption" type="text" name="caption" maxlength="160" value="{{ $saisi('caption') }}">
             <x-erreur champ="caption" viser/>
-            <label for="ph-alt">Description alternative (facultative)</label>
+            <label for="ph-alt">Description alternative</label>
             <input id="ph-alt" type="text" name="alt_text" maxlength="160" value="{{ $saisi('alt_text') }}">
             <x-erreur champ="alt_text" viser/>
             @if ($mandat)
-                <label for="ph-source">Origine de l’image (privé, facultatif)</label>
+                <label for="ph-source">Origine de l’image (privé)</label>
                 <input id="ph-source" type="text" name="source" maxlength="200" value="{{ $saisi('source') }}">
                 <x-erreur champ="source" viser/>
             @else
-                <label for="ph-droit">Pourquoi cette photo peut paraître (obligatoire)</label>
+                <label for="ph-droit">Pourquoi cette photo peut paraître <abbr class="pp-requis" title="Obligatoire">*</abbr></label>
                 <select id="ph-droit" name="droit" required aria-describedby="ph-droit-aide">
                     <option value="">Choisir</option>
                     @foreach (ContenuRubrique::DROITS_PHOTO as $cle => $libelle)
@@ -604,13 +609,13 @@
                 </select>
                 <span class="champ-aide" id="ph-droit-aide">Jamais une image prise sur Google Maps, Facebook ou un moteur de recherche.</span>
                 <x-erreur champ="droit" viser/>
-                <label for="ph-source">D’où elle vient, gardé en privé (obligatoire)</label>
+                <label for="ph-source">D’où elle vient (privé) <abbr class="pp-requis" title="Obligatoire">*</abbr></label>
                 <input id="ph-source" type="text" name="source" maxlength="200" value="{{ $saisi('source') }}" required placeholder="Envoyée par le directeur le 20 décembre">
                 <x-erreur champ="source" viser/>
             @endif
             <label>
                 <input type="checkbox" name="controle_personnes" value="1" required>
-                Sans enfant ni personne reconnaissable, et autorisée à la publication (obligatoire).
+                Sans enfant ni personne reconnaissable, et autorisée à la publication. <abbr class="pp-requis" title="Obligatoire">*</abbr>
             </label>
             <x-erreur champ="controle_personnes" viser/>
             <button type="submit">{{ $boutonEnvoi }}</button>
@@ -625,18 +630,19 @@
             @php
                 $etapes = collect($dossierDepart['steps'] ?? []);
             @endphp
-            <label for="adm-year">Année scolaire (obligatoire, ex. 2026-2027)</label>
-            <input id="adm-year" type="text" name="school_year" required maxlength="30" placeholder="2026-2027" value="{{ $saisi('school_year', $dossierDepart['school_year'] ?? null) }}">
+            <label for="adm-year">Année scolaire <abbr class="pp-requis" title="Obligatoire">*</abbr></label>
+            <input id="adm-year" type="text" name="school_year" required maxlength="30" placeholder="Ex. 2026-2027" value="{{ $saisi('school_year', $dossierDepart['school_year'] ?? null) }}">
             <x-erreur champ="school_year" viser/>
-            <label for="adm-where">Où déposer le dossier (facultatif)</label>
+            <label for="adm-where">Où déposer le dossier</label>
             <input id="adm-where" type="text" name="where_to_apply" maxlength="300" value="{{ $saisi('where_to_apply', $dossierDepart['where_to_apply'] ?? null) }}">
             <x-erreur champ="where_to_apply" viser/>
             <label><input type="checkbox" name="on_site_only" value="1" @checked($saisi('on_site_only', $dossierDepart['on_site_only'] ?? false))> Dossiers reçus sur place uniquement</label>
-            <label for="adm-docs">Pièces à fournir (facultatif, une par ligne, 10 au plus)</label>
+            <label for="adm-docs">Pièces à fournir</label>
+            <span class="champ-aide">Une pièce par ligne (10 au maximum).</span>
             <textarea id="adm-docs" name="documents_text" rows="4">{{ $saisi('documents_text', implode("\n", $dossierDepart['documents'] ?? [])) }}</textarea>
             <x-erreur champ="documents_text" viser/>
             <fieldset class="mt-4">
-                <legend>Calendrier (facultatif)</legend>
+                <legend>Calendrier</legend>
                 @foreach (ContenuRubrique::ETAPES_ADMISSION as $cle => $libelle)
                     @php
                         $etape = $etapes->first(fn (array $e): bool => ($e['step'] ?? null) === $cle && blank($e['label'] ?? null));
@@ -660,7 +666,7 @@
                     @endforeach
                 @endforeach
             </fieldset>
-            <label for="adm-date">Date de déclaration par l’école (obligatoire)</label>
+            <label for="adm-date">Date de mise à jour <abbr class="pp-requis" title="Obligatoire">*</abbr></label>
             <input id="adm-date" type="date" name="declared_on" value="{{ $saisi('declared_on', $jour) }}" max="{{ $jour }}" required>
             <x-erreur champ="declared_on" viser/>
             @include('rubriques.source')
@@ -677,21 +683,21 @@
                 @endforeach
             </select>
             <x-erreur champ="program_id" viser/>
-            <label for="agr-kind">Type de référence (obligatoire)</label>
+            <label for="agr-kind">Type de référence <abbr class="pp-requis" title="Obligatoire">*</abbr></label>
             <select id="agr-kind" name="kind" required>
                 @foreach (ContenuRubrique::GENRES_AGREMENT as $cle => $libelle)
                     <option value="{{ $cle }}" @selected($saisi('kind') === $cle)>{{ $libelle }}</option>
                 @endforeach
             </select>
             <x-erreur champ="kind" viser/>
-            <label for="agr-custom">Précision (obligatoire pour « Autre référence »)</label>
+            <label for="agr-custom">Précision (si « Autre référence »)</label>
             <input id="agr-custom" type="text" name="custom_kind" maxlength="80" value="{{ $saisi('custom_kind') }}">
             <x-erreur champ="custom_kind" viser/>
-            <label for="agr-ref">Référence exacte du document (obligatoire)</label>
+            <label for="agr-ref">Référence exacte du document <abbr class="pp-requis" title="Obligatoire">*</abbr></label>
             <input id="agr-ref" type="text" name="reference" required maxlength="160" value="{{ $saisi('reference') }}">
             <x-erreur champ="reference" viser/>
             @if (! $mandat)
-                <label for="agr-ev">Preuve (obligatoire)</label>
+                <label for="agr-ev">Preuve <abbr class="pp-requis" title="Obligatoire">*</abbr></label>
                 <select id="agr-ev" name="evidence" required>
                     <option value="">Choisir</option>
                     @foreach (ContenuRubrique::PREUVES_AGREMENT as $cle => $libelle)
@@ -700,38 +706,38 @@
                 </select>
                 <x-erreur champ="evidence" viser/>
             @endif
-            <label for="agr-date">Date du document{{ $mandat ? ' (facultatif)' : ' (obligatoire si le document a été vu)' }}</label>
+            <label for="agr-date">Date du document</label>
             <input id="agr-date" type="date" name="issued_on" max="{{ $jour }}" value="{{ $saisi('issued_on') }}">
             <x-erreur champ="issued_on" viser/>
-            <label for="agr-src">Autorité ou source (obligatoire)</label>
+            <label for="agr-src">Autorité ou source <abbr class="pp-requis" title="Obligatoire">*</abbr></label>
             <input id="agr-src" type="text" name="source_label" required maxlength="160" value="{{ $saisi('source_label') }}">
             <x-erreur champ="source_label" viser/>
-            <label for="agr-url">Lien officiel https:// (facultatif)</label>
-            <input id="agr-url" type="url" name="source_url" autocorrect="off" autocapitalize="none" spellcheck="false" maxlength="300" value="{{ $saisi('source_url') }}">
+            <label for="agr-url">Lien officiel</label>
+            <input id="agr-url" type="url" name="source_url" autocorrect="off" autocapitalize="none" spellcheck="false" maxlength="300" placeholder="https://…" value="{{ $saisi('source_url') }}">
             <x-erreur champ="source_url" viser/>
             <button type="submit">{{ $boutonEnvoi }}</button>
         </form>
     @elseif ($rubrique === 'actualites')
         <form method="post" action="{{ $lienEnregistrer('actualites') }}" aria-labelledby="formulaire-rubrique" @if ($repris) data-non-envoye @endif>
             @csrf
-            <label for="act-kind">Genre (obligatoire)</label>
+            <label for="act-kind">Genre <abbr class="pp-requis" title="Obligatoire">*</abbr></label>
             <select id="act-kind" name="kind" required>
                 @foreach (ContenuRubrique::GENRES_ACTUALITE as $cle => $libelle)
                     <option value="{{ $cle }}" @selected($saisi('kind') === $cle)>{{ $libelle }}</option>
                 @endforeach
             </select>
             <x-erreur champ="kind" viser/>
-            <label for="act-title">Titre (obligatoire, 80 caractères max)</label>
+            <label for="act-title">Titre <abbr class="pp-requis" title="Obligatoire">*</abbr></label>
             <input id="act-title" type="text" name="title" required maxlength="80" value="{{ $saisi('title') }}">
             <x-erreur champ="title" viser/>
-            <label for="act-body">Texte (obligatoire, 400 caractères max)</label>
-            <textarea id="act-body" name="body" rows="4" required maxlength="400">{{ $saisi('body') }}</textarea>
+            <label for="act-body">Texte <abbr class="pp-requis" title="Obligatoire">*</abbr></label>
+            <textarea id="act-body" name="body" rows="4" required maxlength="400" placeholder="400 caractères maximum">{{ $saisi('body') }}</textarea>
             <x-erreur champ="body" viser/>
-            <label for="act-date">Date de publication (obligatoire)</label>
+            <label for="act-date">Date de publication <abbr class="pp-requis" title="Obligatoire">*</abbr></label>
             <input id="act-date" type="date" name="published_on" value="{{ $saisi('published_on', $jour) }}" max="{{ $jour }}" required>
             <x-erreur champ="published_on" viser/>
             @unless ($mandat)
-                <label for="act-signature">Qui signe cette actualité ? (obligatoire)</label>
+                <label for="act-signature">Qui signe cette actualité ? <abbr class="pp-requis" title="Obligatoire">*</abbr></label>
                 <select id="act-signature" name="provided_by_school" required>
                     <option value="">Choisir</option>
                     <option value="1" @selected($saisi('provided_by_school') === '1')>L’établissement : il a écrit ce texte</option>
@@ -740,7 +746,7 @@
                 <x-erreur champ="provided_by_school" viser/>
             @endunless
             @if ($site->media->isNotEmpty())
-                <label for="act-media">Photo associée (facultatif)</label>
+                <label for="act-media">Photo associée</label>
                 <select id="act-media" name="media_code">
                     <option value="">Aucune</option>
                     @foreach ($site->media as $media)
@@ -748,20 +754,20 @@
                     @endforeach
                 </select>
                 <x-erreur champ="media_code" viser/>
-                <label for="act-mcap">Légende de la photo (facultatif)</label>
+                <label for="act-mcap">Légende de la photo</label>
                 <input id="act-mcap" type="text" name="media_caption" maxlength="160" value="{{ $saisi('media_caption') }}">
                 <x-erreur champ="media_caption" viser/>
             @endif
             @if ($mandat)
                 <label>
                     <input type="checkbox" name="accord" value="1" @checked($saisi('accord')) required>
-                    Je confirme l’accord de l’établissement pour publier cette actualité (obligatoire).
+                    Je confirme l’accord de l’établissement pour publier cette actualité. <abbr class="pp-requis" title="Obligatoire">*</abbr>
                 </label>
                 <x-erreur champ="accord" viser/>
             @else
                 <fieldset class="mt-4">
                     <legend>Accord de l’établissement (privé)</legend>
-                    <label>Qui (obligatoire)
+                    <label>Qui <abbr class="pp-requis" title="Obligatoire">*</abbr>
                         <select name="accord_qui" required>
                             @foreach (ContenuRubrique::FONCTIONS_ACCORD as $cle => $libelle)
                                 <option value="{{ $cle }}" @selected($saisi('accord_qui') === $cle)>{{ $libelle }}</option>
@@ -769,7 +775,7 @@
                         </select>
                     </label>
                     <x-erreur champ="accord_qui" viser/>
-                    <label>Canal (obligatoire)
+                    <label>Canal <abbr class="pp-requis" title="Obligatoire">*</abbr>
                         <select name="accord_canal" required>
                             @foreach (ContenuRubrique::CANAUX_ACCORD as $cle => $libelle)
                                 <option value="{{ $cle }}" @selected($saisi('accord_canal') === $cle)>{{ $libelle }}</option>
@@ -777,7 +783,7 @@
                         </select>
                     </label>
                     <x-erreur champ="accord_canal" viser/>
-                    <label>Date d’accord (obligatoire)
+                    <label>Date d’accord <abbr class="pp-requis" title="Obligatoire">*</abbr>
                         <input type="date" name="accord_le" value="{{ $saisi('accord_le') }}" max="{{ $jour }}" required>
                     </label>
                     <x-erreur champ="accord_le" viser/>
@@ -787,6 +793,8 @@
         </form>
     @endif
     @endif
+    </div>
+    </div>
 
     <h2 id="suivi">{{ $mandat ? 'Vos demandes' : 'Suivi des propositions' }}</h2>
     @if ($horairesEnCours)

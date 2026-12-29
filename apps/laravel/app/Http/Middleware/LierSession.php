@@ -7,6 +7,7 @@ use App\Actions\Identite\EchangeDeCode;
 use Closure;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Route;
 use Symfony\Component\HttpFoundation\Response;
 
 final class LierSession
@@ -36,9 +37,15 @@ final class LierSession
             }
             $compte = null;
         }
-        if ($espace !== 'site' && ! $compte && ! $requete->routeIs('ecole.retour', 'relais.retour')) {
+        if ($espace !== 'site' && ! $compte && ! $requete->routeIs('ecole.retour', 'relais.retour', 'ecole.bienvenue')) {
             if (! $requete->isMethod('GET') || $requete->is('api/*') || $requete->expectsJson()) {
                 abort(401);
+            }
+
+            // Arrivée directe sur ecole.ntanova.com/ : vérifier silencieusement si une session existe sur le site,
+            // sinon afficher la porte d'entrée professionnelle dédiée sur ecole.ntanova.com/bienvenue.
+            if ($espace === 'ecole' && $requete->routeIs('ecole.entree') && Route::has('connexion.espace-ecole')) {
+                return redirect()->away(route('connexion.espace-ecole'));
             }
 
             return $this->echange->commencer($requete, $espace);

@@ -17,7 +17,11 @@
                             @if ($estDesactivee)<x-ui.etat ton="incomplet">Désactivée</x-ui.etat>@endif
                             @if ($rubrique['attente'])<x-ui.etat>{{ $rubrique['attente'] }}</x-ui.etat>@endif
                         </strong>
-                        <span @class(['indication' => $rubrique['valeur'] === null])>{{ $rubrique['valeur'] ?? 'Rien pour l’instant' }}</span>
+                        @if ($rubrique['valeur'] !== null)
+                            <span>{{ $rubrique['valeur'] }}</span>
+                        @else
+                            <span class="indication pp-vide-tiret" aria-label="Non renseigné">—</span>
+                        @endif
                     </div>
                 @endforeach
             </div>

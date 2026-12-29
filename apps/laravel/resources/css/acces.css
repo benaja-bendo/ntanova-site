@@ -85,3 +85,275 @@
     .vitrine .acces-page .bouton:hover { background: #0d5a49; }
     .vitrine .acces-page .bouton.secondaire:hover { background: #e2ecdf; }
 }
+
+/* ---------------------------------------------------------------------------
+ * Porte d’entrée & connexion dédiées « NTanova · Espace écoles » (outil pro B2B)
+ * --------------------------------------------------------------------------- */
+.acces-pro {
+    min-height: 100dvh;
+    display: flex;
+    flex-direction: column;
+    background: #fbf6eb;
+    color: #112f29;
+}
+.pro-entete {
+    background: #fffefa;
+    border-bottom: 1px solid #d3d9cd;
+}
+.pro-entete-inner {
+    width: min(74rem, calc(100% - 2rem));
+    min-height: 4.25rem;
+    margin-inline: auto;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+}
+.pro-marque {
+    display: inline-flex;
+    align-items: center;
+    gap: .55rem;
+    font: 700 1.35rem/1 var(--police-titre);
+    letter-spacing: -.025em;
+    color: #112f29;
+    text-decoration: none;
+}
+.pro-badge {
+    display: inline-flex;
+    align-items: center;
+    padding: .24rem .68rem;
+    border-radius: 999px;
+    background: #edf3e9;
+    color: #074739;
+    font: 700 .78rem/1.2 var(--police-interface);
+    letter-spacing: .01em;
+}
+.pro-retour-site {
+    display: inline-flex;
+    align-items: center;
+    gap: .35rem;
+    min-height: 2.75rem;
+    font-size: .92rem;
+    font-weight: 700;
+    color: #3e5a50;
+    text-decoration: none;
+}
+@media (hover: hover) {
+    .pro-retour-site:hover { color: #074739; text-decoration: underline; }
+}
+.acces-pro main.pro-main {
+    flex: 1 1 auto;
+    background: transparent;
+    width: min(74rem, calc(100% - 2rem));
+    margin-inline: auto;
+    padding-block: clamp(1.5rem, 4vw, 3.25rem);
+    display: grid;
+    align-items: center;
+}
+.pro-grille {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 1.5rem;
+    align-items: stretch;
+}
+.pro-panneau {
+    background:
+        radial-gradient(circle at 92% 14%, rgb(255 191 63 / 18%), transparent 44%),
+        linear-gradient(155deg, #073f33 0%, #095544 100%);
+    color: #fbf6eb;
+    border-radius: 1.35rem;
+    padding: clamp(1.5rem, 3.5vw, 2.75rem);
+    display: flex;
+    flex-direction: column;
+    gap: 1rem;
+    box-shadow: 0 12px 34px rgb(17 47 41 / 12%);
+}
+.pro-eyebrow {
+    margin: 0;
+    font-size: .8rem;
+    font-weight: 700;
+    letter-spacing: .06em;
+    text-transform: uppercase;
+    color: #ffbf3f;
+}
+.pro-panneau h1,
+.pro-panneau h2 {
+    margin: 0;
+    font: 700 clamp(1.6rem, 3vw, 2.35rem)/1.12 var(--police-titre);
+    letter-spacing: -.03em;
+    color: #fffefa;
+}
+.pro-lead {
+    margin: 0;
+    font-size: 1.02rem;
+    line-height: 1.5;
+    color: rgb(251 246 235 / 88%);
+}
+.pro-points {
+    list-style: none;
+    margin: .5rem 0 0;
+    padding: 0;
+    display: grid;
+    gap: .95rem;
+}
+.pro-points li {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    gap: .85rem;
+    align-items: start;
+    border: 0;
+    margin: 0;
+    padding: 0;
+}
+.pro-point-icone {
+    display: grid;
+    place-items: center;
+    width: 2.35rem;
+    height: 2.35rem;
+    border-radius: .7rem;
+    background: rgb(255 254 250 / 12%);
+    color: #ffbf3f;
+    flex: none;
+}
+.pro-points strong {
+    display: block;
+    font-size: .98rem;
+    color: #fffefa;
+}
+.pro-points span {
+    display: block;
+    font-size: .89rem;
+    line-height: 1.4;
+    color: rgb(251 246 235 / 80%);
+    margin-top: .15rem;
+}
+.pro-pied-panneau {
+    margin: auto 0 0;
+    padding-top: 1rem;
+    border-top: 1px solid rgb(255 254 250 / 16%);
+    font-size: .84rem;
+    color: rgb(251 246 235 / 72%);
+}
+.pro-carte-col {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+.pro-carte {
+    width: 100%;
+    background: #fffefa;
+    border: 1px solid #d3d9cd;
+    border-radius: 1.35rem;
+    padding: clamp(1.5rem, 3.2vw, 2.5rem);
+    box-shadow: 0 8px 28px rgb(17 47 41 / 6%);
+}
+.pro-carte.acces-page-pro {
+    width: 100%;
+    max-width: none;
+    min-height: 0;
+    margin: 0;
+    padding: clamp(1.5rem, 3.2vw, 2.35rem);
+}
+.pro-carte.acces-page-pro > * {
+    max-width: none;
+}
+.pro-carte h2,
+.pro-form-titre {
+    margin: 0;
+    font: 700 clamp(1.5rem, 2.4vw, 1.95rem)/1.15 var(--police-titre);
+    letter-spacing: -.03em;
+    color: #112f29;
+}
+.pro-carte-intro {
+    margin: .55rem 0 0;
+    color: #3e5a50;
+    font-size: .98rem;
+    line-height: 1.48;
+}
+.pro-note-demo {
+    margin: 0 0 1rem;
+}
+.pro-cta {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 100%;
+    min-height: 3.25rem;
+    margin-top: 1.25rem;
+    border-radius: .75rem;
+    background: #074739;
+    color: #fffefa;
+    font-weight: 700;
+    font-size: 1.02rem;
+    text-decoration: none;
+}
+@media (hover: hover) {
+    .pro-cta:hover { background: #09634b; color: #fffefa; }
+}
+.pro-action-secondaire {
+    display: block;
+    margin-top: .75rem;
+    padding: .95rem 1.05rem;
+    border: 1px solid #d3d9cd;
+    border-radius: .85rem;
+    background: #fbf6eb;
+    color: #112f29;
+    text-decoration: none;
+    transition: border-color .15s ease, background-color .15s ease;
+}
+.pro-action-secondaire strong {
+    display: block;
+    color: #074739;
+    font-size: .98rem;
+}
+.pro-action-secondaire span {
+    display: block;
+    font-size: .88rem;
+    color: #3e5a50;
+    margin-top: .2rem;
+    line-height: 1.4;
+}
+@media (hover: hover) {
+    .pro-action-secondaire:hover { border-color: #074739; background: #edf3e9; }
+}
+.pro-aide-invitation {
+    margin: 1.1rem 0 0;
+    font-size: .88rem;
+    color: #3e5a50;
+    line-height: 1.45;
+}
+.pro-pied {
+    border-top: 1px solid #e2e5db;
+    background: #fbf6eb;
+    font-size: .86rem;
+    color: #3e5a50;
+}
+.pro-pied-inner {
+    width: min(74rem, calc(100% - 2rem));
+    margin-inline: auto;
+    padding-block: 1rem;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: .5rem 1.25rem;
+}
+.pro-pied nav {
+    display: flex;
+    flex-wrap: wrap;
+    gap: .25rem 1.25rem;
+}
+.pro-pied a {
+    color: #3e5a50;
+    text-decoration: none;
+    font-weight: 600;
+}
+@media (hover: hover) {
+    .pro-pied a:hover { color: #074739; text-decoration: underline; }
+}
+@media (min-width: 61.01rem) {
+    .pro-grille {
+        grid-template-columns: minmax(0, 1.15fr) minmax(24rem, .95fr);
+        gap: 2.25rem;
+    }
+}

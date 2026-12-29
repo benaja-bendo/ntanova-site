@@ -1,4 +1,8 @@
-<x-acces :titre="$question ? 'Poser votre question' : 'Se connecter'" :intro="$question || $demande ? null : 'Retrouvez vos messages et vos écoles.'">
+@php($pro = (bool) ($espaceEcole ?? false))
+<x-acces
+    :espace-ecole="$pro"
+    :titre="$question ? 'Poser votre question' : ($pro ? 'Connexion établissement' : 'Se connecter')"
+    :intro="$question || $demande ? null : ($pro ? 'Accédez au tableau de bord de votre établissement.' : 'Retrouvez vos messages et vos écoles.')">
     @if ($question)
         <x-question-en-cours :question="$question"/>
     @elseif ($demande)
@@ -13,7 +17,12 @@
         <label class="acces-case"><input type="checkbox" name="remember" value="1" @checked(old('remember'))> <span>Rester connecté</span></label>
         <button type="submit" class="bouton" data-patience="Connexion en cours…">Se connecter</button>
     </form>
-    <p class="acces-suite">Première visite ? <a href="{{ route('register') }}">Créer un compte</a></p>
+    @if ($pro)
+        <p class="acces-suite">Votre école n’a pas encore d’accès ? <a href="{{ route('representation.index') }}">Demander l’accès</a></p>
+        <p class="acces-suite">Première visite ? <a href="{{ route('register') }}">Créer un compte</a></p>
+    @else
+        <p class="acces-suite">Première visite ? <a href="{{ route('register') }}">Créer un compte</a></p>
+    @endif
     @if ($question)
         <p class="acces-suite"><a href="{{ $question['page'] }}">Revenir à la page de l’école</a></p>
     @endif

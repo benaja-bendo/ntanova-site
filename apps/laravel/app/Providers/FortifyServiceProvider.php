@@ -120,12 +120,40 @@ class FortifyServiceProvider extends ServiceProvider
     /**
      * Ce que la personne venait faire, rappelé au-dessus du formulaire.
      *
-     * @return array{question:?array<string,?string>,demande:?array{ecole:string}}
+     * @return array{question:?array<string,?string>,demande:?array{ecole:string},espaceEcole:bool}
      */
     private function reprise(Request $request): array
     {
         $question = app(QuestionEnAttente::class)->demandee($request);
+        $demande = $question ? null : app(RepresentationDemandee::class)->handle($request);
+        $espaceEcole = $question === null && $demande === null && $this->vientDeLEspaceEcole($request);
 
-        return ['question' => $question, 'demande' => $question ? null : app(RepresentationDemandee::class)->handle($request)];
+        return ['question' => $question, 'demande' => $demande, 'espaceEcole' => $espaceEcole];
+    }
+
+    private function vientDeLEspaceEcole(Request $request): bool
+    {
+        if ($request->query('espace') === 'ecole') {
+            return true;
+        }
+
+        $intended = $request->session()->get('url.intended');
+        if (! is_string($intended) || $intended === '') {
+            return false;
+        }
+
+        $hoteEcole = config('espaces.hotes.ecole');
+        if (is_string($hoteEcole) && $hoteEcole !== '') {
+            $query = (string) parse_url($intended, PHP_URL_QUERY);
+            parse_str($query, $params);
+            $redirectUri = $params['redirect_uri'] ?? null;
+            if (is_string($redirectUri) && parse_url($redirectUri, PHP_URL_HOST) === $hoteEcole) {
+                return true;
+            }
+        }
+
+        $chemin = (string) parse_url($intended, PHP_URL_PATH);
+
+        return str_starts_with($chemin, '/mon-ecole');
     }
 }

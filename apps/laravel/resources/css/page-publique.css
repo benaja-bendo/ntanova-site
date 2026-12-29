@@ -45,7 +45,26 @@
         font-family: var(--pp-titre);
         letter-spacing: -.025em;
     }
-    .app main > :is(.pp-hero, .pp-workspace, .pp-onglets-barre, .admin-options-carte) {
+    .app main > :is(
+        .pp-hero,
+        .pp-workspace,
+        .pp-onglets-barre,
+        .admin-options-carte,
+        .lignes-ecoles,
+        .tete-liste,
+        .trouver-ecole,
+        .filtres,
+        .pages-liste,
+        .liste-historique,
+        .liste-nombres,
+        .lignes-relais,
+        .ecritures,
+        .places,
+        .reperes,
+        .pp-rubrique-grille,
+        .pp-equipe-grille,
+        #filtres-rares
+    ) {
         max-width: none;
     }
 
@@ -1315,6 +1334,84 @@
         .app main > .sortie-espace {
             display: none;
         }
+        .pp-rubrique-grille {
+            display: grid;
+            grid-template-columns: minmax(0, 1.45fr) minmax(17rem, .85fr);
+            gap: 1.5rem;
+            align-items: start;
+            margin-top: 1rem;
+        }
+        .pp-rubrique-edition {
+            grid-column: 1;
+            grid-row: 1;
+        }
+        .pp-rubrique-apercu {
+            grid-column: 2;
+            grid-row: 1;
+            position: sticky;
+            top: 1.25rem;
+        }
+        .bandeau-intervention ~ main .pp-rubrique-apercu {
+            top: 4.75rem;
+        }
+        .pp-equipe-grille {
+            display: grid;
+            grid-template-columns: minmax(0, 1.4fr) minmax(17rem, .95fr);
+            gap: 1.5rem;
+            align-items: start;
+            margin-top: .75rem;
+        }
+    }
+    .pp-rubrique-grille,
+    .pp-equipe-grille {
+        display: grid;
+        gap: 1.25rem;
+        margin-top: .85rem;
+    }
+    .pp-rubrique-grille > *,
+    .pp-equipe-grille > * {
+        min-width: 0;
+    }
+    .pp-rubrique-edition {
+        background: var(--pp-surface);
+        border: 1px solid var(--pp-trait);
+        border-radius: 1.15rem;
+        padding: clamp(1.1rem, 2.5vw, 1.65rem);
+        box-shadow: 0 2px 12px rgb(17 47 41 / 4%);
+    }
+    .pp-rubrique-apercu h2 {
+        font-size: 1.15rem;
+    }
+    .pp-equipe-cote {
+        display: grid;
+        gap: 1.25rem;
+        align-content: start;
+    }
+    .pp-equipe-moi h3 {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: .4rem .6rem;
+    }
+    .pp-requis {
+        color: var(--pp-survol);
+        text-decoration: none;
+        font-weight: 700;
+        margin-left: .12rem;
+    }
+    .pp-vide-tiret {
+        color: #8c9990;
+        font-weight: 400;
+    }
+    .app .tete-ecole > .tete-photo {
+        align-self: center;
+    }
+    .app #filtres-rares {
+        margin-top: 1rem;
+        padding: .75rem 1.1rem;
+        background: var(--pp-surface);
+        border: 1px solid var(--pp-trait);
+        border-radius: .95rem;
     }
 
     /* Responsive tablette / ordinateur moyen */

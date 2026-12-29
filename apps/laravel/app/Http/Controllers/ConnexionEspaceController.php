@@ -15,6 +15,17 @@ final class ConnexionEspaceController extends Controller
 {
     public function __construct(private EchangeDeCode $echange) {}
 
+    /** Vérifie silencieusement la session sur l'hôte site : connecté → SSO direct ; sinon → porte d'entrée pro sur ecole. */
+    public function espaceEcole(Request $requete): RedirectResponse
+    {
+        $compte = $requete->user();
+        if ($compte !== null && $compte->hasVerifiedEmail() && $compte->closed_at === null) {
+            return redirect()->away(route('ecole.connexion'));
+        }
+
+        return redirect()->away(route('ecole.bienvenue'));
+    }
+
     public function autoriser(Request $requete, AuthorizationServer $serveur): RedirectResponse|Response
     {
         try {

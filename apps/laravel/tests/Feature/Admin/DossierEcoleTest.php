@@ -140,10 +140,10 @@ test('un seul bouton plein, et il change avec l’état de l’école', function
     $brouillon = Campus::factory()->brouillon()->create(['city' => 'Dolisie', 'shifts' => ['matin']]);
     $retiree = ecoleATraiter(['publication' => 'retiree', 'retired_at' => now()]);
 
-    expect(boutonsPleins($page = dossier($agent, $sansCompte)))->toBe(['Ajouter les horaires'])
-        ->and(texteDe($page))->toContain('Rien n’attend ta décision ici')->toContain('tu complètes toi-même')
-        ->and(boutonsPleins($page = dossier($agent, $avecCompte)))->toBe(['Préparer une correction'])
-        ->and(texteDe($page))->toContain('l’école la confirme avant toute publication')
+    expect(boutonsPleins($page = dossier($agent, $sansCompte)))->toBe([])
+        ->and(texteDe($page))->toContain('Rien n’attend ta décision ici')->toContain('session d’intervention')
+        ->and(boutonsPleins($page = dossier($agent, $avecCompte)))->toBe([])
+        ->and(texteDe($page))->toContain('gère sa page publique en autonomie')
         ->and(boutonsPleins(dossier($agent, $vide)))->toBe(['Ajouter les niveaux'])
         ->and(boutonsPleins(dossier($agent, $brouillon)))->toBe(['Préparer la première publication'])
         ->and(boutonsPleins($page = dossier($agent, $retiree)))->toBe(['Reprendre en brouillon'])
@@ -380,7 +380,7 @@ test('les rubriques se lisent en quatre groupes, avec ce que les familles voient
     $titres = array_map(fn ($h) => trim($h->textContent), iterator_to_array($page->querySelectorAll('[data-bloc="familles"] h3')));
     expect($titres)->toBe(['Identité et lieu', 'Offre et pédagogie', 'Inscriptions et contacts', 'Confiance et vie de l’école'])
         ->and($page->querySelectorAll('[data-bloc="familles"] [data-rubrique]')->length)->toBe(13)
-        ->and(bloc($page, 'familles'))->toContain('Derrière le marché')->toContain('Primaire')->toContain('Le soir')->toContain('+242 06 000 00 00')->toContain('Rien pour l’instant');
+        ->and(bloc($page, 'familles'))->toContain('Derrière le marché')->toContain('Primaire')->toContain('Le soir')->toContain('+242 06 000 00 00')->toContain('—');
     $mot = $page->querySelector('[data-rubrique="mot_direction"]');
     expect($mot->textContent)->toContain('Changement en attente')
         ->and(substr_count(bloc($page, 'familles'), 'Changement en attente'))->toBe(1);
@@ -416,8 +416,9 @@ test('ce qui manque aux familles suit les mêmes règles que les listes d’éco
     accordATraiter('constate', ['campus_id' => $autrement->id, 'section' => 'frais', 'payload' => ['tarifs' => [], 'fin' => '2020-01-01']]);
     expect($manques($autrement))->toBe(['prix', 'contact', 'photo']);
 
-    // Sans compte, le bouton plein ajoute le premier manque ; la page complète propose une correction.
-    expect(boutonsPleins(dossier($agent, $vide)))->toBe(['Ajouter les horaires'])->and(boutonsPleins(dossier($agent, $complete)))->toBe(['Ajouter une photo']);
+    // Les manques restent en lecture seule dans le dossier admin : aucun lien d’édition granulaire.
+    expect(dossier($agent, $vide)->querySelectorAll('[data-manque] a')->length)->toBe(0)
+        ->and(dossier($agent, $complete)->querySelectorAll('[data-manque] a')->length)->toBe(0);
 });
 
 test('« Ma page » ouverte depuis le dossier garde le chemin du retour, rubrique par rubrique', function () {
@@ -755,11 +756,11 @@ test('le niveau se lit du côté public, et sa preuve reste du côté privé', f
     expect(dossier(agentInterne('fondateur'), ecoleATraiter(['publication' => 'retiree', 'retired_at' => now()]))->querySelector('a[href="#niveau"]'))->toBeNull();
 });
 
-test('« Préparer une correction » nomme l’école, reste dans « Écoles » et parle simplement', function () {
+test('l’écran de modération d’urgence ouvert depuis le dossier nomme l’école, reste dans « Écoles » et parle simplement', function () {
     $agent = agentInterne('fondateur');
     $site = ecoleATraiter();
     SchoolMembership::factory()->directeurDuSite($site)->create();
-    $lien = array_find(iterator_to_array(dossier($agent, $site)->querySelectorAll('.dossier-travail a')), fn ($a): bool => str_contains($a->textContent, 'Préparer une correction'));
+    $lien = array_find(iterator_to_array(dossier($agent, $site)->querySelectorAll('.pli-dossier a')), fn ($a): bool => str_contains($a->textContent, 'Masquer d’urgence'));
     $page = pageLue(ouvrirEnInterne($agent, $lien->getAttribute('href')));
     $menu = array_map(fn ($a): string => trim($a->textContent), iterator_to_array($page->querySelectorAll('nav [aria-current]')));
     expect($page->querySelector('h1')->textContent)->toContain($site->institution->name)->and(array_unique($menu))->toBe(['Écoles'])

@@ -236,7 +236,10 @@ test('chaque champ à remplir est marqué, pour l’école comme pour NTanova', 
         $formulaire = ($this->formulaire)(($this->ouvrir)($rubrique, $ecole));
         foreach ($formulaire->querySelectorAll('[required]') as $champ) {
             $libelle = $champ->closest('label') ?? $formulaire->querySelector('label[for="'.$champ->getAttribute('id').'"]');
-            expect($libelle?->textContent)->toContain('(obligatoire');
+            $texte = (string) $libelle?->textContent;
+            expect(str_contains($texte, '*') || str_contains($texte, '(obligatoire'))->toBeTrue(
+                "Champ requis sans repère visible ({$rubrique}) : {$texte}"
+            );
         }
     }
 })->with(['l’école' => [true], 'NTanova' => [false]]);

@@ -22,6 +22,15 @@ use Illuminate\Http\Request;
 
 class EspaceController extends Controller
 {
+    public function portail(Request $request): View|RedirectResponse
+    {
+        if ($request->user() !== null && $request->user()->hasVerifiedEmail()) {
+            return to_route('ecole.entree');
+        }
+
+        return view('ecole.portail');
+    }
+
     public function entree(Request $request, AccesEcoles $acces): View|RedirectResponse
     {
         $fonctions = $acces->fonctions($request->user());

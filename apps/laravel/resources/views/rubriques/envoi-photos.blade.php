@@ -32,7 +32,7 @@
                 <button type="button" class="secondaire" data-enlever>Enlever</button>
             </div>
             <details>
-                <summary>Ajouter une légende (facultatif)</summary>
+                <summary>Ajouter une légende</summary>
                 <label data-pour="caption">Légende, lue sous la photo</label>
                 <input name="caption" maxlength="160">
                 <label data-pour="subject">Ce que l’on voit</label>
@@ -63,7 +63,7 @@
                 <div class="galerie-apercu" data-image></div>
             </div>
         </section>
-        <label class="confirmation"><input type="checkbox" required data-controle> <span>Aucun enfant, aucune personne n’est reconnaissable sur ces photos, et j’ai le droit de les publier (obligatoire).</span></label>
+        <label class="confirmation"><input type="checkbox" required data-controle> <span>Aucun enfant ni personne reconnaissable sur ces photos, et autorisées à la publication. <abbr class="pp-requis" title="Obligatoire">*</abbr></span></label>
         <button data-envoyer></button>
         <p class="indication">NTanova les vérifiera. Votre page ne change pas avant.</p>
     </div>

@@ -442,3 +442,31 @@ test('session d’intervention en mode trois hôtes : liée à connexion.id sur 
     InterventionAdmin::oublierConnexion($connexionA);
     expect(InterventionAdmin::active($reqEcoleA, $decideur))->toBeNull();
 });
+
+test('porte d’entrée professionnelle espace écoles : habillage pro sur /login?espace=ecole et écran vide structuré', function () {
+    // 1. /login avec contexte espace école : habillage B2B sans menu annuaire grand public
+    $this->get(route('login', ['espace' => 'ecole']))
+        ->assertOk()
+        ->assertSeeText('Espace écoles')
+        ->assertSeeText('Connexion établissement')
+        ->assertSeeText('Demander l’accès')
+        ->assertDontSeeText('Écoles et formations')
+        ->assertDontSeeText('S’orienter');
+
+    // 2. /login avec url.intended visant /mon-ecole : bascule aussi en mode pro
+    $this->withSession(['url.intended' => url('/mon-ecole/640007/page-publique')])
+        ->get(route('login'))
+        ->assertOk()
+        ->assertSeeText('Connexion établissement')
+        ->assertDontSeeText('Écoles et formations');
+
+    // 3. Vue portail ecole.portail : rendu B2B propre
+    $site = Campus::factory()->publiee()->create(['public_number' => 640008, 'public_slug' => 'ecole-portail']);
+    $userSansEcole = User::factory()->create();
+    $this->actingAs($userSansEcole);
+    $vueEntree = view('ecole.entree', ['ecoles' => collect(), 'fonctions' => collect()])->render();
+    expect($vueEntree)
+        ->toContain('Aucun établissement rattaché à ce compte')
+        ->toContain('J’ai reçu une invitation')
+        ->toContain('Revendiquer mon établissement');
+});

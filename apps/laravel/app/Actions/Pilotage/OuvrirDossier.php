@@ -243,8 +243,7 @@ final class OuvrirDossier
             return $dire('L’espace de cette école est fermé pour l’instant : rien ne se prépare ici.');
         }
         if ($this->representation->ecoleConfirme($site)) {
-            return $relire ? $dire('Si tu prépares une correction, l’école la confirme avant toute publication.', $vers('Préparer une correction', 'admin.rubriques.ma-page'))
-                : $dire(null, null, 'Une autre personne doit préparer la correction.');
+            return $dire('Cette école gère sa page publique en autonomie. Ouvre une session d’intervention en support si tu dois l’aider ou modifier sa page.');
         }
         if ($blocage) {
             return $blocage['lien'] ? $dire($blocage['motif'], $blocage['lien']) : $dire(null, null, $blocage['motif']);
@@ -271,12 +270,8 @@ final class OuvrirDossier
                 $vers('Préparer '.$site->miseEnLigne(), 'admin.catalogue.publier.voir'));
         }
 
-        // Le premier manque que cette personne peut combler ; une page complète se corrige.
-        $premier = array_find($manques, fn (array $manque): bool => $manque['adresse'] !== null);
-        $geste = $premier ? new Geste($premier['bouton'], (string) $premier['adresse'], lien: true) : $vers('Préparer une correction', 'admin.rubriques.ma-page');
-
-        return in_array('publier_sans_compte', $gestes, true)
-            ? $dire('Cette école n’a pas de compte : tu complètes toi-même, en notant d’où vient le renseignement.', $geste)
-            : $dire('Cette école n’a pas de compte. Tu prépares, une autre personne décide.', $geste);
+        return $dire($aUnCompte
+            ? 'Cette école gère sa page publique en autonomie. Ouvre une session d’intervention en support si tu dois l’aider ou modifier sa page.'
+            : 'Cette école n’a pas encore de garant officiel. Ouvre l’espace école en session d’intervention pour compléter ou modifier sa page.');
     }
 }
