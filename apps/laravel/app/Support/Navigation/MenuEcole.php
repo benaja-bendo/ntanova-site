@@ -7,11 +7,13 @@ use App\Enums\Publication;
 use App\Enums\RoleEcole;
 use App\Models\Campus;
 use App\Models\CampusPublicationProposal;
+use App\Models\SchoolEnquiry;
 use App\Models\SchoolMembership;
 use App\Models\User;
 use App\Support\AdressesEcole;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 
 /** Le menu de la fonction ouverte : jamais celui d'une autre école, ni d'une autre fonction de la même personne. */
 final class MenuEcole
@@ -47,7 +49,11 @@ final class MenuEcole
         }
         $lignes[] = ['plus', 'Plus', $adresses['plus'], 'menu', self::PLUS];
 
-        return array_map(fn (array $l): Entree => new Entree($l[0], $l[1], $l[2], $l[3], Cadre::courant($request, $l[2], $request->routeIs($l[4]))), $lignes);
+        $nouveaux = in_array('questions', array_column($lignes, 0), true)
+            ? SchoolEnquiry::query()->pourDirection($mandat)->nonLusPourEcole()->count(DB::raw('distinct (user_id, campus_id)')) : 0;
+
+        return array_map(fn (array $l): Entree => new Entree($l[0], $l[1], $l[2], $l[3], Cadre::courant($request, $l[2], $request->routeIs($l[4])),
+            nouveaux: $l[0] === 'questions' ? $nouveaux : 0), $lignes);
     }
 
     /** La page en ligne que cette fonction peut changer : celle qu'on regarde, sinon la première. */

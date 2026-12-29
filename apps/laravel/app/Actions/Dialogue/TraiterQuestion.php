@@ -360,8 +360,9 @@ final class TraiterQuestion
                 $message = SchoolEnquiry::query()->parAuteur($acteur)->lockForUpdate()->findOrFail($id);
             }
 
-            // La personne clôt sa conversation avec l'école ; l'école, la question qu'elle a sous les yeux.
-            $aClore = $mandatId !== null ? collect([$message]) : SchoolEnquiry::query()->parAuteur($acteur)
+            // Des deux côtés, on clôt la conversation : toutes les questions de cette personne sur ce lieu.
+            $aClore = (isset($actif) ? SchoolEnquiry::query()->pourDirection($actif)->where('user_id', $message->user_id)
+                : SchoolEnquiry::query()->parAuteur($acteur))
                 ->where('campus_id', $message->campus_id)->lockForUpdate()->get();
             foreach ($aClore->whereNull('closed_at') as $question) {
                 $question->closed_at = now();
@@ -386,6 +387,7 @@ final class TraiterQuestion
                 $message->closed_at ??= $instant;
                 $message->closed_by ??= $responsable->id;
                 $message->save();
+                $this->clore($responsable, $message->id, $actif->id);
 
                 activity('dialogue')->causedBy($responsable)->performedOn($message)->event('abus_signale')
                     ->withProperties(['campus_id' => $message->campus_id, 'auteur_id' => $message->user_id])

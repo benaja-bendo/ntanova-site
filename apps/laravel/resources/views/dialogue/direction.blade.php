@@ -1,17 +1,93 @@
-@use('App\Support\Enseignement')
-<x-mise-en-page :mandat="$mandat" titre="Questions reçues" :ecole="$mandat->institution">
-    <x-contexte :mandat="$mandat"/>
-    @php($groupes = $messages->getCollection()->groupBy(fn ($m) => $m->estClos() ? 'Échanges terminés' : ($m->peutRepondreEcole() ? 'À répondre' : 'Vous avez répondu')))
-    @if ($messages->isNotEmpty() && ! $groupes->has('À répondre') && $messages->onFirstPage())
-        <x-ui.vide>Aucune question n’attend votre réponse.</x-ui.vide>
+{{-- La même messagerie que la famille, vue de l'école : une conversation par personne et par lieu, sans son nom. --}}
+@php
+    $ouverte = $fil !== null;
+    $tete = $ouverte ? $fil->last() : null;
+    $titre = $tete ? ($tete->context_label ?: \App\Models\SchoolEnquiry::SUJETS[$tete->topic]) : null;
+    $close = $ouverte && $fil->every(fn ($q) => $q->estClos());
+    $signalee = $ouverte && $fil->contains(fn ($q) => $q->abuse_reported_at !== null);
+    $plusieurs = $conversations->getCollection()->groupBy(fn (array $c) => $c['groupe']);
+@endphp
+<x-mise-en-page :mandat="$mandat" :titre="$titre ?? 'Questions reçues'" :ecole="$mandat->institution"
+    :retour="$ouverte ? ['adresse' => \App\Support\AdressesEcole::questions($mandat), 'libelle' => 'Toutes les questions'] : null">
+    <x-slot:entete>
+        <h1 @class(['messagerie-titre', 'messagerie-titre-repli' => $ouverte])>Questions reçues</h1>
+    </x-slot:entete>
+    @unless ($ouverte)<x-contexte :mandat="$mandat"/>@endunless
+
+    @if ($conversations->total() === 0)
+        <div class="messagerie-vide">
+            <span class="messagerie-vide-image"><x-public.icone nom="message"/></span>
+            <h2>Aucune question pour le moment</h2>
+            <p>Les questions posées depuis votre page arrivent ici.</p>
+        </div>
+    @else
+        <div @class(['messagerie', 'messagerie-ouverte' => $ouverte])>
+            <nav class="conv-liste" aria-label="Conversations">
+                @if (! $plusieurs->has('À répondre') && $conversations->onFirstPage())
+                    <p class="conv-rien">Aucune question n’attend votre réponse.</p>
+                @endif
+                @foreach ($plusieurs as $groupe => $lignes)
+                    <h2>{{ $groupe }}</h2>
+                    <ul>
+                        @foreach ($lignes as $conversation)
+                            <x-dialogue.conversation-ecole :conversation="$conversation" :mandat="$mandat" :lieu="$plusieursLieux"
+                                :ouverte="$tete !== null && $conversation['cle'] === $tete->user_id.'|'.$tete->campus_id"/>
+                        @endforeach
+                    </ul>
+                @endforeach
+                {{ $conversations->links() }}
+            </nav>
+
+            @if ($ouverte)
+                <section @class(['conv-fil', 'conv-fil-clos' => $close]) aria-labelledby="titre-conversation">
+                    <header class="conv-tete">
+                        <span class="conv-rond" aria-hidden="true"><x-public.icone nom="compte"/></span>
+                        <div>
+                            <h2 id="titre-conversation">{{ $titre }}</h2>
+                            <p>{{ $plusieursLieux ? $tete->destination : 'Nom non communiqué' }}</p>
+                        </div>
+                        <details class="conv-menu">
+                            <summary aria-label="Options de la conversation"><x-public.icone nom="options"/></summary>
+                            <div>
+                                @if ($page)<a href="{{ $page['url'] }}"><x-public.icone nom="ecole"/>{{ $page['libelle'] }}</a>@endif
+                                @unless ($close)
+                                    <details class="conv-geste-menu">
+                                        <summary><x-public.icone nom="acces"/>Terminer la conversation</summary>
+                                        <p>Personne ne pourra plus répondre à ces questions. Elles restent lisibles des deux côtés.</p>
+                                        <form method="post" action="{{ \App\Support\AdressesEcole::questionClore($mandat, $tete) }}">
+                                            @csrf
+                                            <button type="submit">Oui, terminer</button>
+                                        </form>
+                                    </details>
+                                @endunless
+                                @unless ($signalee)
+                                    <details class="conv-geste-menu" @if ($errors->has('motif')) open @endif>
+                                        <summary><x-public.icone nom="alerte"/>Signaler un abus</summary>
+                                        <form method="post" action="{{ \App\Support\AdressesEcole::questionSignaler($mandat, $tete) }}">
+                                            @csrf
+                                            <label for="motif-abus">Message insultant ou abusif&nbsp;: dites pourquoi</label>
+                                            <textarea id="motif-abus" name="motif" rows="3" minlength="3" maxlength="240" required></textarea>
+                                            <p>NTanova lira l’échange, et la conversation se termine tout de suite.</p>
+                                            <button type="submit" value="retirer">Signaler et terminer</button>
+                                        </form>
+                                    </details>
+                                @endunless
+                            </div>
+                        </details>
+                    </header>
+
+                    <div class="conv-defile" tabindex="0">
+                        <x-dialogue.fil :questions="$fil" :retours="$retours" :nouveau="$nouveau" pour="ecole"/>
+                    </div>
+
+                    <x-dialogue.saisie-ecole :fil="$fil" :mandat="$mandat" :liens="$liensMaPage" :erreur="$erreur" :reponse="$reponse" :choisie="$choisie"/>
+                </section>
+            @else
+                <div class="conv-aucune">
+                    <span class="messagerie-vide-image"><x-public.icone nom="message"/></span>
+                    <p>Choisissez une conversation.</p>
+                </div>
+            @endif
+        </div>
     @endif
-    @forelse ($groupes as $titre => $fils)
-        <h2>{{ $titre }}</h2>
-        @foreach ($fils as $message)
-            <x-question-ecole :message="$message" :mandat="$mandat" :lieu="$plusieursLieux"/>
-        @endforeach
-    @empty
-        <x-ui.vide>Vous n’avez reçu aucune question pour le moment.</x-ui.vide>
-    @endforelse
-    {{ $messages->links() }}
 </x-mise-en-page>

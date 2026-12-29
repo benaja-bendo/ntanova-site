@@ -97,11 +97,11 @@ it('F06.1 : conserve le groupe Conversation et la classe CM2 jusqu’à la répo
         ->and($message->context_label)->toBe('Anglais · Conversation')
         ->and($message->estNonLuPourEcole())->toBeTrue();
 
-    // 4. Côté secrétariat : Non lu + À traiter ; l'ouverture efface Non lu SANS effacer À traiter !
+    // 4. Côté secrétariat : Non lu + en attente ; l'ouverture efface Non lu SANS effacer l'attente !
     $this->actingAs($secretariat->user)->get(route('ecole.page.questions.index', $site->public_number))
         ->assertOk()
         ->assertSeeText('Non lu')
-        ->assertSeeText('À traiter')
+        ->assertSeeText('Attend votre réponse')
         ->assertSeeText('Anglais · Conversation');
 
     $this->get(route('ecole.page.questions.lire', [$site->public_number, $message]))
@@ -115,7 +115,7 @@ it('F06.1 : conserve le groupe Conversation et la classe CM2 jusqu’à la répo
     $this->get(route('ecole.page.questions.index', $site->public_number))
         ->assertOk()
         ->assertDontSeeText('Non lu')
-        ->assertSeeText('À traiter');
+        ->assertSeeText('Attend votre réponse');
 
     // 5. Réponse du secrétariat : Non lu côté visiteur, le groupe demandé reste nommé
     $this->post(route('ecole.page.questions.repondre', [$site->public_number, $message]), [

@@ -15,10 +15,15 @@ use App\Models\SchoolMembership;
 use App\Support\AdressesEcole;
 use App\Support\RetourQuestion;
 use Illuminate\Contracts\View\View;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
+use Illuminate\Pagination\LengthAwarePaginator;
+use Illuminate\Support\Carbon;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Validator;
+use Illuminate\Support\Str;
 
 class QuestionController extends Controller
 {
@@ -36,19 +41,7 @@ class QuestionController extends Controller
         }
         RetourQuestion::oublier($request);
 
-        $messages = SchoolEnquiry::query()->pourDirection($habilite)
-            ->with('messages:id,enquiry_id,sender_side,created_at')
-            ->select([
-                'id', 'destination', 'topic', 'context_label', 'context_kind',
-                'consented_at', 'answered_at', 'school_read_at', 'closed_at', 'abuse_reported_at',
-            ])
-            ->orderByRaw("case when closed_at is not null then 2 when answered_at is null
-                or (select sender_side from school_enquiry_messages where enquiry_id = school_enquiries.id order by created_at desc, id desc limit 1) = 'visiteur' then 0 else 1 end")
-            ->orderByDesc('updated_at')->orderByDesc('id')->paginate(15);
-
-        $plusieursLieux = $habilite->campus_id === null && Campus::query()->ouvert()->where('institution_id', $habilite->institution_id)->count() > 1;
-
-        return view('dialogue.direction', ['mandat' => $habilite, 'messages' => $messages, 'plusieursLieux' => $plusieursLieux]);
+        return $this->messagerie($request, $habilite);
     }
 
     public function lire(Request $request): View|RedirectResponse
@@ -61,44 +54,37 @@ class QuestionController extends Controller
         }
         RetourQuestion::oublier($request);
 
-        if ($message->estNonLuPourEcole()) {
-            $message->timestamps = false;
-            $message->school_read_at = now();
-            $message->save();
-            $message->timestamps = true;
-        }
+        [$fil, $nouveau] = $this->ouvrir($habilite, $message);
 
-        return view('dialogue.question', [
-            'mandat' => $habilite,
-            'message' => $message,
-            'retourPage' => $this->contexte->verifierRetour($message),
-            'liensMaPage' => $this->liensMaPage($request, $habilite, $message),
-        ]);
+        return $this->messagerie($request, $habilite, $fil, $nouveau);
     }
 
     public function repondre(Request $request, TraiterQuestion $action): Response|RedirectResponse
     {
-        $id = (string) $request->route('id');
         $habilite = $this->habilite($request);
+        $ancre = SchoolEnquiry::query()->pourDirection($habilite)->findOrFail((string) $request->route('id'));
+        // La réponse vise l'une des questions de cette conversation, et d'aucune autre.
+        $choisie = $request->post('question', $ancre->id);
+        abort_unless(is_string($choisie) && Str::isUuid($choisie), 404);
+        $this->conversation($habilite, $ancre)->findOrFail($choisie);
+
         $validation = Validator::make($request->post(), ['reponse' => 'required|string|max:1200'], [
             'reponse.required' => 'Écrivez votre réponse.',
             'reponse.max' => 'Votre réponse peut contenir 1 200 caractères au maximum.',
         ]);
         if ($validation->fails()) {
-            $message = SchoolEnquiry::query()->pourDirection($habilite)->with(['messages', 'campus'])->findOrFail($id);
+            [$fil] = $this->ouvrir($habilite, $ancre);
 
-            return response()->view('dialogue.question', [
-                'mandat' => $habilite, 'message' => $message, 'erreur' => $validation->errors()->first('reponse'),
+            return response($this->messagerie($request, $habilite, $fil, saisie: [
+                'erreur' => $validation->errors()->first('reponse'),
                 'reponse' => is_string($request->post('reponse')) ? $request->post('reponse') : '',
-                'retourPage' => $this->contexte->verifierRetour($message),
-                'liensMaPage' => $this->liensMaPage($request, $habilite, $message),
-            ], 422);
+                'choisie' => $choisie,
+            ]), 422);
         }
 
-        $action->repondre($request->user(), $habilite->id, $id, $validation->validated()['reponse']);
-        $message = SchoolEnquiry::query()->findOrFail($id);
+        $action->repondre($request->user(), $habilite->id, $choisie, $validation->validated()['reponse']);
 
-        return redirect()->to(AdressesEcole::question($habilite, $message))->with('status', 'Réponse envoyée. La personne la lira dans son compte.');
+        return redirect()->to(AdressesEcole::question($habilite, $ancre));
     }
 
     public function clore(Request $request, TraiterQuestion $action): RedirectResponse
@@ -108,7 +94,8 @@ class QuestionController extends Controller
         $action->clore($request->user(), $id, $habilite->id);
         $message = SchoolEnquiry::query()->findOrFail($id);
 
-        return redirect()->to(AdressesEcole::question($habilite, $message))->with('status', 'Échange terminé.');
+        // La conversation le montre elle-même.
+        return redirect()->to(AdressesEcole::question($habilite, $message));
     }
 
     public function signaler(Request $request, TraiterQuestion $action): RedirectResponse
@@ -126,6 +113,98 @@ class QuestionController extends Controller
         $message = SchoolEnquiry::query()->findOrFail($id);
 
         return redirect()->to(AdressesEcole::question($habilite, $message))->with('status', 'Échange signalé à NTanova et terminé.');
+    }
+
+    /**
+     * Les questions d'une même personne sur un même lieu, parmi celles que cette fonction peut lire.
+     *
+     * @return Builder<SchoolEnquiry>
+     */
+    private function conversation(SchoolMembership $habilite, SchoolEnquiry $ancre): Builder
+    {
+        return SchoolEnquiry::query()->pourDirection($habilite)->where('user_id', $ancre->user_id)->where('campus_id', $ancre->campus_id);
+    }
+
+    /** @return array{Collection<int, SchoolEnquiry>, ?Carbon} */
+    private function ouvrir(SchoolMembership $habilite, SchoolEnquiry $ancre): array
+    {
+        $fil = $this->conversation($habilite, $ancre)->with(['messages', 'campus'])->orderBy('consented_at')->orderBy('id')->get()->toBase();
+        $nouveau = $fil->filter(fn (SchoolEnquiry $q) => $q->estNonLuPourEcole())
+            ->flatMap(fn (SchoolEnquiry $q) => collect([$q->consented_at])
+                ->concat($q->messages->where('sender_side', 'visiteur')->pluck('created_at'))
+                ->filter(fn (?Carbon $date) => $date !== null && ($q->school_read_at === null || $date->gt($q->school_read_at))))
+            ->sortBy(fn (Carbon $date) => $date->getTimestamp())->first();
+
+        foreach ($fil as $message) {
+            if ($message->estNonLuPourEcole()) {
+                $message->timestamps = false;
+                $message->school_read_at = now();
+                $message->save();
+                $message->timestamps = true;
+            }
+        }
+
+        return [$fil, $nouveau];
+    }
+
+    /** @return LengthAwarePaginator<int, array{cle:string,groupe:string,questions:Collection<int, SchoolEnquiry>}> */
+    private function conversations(Request $request, SchoolMembership $habilite): LengthAwarePaginator
+    {
+        $rangs = ['À répondre' => 0, 'Vous avez répondu' => 1, 'Échanges terminés' => 2];
+        $toutes = SchoolEnquiry::query()->pourDirection($habilite)
+            ->with('messages:id,enquiry_id,sender_side,created_at')
+            ->get(['id', 'user_id', 'campus_id', 'destination', 'topic', 'context_label', 'context_kind',
+                'consented_at', 'answered_at', 'school_read_at', 'closed_at', 'abuse_reported_at'])
+            ->toBase()
+            ->groupBy(fn (SchoolEnquiry $q) => $q->user_id.'|'.$q->campus_id)
+            ->map(function (Collection $questions, string $cle): array {
+                $questions = $questions->sortByDesc(fn (SchoolEnquiry $q) => $q->dateDernierMessage()->getTimestamp())->values();
+                $groupe = match (true) {
+                    $questions->every(fn (SchoolEnquiry $q) => $q->estClos()) => 'Échanges terminés',
+                    $questions->contains(fn (SchoolEnquiry $q) => $q->peutRepondreEcole()) => 'À répondre',
+                    default => 'Vous avez répondu',
+                };
+
+                return ['cle' => $cle, 'groupe' => $groupe, 'questions' => $questions];
+            })
+            ->sortBy(fn (array $c) => [$rangs[$c['groupe']], -$c['questions']->max(fn (SchoolEnquiry $q) => $q->dateDernierMessage()->getTimestamp())])
+            ->values();
+        $page = LengthAwarePaginator::resolveCurrentPage();
+
+        return new LengthAwarePaginator($toutes->forPage($page, 15)->values(), $toutes->count(), 15, $page,
+            ['path' => AdressesEcole::questions($habilite), 'query' => $request->query()]);
+    }
+
+    /**
+     * @param  Collection<int, SchoolEnquiry>|null  $fil
+     * @param  array<string,?string>  $saisie
+     */
+    private function messagerie(Request $request, SchoolMembership $habilite, ?Collection $fil = null, ?Carbon $nouveau = null, array $saisie = []): View
+    {
+        $site = $fil?->last()?->campus;
+        // Le lien vers la page suit la question qui attend, sinon la dernière.
+        $visee = $fil?->first(fn (SchoolEnquiry $q) => $q->id === ($saisie['choisie'] ?? null))
+            ?? $fil?->first(fn (SchoolEnquiry $q) => $q->peutRepondreEcole()) ?? $fil?->last();
+        $plusieursLieux = $habilite->campus_id === null && Campus::query()->ouvert()->where('institution_id', $habilite->institution_id)->count() > 1;
+
+        // Dans le menu : le groupe demandé sur la page publique, sinon la page elle-même.
+        $retour = $visee ? $this->contexte->verifierRetour($visee) : [];
+        $publique = $site && Campus::query()->publiques()->whereKey($site->id)->exists() ? $site->adressePublique().'/' : null;
+
+        return view('dialogue.direction', $saisie + [
+            'mandat' => $habilite,
+            'conversations' => $this->conversations($request, $habilite),
+            'plusieursLieux' => $plusieursLieux,
+            'fil' => $fil,
+            'nouveau' => $nouveau,
+            'retours' => $fil?->mapWithKeys(fn (SchoolEnquiry $q) => [$q->id => $this->contexte->verifierRetour($q)])->all() ?? [],
+            'liensMaPage' => $visee ? $this->liensMaPage($request, $habilite, $visee) : [],
+            'page' => empty($retour['url']) ? ($publique ? ['url' => $publique, 'libelle' => 'Voir ma page publique'] : null)
+                : ['url' => $retour['url'], 'libelle' => str_contains($retour['url'], '?') ? 'Voir ce qui était demandé sur ma page' : 'Voir ma page publique'],
+            'erreur' => null,
+            'reponse' => '',
+            'choisie' => null,
+        ]);
     }
 
     private function habilite(Request $request): SchoolMembership

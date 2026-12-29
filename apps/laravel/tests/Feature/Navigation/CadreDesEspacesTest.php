@@ -264,7 +264,8 @@ test('le menu ne coûte pas une requête par entrée', function () {
         return count(DB::getQueryLog());
     };
     expect($compter($admin, route('admin'), 'admin', null))->toBeLessThanOrEqual(2)
-        ->and($compter($mandat->user, route('ecole.page.espace', 710207), 'ecole.page.espace', $mandat))->toBeLessThanOrEqual(4)
+        // La dernière : le nombre de conversations à lire, sur « Questions ».
+        ->and($compter($mandat->user, route('ecole.page.espace', 710207), 'ecole.page.espace', $mandat))->toBeLessThanOrEqual(5)
         // Une seule : le nombre de conversations à lire, sur « Messages ».
         ->and($compter($mandat->user, route('mon-compte'), 'mon-compte', null))->toBe(1);
 });

@@ -23,19 +23,21 @@ beforeEach(function () {
 });
 
 test('les questions qui attendent viennent d’abord, relance comprise, avec le groupe demandé', function () {
+    // Une personne par question : chacune est une conversation.
+    $this->poser = fn (array $etat = []): SchoolEnquiry => SchoolEnquiry::factory()->pourSite($this->site)->create(['user_id' => User::factory()->create()->id, ...$etat]);
     $this->travel(-3)->days();
     $repondue = ($this->poser)(['context_label' => 'Français', 'context_kind' => 'formation', 'answer' => 'Oui.', 'answered_at' => now(), 'answer_membership_id' => $this->direction->id]);
     $relancee = ($this->poser)(['context_label' => 'Couture', 'context_kind' => 'formation', 'answer' => 'Oui.', 'answered_at' => now(), 'answer_membership_id' => $this->direction->id]);
-    $relancee->messages()->forceCreate(['sender_side' => 'visiteur', 'sender_user_id' => $this->parent->id, 'body' => 'Et le samedi ?', 'created_at' => now()->addMinute()]);
+    $relancee->messages()->forceCreate(['sender_side' => 'visiteur', 'sender_user_id' => $relancee->user_id, 'body' => 'Et le samedi ?', 'created_at' => now()->addMinute()]);
     $nouvelle = ($this->poser)(['context_label' => 'Anglais · Débutants', 'context_kind' => 'groupe']);
     $close = ($this->poser)(['context_label' => 'Dessin', 'context_kind' => 'formation', 'closed_at' => now()]);
     $this->travelBack();
     $repondue->touch();
 
     $doc = ($this->page)(route('ecole.page.questions.index', 524310));
-    $fils = array_map(fn ($a) => basename($a->getAttribute('href')), iterator_to_array($doc->querySelectorAll('main a.choix-fil')));
+    $fils = array_map(fn ($a) => basename($a->getAttribute('href')), iterator_to_array($doc->querySelectorAll('main a.choix-conv')));
     expect(array_slice($fils, 0, 2))->toEqualCanonicalizing([$nouvelle->id, $relancee->id])->and(array_slice($fils, 2))->toBe([$repondue->id, $close->id])
-        ->and(array_map(fn ($h) => ($this->mots)($h), iterator_to_array($doc->querySelectorAll('main h2'))))->toBe(['À répondre', 'Vous avez répondu', 'Échanges terminés']);
+        ->and(array_map(fn ($h) => ($this->mots)($h), iterator_to_array($doc->querySelectorAll('main .conv-liste h2'))))->toBe(['À répondre', 'Vous avez répondu', 'Échanges terminés']);
     $main = ($this->mots)($doc->querySelector('main'));
     expect($main)->toContain('Anglais · Débutants')->not->toContain('Secret')->not->toContain('secret@exemple.test');
 });
@@ -45,14 +47,14 @@ test('une question se lit comme une conversation, et la réponse s’écrit just
         'program_public_code' => 'anglais', 'group_code' => 'debutants', 'context_snapshot' => ['horaire' => 'Lundi 18 h 30 – 20 h']]);
     $url = route('ecole.page.questions.lire', [524310, $question]);
     $doc = ($this->page)($url);
-    $messages = $doc->querySelectorAll('ol.fil-messages > li');
-    expect($messages->length)->toBe(1)->and($doc->querySelector('ol.fil-messages + form textarea[name="reponse"]'))->not->toBeNull()
-        ->and(($this->mots)($doc->querySelector('main h1')))->toBe('Question : Anglais · Débutants')
+    $messages = $doc->querySelectorAll('ol.fil-messages > li.message-fil');
+    expect($messages->length)->toBe(1)->and($doc->querySelector('.conv-pied form textarea[name="reponse"]'))->not->toBeNull()
+        ->and(($this->mots)($doc->querySelector('main h1')))->toBe('Questions reçues')
         ->and(($this->mots)($doc->querySelector('main')))->toContain('Lundi 18 h 30 – 20 h')->not->toContain('Secret')->not->toContain('secret@exemple.test');
 
-    $this->post(route('ecole.page.questions.repondre', [524310, $question]), ['reponse' => 'Oui, dès le 12 janvier.'])->assertRedirect($url)->assertSessionHas('status');
+    $this->post(route('ecole.page.questions.repondre', [524310, $question]), ['reponse' => 'Oui, dès le 12 janvier.'])->assertRedirect($url);
     $doc = ($this->page)($url);
-    expect($doc->querySelectorAll('ol.fil-messages > li')->length)->toBe(2)->and($doc->querySelector('textarea[name="reponse"]'))->toBeNull()
+    expect($doc->querySelectorAll('ol.fil-messages > li.message-fil')->length)->toBe(2)->and($doc->querySelector('textarea[name="reponse"]'))->toBeNull()
         ->and(($this->mots)($doc->querySelector('ol.fil-messages > .message-fil-moi')))->toContain('Oui, dès le 12 janvier.');
 
     // Côté visiteur, la même conversation est retournée : sa question est la sienne, et le groupe est le bon.
@@ -107,3 +109,47 @@ test('le bouton vers la page dit « Ajouter » tant que la rubrique est vide, «
     'horaires' => ['horaires', 'Cycles, langues et horaires', fn (Campus $site) => $site->forceFill(['shifts' => ['matin']])->save()],
     'formations' => ['formation', 'Formations et groupes de cours', fn (Campus $site) => CampusProgram::query()->whereKey(CampusProgram::factory()->for($site)->create(['cycle' => 'autre_formation', 'title' => 'Couture', 'public_code' => 'couture'])->id)->exists()],
 ]);
+
+test('une personne fait une seule conversation ; l’école choisit à quelle question elle répond', function () {
+    $this->travel(-2)->days();
+    $inscription = ($this->poser)(['topic' => 'inscription', 'question' => 'Comment inscrire ?']);
+    $this->travelBack();
+    $horaires = ($this->poser)(['topic' => 'horaires', 'question' => 'Cours le samedi ?']);
+    $voisin = SchoolEnquiry::factory()->pourSite($this->site)->create(['user_id' => User::factory()->create()->id]);
+
+    $doc = ($this->page)(route('ecole.page.questions.index', 524310));
+    expect($doc->querySelectorAll('.conv-liste li')->length)->toBe(2)
+        ->and($doc->querySelector('.menu-local .menu-nouveaux')->getAttribute('data-n'))->toBe('2');
+
+    $doc = ($this->page)(route('ecole.page.questions.lire', [524310, $horaires]));
+    $choix = array_map(fn ($o) => $o->getAttribute('value'), iterator_to_array($doc->querySelectorAll('select[name="question"] option')));
+    // La plus ancienne d'abord.
+    expect($doc->querySelectorAll('ol.fil-messages > li.message-fil')->length)->toBe(2)->and($choix)->toBe([$inscription->id, $horaires->id]);
+
+    $repondre = route('ecole.page.questions.repondre', [524310, $horaires]);
+    // La question d'une autre personne ne se vise pas depuis cette conversation.
+    $this->post($repondre, ['question' => $voisin->id, 'reponse' => 'Non.'])->assertNotFound();
+    expect($voisin->fresh()->answered_at)->toBeNull();
+
+    $this->post($repondre, ['question' => $inscription->id, 'reponse' => 'Passez lundi.'])
+        ->assertRedirect(route('ecole.page.questions.lire', [524310, $horaires]));
+    expect($inscription->fresh()->answered_at)->not->toBeNull()->and($horaires->fresh()->answered_at)->toBeNull();
+    $doc = ($this->page)(route('ecole.page.questions.lire', [524310, $horaires]));
+    expect($doc->querySelector('input[name="question"]')->getAttribute('value'))->toBe($horaires->id);
+});
+
+test('terminer ou signaler vaut pour toute la conversation, et elle se voit terminée', function (string $geste) {
+    $premiere = ($this->poser)(['topic' => 'inscription']);
+    $seconde = ($this->poser)(['topic' => 'horaires']);
+    $voisin = SchoolEnquiry::factory()->pourSite($this->site)->create(['user_id' => User::factory()->create()->id]);
+    $url = route('ecole.page.questions.lire', [524310, $seconde]);
+    ($this->page)($url);
+
+    $this->post(route('ecole.page.questions.'.$geste, [524310, $seconde]), ['motif' => 'Propos injurieux'])->assertRedirect($url);
+    expect($premiere->fresh()->estClos())->toBeTrue()->and($seconde->fresh()->estClos())->toBeTrue()->and($voisin->fresh()->estClos())->toBeFalse();
+
+    $doc = ($this->page)($url);
+    expect($doc->querySelector('.conv-fil')->classList->contains('conv-fil-clos'))->toBeTrue()
+        ->and($doc->querySelector('textarea[name="reponse"]'))->toBeNull()
+        ->and(($this->mots)($doc->querySelector('.conv-pied')))->toContain('Conversation terminée');
+})->with(['clore', 'signaler']);

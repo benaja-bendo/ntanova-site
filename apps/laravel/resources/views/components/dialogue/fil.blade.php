@@ -1,5 +1,5 @@
 @use('App\Models\SchoolEnquiry')
-@props(['questions', 'retours', 'nouveau' => null])
+@props(['questions', 'retours', 'nouveau' => null, 'pour' => 'visiteur'])
 {{-- Toutes les paroles d'une école, dans l'ordre : un repère quand le jour ou le motif change. --}}
 @php
     $lieu = fn ($date) => $date->copy()->timezone('Africa/Brazzaville');
@@ -15,13 +15,18 @@
     $fin = fn (SchoolEnquiry $q) => match (true) {
         $q->withdrawn_at !== null => 'Question retirée le '.$lieu($q->withdrawn_at)->isoFormat('Do MMMM YYYY').'. Cet échange reste dans votre compte.',
         $q->closed_at === null => null,
+        $pour === 'ecole' => match (true) {
+            $q->abuse_reported_at !== null => 'Signalée à NTanova et terminée le ',
+            $q->closed_by === $q->user_id => 'La personne a clos la conversation le ',
+            default => 'Votre école a terminé la conversation le ',
+        }.$lieu($q->closed_at)->isoFormat('Do MMMM YYYY'),
         default => match (true) {
             $q->closed_by === $q->user_id => 'Vous avez clos la conversation le ',
             $q->closed_by !== null => 'L’école a terminé l’échange le ',
             default => 'Échange clos le ',
         }.$lieu($q->closed_at)->isoFormat('Do MMMM YYYY'),
     };
-    $premierNouveau = $nouveau === null ? false : $bulles->search(fn (array $bulle) => $bulle[1] === 'ecole' && $bulle[3]->getTimestamp() >= $nouveau->getTimestamp());
+    $premierNouveau = $nouveau === null ? false : $bulles->search(fn (array $bulle) => $bulle[1] !== $pour && $bulle[3]->getTimestamp() >= $nouveau->getTimestamp());
     // Une clôture commune à plusieurs questions ne s'écrit qu'une fois, après la dernière parole concernée.
     $fins = $bulles->mapWithKeys(fn (array $bulle, int $i) => [(string) $fin($bulle[0]) => $i])->forget('')->flip();
     $jourPrecedent = $motifPrecedent = null;
@@ -49,8 +54,8 @@
                 @endif
             </li>
         @endif
-        <li @class(['message-fil', 'message-fil-moi' => $cote !== 'ecole'])>
-            <span class="sr-only">{{ $cote === 'ecole' ? 'L’école' : 'Vous' }} :</span>
+        <li @class(['message-fil', 'message-fil-moi' => $cote === $pour])>
+            <span class="sr-only">{{ $pour === 'ecole' ? ($cote === 'ecole' ? 'Votre école' : 'La personne qui écrit') : ($cote === 'ecole' ? 'L’école' : 'Vous') }} :</span>
             <p class="whitespace-pre-line">{{ $texte }}</p>
             <time datetime="{{ $date->toAtomString() }}">{{ $lieu($date)->isoFormat('HH[ h ]mm') }}</time>
         </li>
@@ -64,7 +69,7 @@
     @php
         $derniere = $bulles->last();
     @endphp
-    @if ($derniere && $derniere[1] !== 'ecole' && ! $derniere[0]->estClos())
+    @if ($pour !== 'ecole' && $derniere && $derniere[1] !== 'ecole' && ! $derniere[0]->estClos())
         <li class="conv-note conv-note-moi">En attente de réponse · aucun délai garanti</li>
     @endif
 </ol>

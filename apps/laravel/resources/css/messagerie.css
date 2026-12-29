@@ -1,0 +1,142 @@
+/* Les messages : la liste des écoles à gauche, la conversation à droite ; l'une après l'autre au téléphone. */
+body.app main:has(.messagerie) { max-width: none; padding-block: 1.75rem 2rem; }
+body.app main:has(.messagerie) .messagerie-titre { margin: 0 0 1rem; font-size: 2rem; }
+.messagerie { display: grid; grid-template-columns: minmax(0, 19rem) minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); height: clamp(30rem, calc(100dvh - 15rem), 54rem); border: 1px solid var(--trait); border-radius: 1.0625rem; overflow: hidden; background: #fffefa; }
+.conv-liste { display: block; border-right: 1px solid var(--trait); min-width: 0; overflow-y: auto; }
+.conv-liste ul { margin: 0; padding: 0; list-style: none; }
+.conv-liste li { margin: 0; padding: 0; border: 0; border-bottom: 1px solid var(--trait); }
+body.app main a.conv { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: .1rem .75rem; padding: .85rem 1rem; color: var(--texte); text-decoration: none; }
+body.app main a.conv[aria-current] { background: #edf2e8; box-shadow: inset 3px 0 var(--marque); }
+.conv-rond { grid-row: 1 / 4; flex: none; display: grid; place-items: center; width: 2.75rem; height: 2.75rem; border-radius: 50%; background: #f8dc95; font: 700 1.1rem/1 var(--police-titre); }
+.conv-haut { display: flex; gap: .5rem; align-items: baseline; justify-content: space-between; min-width: 0; }
+.conv-haut strong { font: 700 1rem/1.25 var(--police-titre); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
+.conv-haut time { flex: none; font-size: .8rem; color: #3e5a50; }
+.conv-apercu { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: .92rem; color: #3e5a50; }
+.conv-etat { display: flex; justify-content: space-between; align-items: center; gap: .5rem; }
+body.app .conv-etat .pastille-etat { margin: 0; padding: 0; border: 0; background: none; font-size: .8rem; font-weight: 400; color: #3e5a50; }
+.conv-neuf { flex: none; width: .7rem; height: .7rem; border-radius: 50%; background: #c63d17; }
+.conv-non-lue .conv-haut strong, .conv-non-lue .conv-apercu { font-weight: 700; color: var(--texte); }
+body.app main a.conv-nouvelle { display: flex; gap: .6rem; align-items: center; min-height: 3rem; padding: .5rem 1rem; font-weight: 700; text-decoration: none; color: var(--marque); }
+
+.conv-fil { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+.conv-tete { position: relative; display: flex; align-items: center; gap: .75rem; padding: .7rem 1.1rem; border-bottom: 1px solid var(--trait); }
+.conv-tete > div { flex: 1; min-width: 0; }
+body.app .conv-tete h2 { margin: 0; font-size: 1.1rem; line-height: 1.25; overflow-wrap: anywhere; }
+.conv-tete p { margin: 0; font-size: .86rem; color: #3e5a50; }
+.conv-menu { flex: none; margin: 0; }
+.conv-menu > summary { display: grid; place-items: center; width: 2.75rem; height: 2.75rem; border-radius: 50%; list-style: none; cursor: pointer; color: var(--marque); }
+.conv-menu > summary::-webkit-details-marker, .conv-clore > summary::-webkit-details-marker { display: none; }
+.conv-menu[open] > summary { background: #edf2e8; }
+.conv-menu > summary svg { width: 1.4rem; height: 1.4rem; }
+.conv-menu > div { position: absolute; z-index: 5; top: calc(100% + .35rem); right: 1.1rem; width: min(19rem, 100% - 2.2rem); padding: .4rem; border: 1px solid var(--trait); border-radius: 1rem; background: #fffefa; box-shadow: 0 12px 32px rgb(17 47 41 / .16); }
+body.app main .conv-menu a, .conv-clore > summary { display: flex; align-items: center; gap: .7rem; min-height: 2.75rem; padding: 0 .75rem; border-radius: .6rem; color: var(--texte); font-weight: 700; font-size: .95rem; text-decoration: none; list-style: none; cursor: pointer; }
+.conv-menu > div svg { width: 1.15rem; height: 1.15rem; color: var(--marque); }
+.conv-clore { margin: 0; }
+.conv-clore[open] { border-top: 1px solid var(--trait); margin-top: .3rem; padding-top: .3rem; }
+.conv-clore p { margin: .25rem .75rem .75rem; font-size: .9rem; }
+.conv-clore form, .conv-clore button { width: 100%; margin: 0; }
+.conv-defile { display: flex; flex: 1; flex-direction: column-reverse; min-height: 0; overflow-y: auto; overscroll-behavior: contain; background: #fbf8ef; }
+body.app .conv-defile .fil-messages { display: flex; flex-direction: column; gap: .4rem; margin: 0; padding: .5rem 1.1rem 1rem; }
+body.app .fil-messages > li { margin: 0; padding: 0; border: 0; }
+.conv-jour, .conv-motif, .conv-note { align-self: center; max-width: 100%; text-align: center; font-size: .8rem; color: #3e5a50; }
+body.app .fil-messages > .conv-jour { margin-top: .9rem; font-weight: 700; }
+body.app .fil-messages > .conv-nouveaux { display: flex; align-self: stretch; align-items: center; gap: .6rem; margin-top: .4rem; font-size: .78rem; font-weight: 700; color: #a93313; }
+.conv-nouveaux::before, .conv-nouveaux::after { content: ""; flex: 1; border-top: 1px solid #e8b7a6; }
+body.app .fil-messages > .conv-motif { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: .25rem .6rem; margin-block: .5rem .25rem; }
+.conv-motif > strong { padding: .15rem .7rem; border: 1px solid #ead9a8; border-radius: 999px; background: #fbf3df; color: var(--texte); }
+.conv-alerte { flex-basis: 100%; }
+.conv-note-moi { align-self: flex-end; }
+body.app .fil-messages > .message-fil { align-self: flex-start; justify-self: auto; max-width: min(82%, 32rem); padding: .55rem .85rem .35rem; border: 1px solid var(--trait); border-radius: 1.125rem 1.125rem 1.125rem .3rem; background: #fffefa; color: var(--texte); }
+body.app .fil-messages > .message-fil-moi { align-self: flex-end; border-color: var(--marque); border-radius: 1.125rem 1.125rem .3rem; background: var(--marque); color: #fffefa; }
+.message-fil time { display: block; margin-top: .1rem; text-align: right; font-size: .72rem; opacity: .75; }
+
+.conv-pied { border-top: 1px solid var(--trait); padding: .7rem 1.1rem; background: #fffefa; }
+.conv-ferme { margin: 0; text-align: center; font-size: .92rem; color: #3e5a50; }
+body.app .conv-saisie { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: .45rem .6rem; align-items: end; width: 100%; max-width: none; margin: 0; padding: 0; border: 0; background: none; }
+.conv-saisie > :is(.conv-choix, div, .conv-aide) { grid-column: 1 / -1; margin: 0; }
+body.app .conv-choix { display: flex; align-items: center; gap: .5rem; }
+body.app .conv-choix label { margin: 0; font-size: .85rem; font-weight: 700; color: #3e5a50; }
+body.app .conv-choix select { width: auto; max-width: 100%; min-height: 2.25rem; margin: 0; padding: .2rem 2rem .2rem .8rem; border: 1px solid #ead9a8; border-radius: 999px; background-color: #fbf3df; font-size: .9rem; font-weight: 700; }
+body.app .conv-saisie textarea { width: 100%; min-height: 2.875rem; max-height: 9rem; margin: 0; padding: .65rem 1rem; border-radius: 1.4rem; resize: none; field-sizing: content; line-height: 1.45; }
+body.app .conv-saisie button { display: inline-flex; align-items: center; justify-content: center; gap: .4rem; min-width: 2.875rem; min-height: 2.875rem; margin: 0; padding: 0 1.1rem; border-radius: 999px; }
+.conv-saisie button svg { width: 1.15rem; height: 1.15rem; }
+.conv-aide { font-size: .76rem; color: #3e5a50; }
+/* Close : le fil s'éteint, la saisie laisse la place à ce qui est arrivé. */
+.conv-fil-clos .conv-defile { background: #efeee9; }
+body.app .conv-fil-clos .fil-messages > .message-fil-moi { border-color: #5f716a; background: #5f716a; }
+.conv-fil-clos .conv-motif > strong { border-color: var(--trait); background: #fffefa; }
+body.app .conv-clos { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: .1rem .5rem; margin: 0 0 .6rem; }
+.conv-clos svg { width: 1.05rem; height: 1.05rem; color: #5f716a; }
+.conv-clos span { flex-basis: 100%; text-align: center; font-size: .86rem; color: #3e5a50; }
+.conv-rouvrir { margin: 0; }
+.conv-rouvrir > summary { display: flex; justify-content: center; align-items: center; gap: .5rem; min-height: 2.75rem; border: 1px solid var(--marque); border-radius: 999px; list-style: none; cursor: pointer; font-weight: 700; color: var(--marque); text-decoration: none; }
+.conv-rouvrir > summary::-webkit-details-marker { display: none; }
+.conv-rouvrir > summary svg { width: 1.1rem; height: 1.1rem; }
+.conv-rouvrir[open] > summary { display: none; }
+.conv-close .conv-rond, .conv-fil-clos .conv-tete .conv-rond { background: #e4e2da; }
+.conv-close .conv-haut strong, .conv-close .conv-apercu { color: #5f716a; }
+.conv-etat .pastille-etat svg { width: .85rem; height: .85rem; margin-right: .3rem; vertical-align: -.1rem; }
+.conv-aucune { display: grid; place-content: center; justify-items: center; background: #fbf8ef; color: #3e5a50; }
+.messagerie-vide { display: grid; justify-items: center; gap: .5rem; padding: 3rem 1rem; text-align: center; }
+.messagerie-vide p { max-width: 26rem; margin: 0 0 .75rem; color: #3e5a50; }
+.messagerie-vide h2 { margin: .5rem 0 0; }
+.messagerie-vide-image { display: grid; place-items: center; width: 6rem; height: 6rem; border-radius: 50%; background: #fbf3df; color: var(--marque); }
+.messagerie-vide-image svg { width: 3rem; height: 3rem; }
+.messagerie-vide .bouton { display: inline-flex; gap: .55rem; align-items: center; padding: .7rem 1.2rem; color: var(--texte-sur-marque); background: var(--marque); text-decoration: none; }
+body.app .menu-local a { position: relative; }
+.menu-nouveaux::after { content: attr(data-n); display: grid; place-items: center; min-width: 1.35rem; height: 1.35rem; padding-inline: .3rem; border-radius: 999px; background: #c63d17; color: #fff; font: 700 .75rem/1 var(--police-interface); }
+body.app .menu-local .menu-nouveaux { margin-left: auto; align-self: center; }
+@media (min-width: 64rem) {
+    /* La liste reste à côté : le retour ne sert qu'au téléphone. */
+    body.app main:has(.messagerie) .retour-a-traiter { display: none; }
+}
+@media (max-width: 63.99rem) {
+    .messagerie { display: block; height: auto; border: 0; border-radius: 0; overflow: visible; }
+    .conv-liste { border: 0; overflow: visible; }
+    body.app main a.conv { padding-inline: 0; }
+    .messagerie-ouverte .conv-liste, .conv-aucune { display: none; }
+    body.app main .messagerie-titre-repli { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+    body.app .menu-local .menu-nouveaux { position: absolute; top: .3rem; left: calc(50% + .35rem); margin: 0; }
+
+    /* Une conversation ouverte prend tout l'écran : le retour en haut, la saisie en bas. */
+    body.app:has(.messagerie-ouverte) { display: flex; flex-direction: column; height: 100dvh; padding: 0; overflow: hidden; }
+    body.app:has(.messagerie-ouverte) > :is(.bandeau, .pied-accueil, .cote, .haut) { display: none; }
+    body.app:has(.messagerie-ouverte) .droite { display: flex; flex: 1; flex-direction: column; min-height: 0; padding-inline: 0; }
+    body.app:has(.messagerie-ouverte) .simulation { margin: 0; border-radius: 0; text-align: center; }
+    body.app main:has(.messagerie-ouverte) { display: flex; flex: 1; flex-direction: column; min-height: 0; padding: 0; }
+    body.app main:has(.messagerie-ouverte) > .retour-a-traiter { margin: 0; padding: .4rem 1rem; }
+    body.app main:has(.messagerie-ouverte) > :not(.messagerie, .retour-a-traiter, h1) { margin-inline: 1rem; }
+    .messagerie-ouverte { display: flex; flex: 1; flex-direction: column; min-height: 0; }
+    .messagerie-ouverte .conv-fil { flex: 1; }
+    .conv-tete, .conv-pied, body.app .conv-defile .fil-messages { padding-inline: 1rem; }
+    .conv-pied { padding-bottom: max(.7rem, env(safe-area-inset-bottom)); }
+    .conv-saisie button span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+    body.app .conv-saisie button { padding: 0; width: 2.875rem; }
+}
+
+@media (hover: hover) {
+    body.app main a.conv:hover { background: #edf2e8; }
+}
+/* Côté école, le cadre borne ses pages à une colonne de lecture : la messagerie prend toute la place. */
+body.app main > .messagerie { max-width: none; }
+body.app .conv-liste h2 { margin: 0; padding: .9rem 1rem .35rem; font: 700 .78rem/1.3 var(--police-texte); letter-spacing: .02em; color: #3e5a50; }
+.conv-rien { margin: 0; padding: .9rem 1rem; font-size: .9rem; color: #3e5a50; }
+.conv-rond svg { width: 1.35rem; height: 1.35rem; }
+body.app .conv-menu button { width: 100%; margin: .25rem 0 0; }
+.conv-geste-menu { margin: 0; }
+body.app .conv-geste-menu > summary { display: flex; align-items: center; gap: .7rem; min-height: 2.75rem; padding: 0 .75rem; border-radius: .6rem; font-weight: 700; font-size: .95rem; list-style: none; cursor: pointer; }
+.conv-geste-menu > summary::-webkit-details-marker { display: none; }
+.conv-geste-menu[open] { border-top: 1px solid var(--trait); margin-top: .3rem; padding-top: .3rem; }
+.conv-geste-menu :is(p, label) { display: block; margin: .25rem .75rem .5rem; font-size: .9rem; font-weight: 400; }
+body.app .conv-geste-menu textarea { width: calc(100% - 1.5rem); margin: 0 .75rem; }
+body.app .conv-geste-menu form { margin: 0; padding: 0; border: 0; background: none; }
+body.app .conv-pied .corriger-page { margin: .5rem 0 0; padding: 0; border: 0; font-size: .86rem; color: #3e5a50; text-align: center; }
+body.app .conv-pied .corriger-page a { display: inline-block; margin-left: .35rem; font-weight: 700; color: var(--marque); text-decoration: underline; }
+@media (min-width: 64rem) {
+    body.app main:has(.messagerie) .retour-a-traiter { display: none; }
+}
+/* Au téléphone, le libellé reste d'un tenant et la liste prend le reste. */
+body.app .conv-saisie .conv-choix label { flex: none; white-space: nowrap; }
+body.app .conv-saisie .conv-choix select { flex: 1 1 0; min-width: 0; max-width: 22rem; }
+/* Dans le menu, les gestes se lisent comme des lignes, pas comme des liens. */
+body.app .conv-geste-menu > summary { color: var(--texte); text-decoration: none; }
