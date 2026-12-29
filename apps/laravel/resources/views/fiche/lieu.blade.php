@@ -10,7 +10,7 @@
         {{-- Avant la mise en ligne, la carte ne connaît pas encore cette école. --}}
         @unless($horsLigne ?? false)<a class="bouton secondaire" href="{{ route('annuaire') }}/?vue=carte&amp;ecole={{ $numero }}"><x-public.icone nom="carte"/>Voir sur la carte</a>@endunless
         @if($terrain)
-            <a class="lien-icone" rel="noreferrer" href="https://www.google.com/maps/dir/?api=1&amp;destination={{ $site->latitude }},{{ $site->longitude }}" data-mesure-contact>Itinéraire sur Google Maps</a>
+            <a class="lien-icone" rel="noreferrer" href="https://www.google.com/maps/dir/?api=1&amp;destination={{ $site->latitude }},{{ $site->longitude }}" data-mesure-contact="itineraire">Itinéraire sur Google Maps</a>
         @endif
     @elseif($site->landmark)
         <p class="note">Aucun point exact n’est connu. Demandez l’entrée avant de vous déplacer.</p>

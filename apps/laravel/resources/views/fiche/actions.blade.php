@@ -18,7 +18,7 @@
 @if($sansContact)<p>{{ PresenterSite::SANS_CONTACT }}</p>@endif
 <div class="actions">
     @foreach($boutons as $cle => [$adresse, $icone])
-        <a @class(['bouton', 'secondaire' => $cle !== $premiereAction]) href="{{ $adresse }}" @if(Str::startsWith($adresse, 'http') && $cle !== 'question') rel="noreferrer" @endif @if(!in_array($cle, ['repere', 'carte', 'prevenir'], true)) data-mesure-contact @endif><x-public.icone :nom="$icone"/>{{ $noms[$cle] }}</a>
+        <a @class(['bouton', 'secondaire' => $cle !== $premiereAction]) href="{{ $adresse }}" @if(Str::startsWith($adresse, 'http') && $cle !== 'question') rel="noreferrer" @endif @if(!in_array($cle, ['repere', 'carte', 'prevenir'], true)) data-mesure-contact="{{ $cle }}" @endif><x-public.icone :nom="$icone"/>{{ $noms[$cle] }}</a>
     @endforeach
     {{-- Avec JavaScript, le bouton ouvre aussitôt le partage du téléphone, ou copie le lien. Sinon il montre le lien à copier. --}}
     <details class="partage">
@@ -30,7 +30,7 @@
         </div>
     </details>
     @foreach(array_diff_key($gestes, $boutons) as $cle => [$adresse, $icone])
-        <a class="lien-icone" href="{{ $adresse }}" @if(Str::startsWith($adresse, 'http')) rel="noreferrer" @endif @if(in_array($cle, ['site_web', 'facebook'], true)) data-mesure-contact @endif>{{ $noms[$cle] }}</a>
+        <a class="lien-icone" href="{{ $adresse }}" @if(Str::startsWith($adresse, 'http')) rel="noreferrer" @endif @if(in_array($cle, ['site_web', 'facebook'], true)) data-mesure-contact="{{ $cle }}" @endif>{{ $noms[$cle] }}</a>
     @endforeach
 </div>
 @if($telephone)

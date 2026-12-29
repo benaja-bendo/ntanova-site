@@ -15,6 +15,7 @@ use App\Actions\Pages\RefusRecus;
 use App\Actions\Pages\RetirerAncienneValeur;
 use App\Actions\Rubriques\ContenuRubrique;
 use App\Actions\Rubriques\ProposerRubrique;
+use App\Actions\Trafic\ClicsFiche;
 use App\Enums\PermissionEcole;
 use App\Enums\Publication;
 use App\Enums\RoleEcole;
@@ -179,6 +180,8 @@ final class MaPageController extends Controller
             'preuveTelephone' => $preuveTelephone,
             'groupes' => $groupes,
             'estPubliee' => $estPubliee,
+            'trafic' => $estPubliee && $mandat && ! $estIntervention && $mandat->role === RoleEcole::Directeur
+                ? app(ClicsFiche::class)->pourDirection($site) : null,
             'peutPublierFondateur' => $mandat === null && $acteur->peutEnInterne('publier_sans_compte'),
             'blocageRepresentation' => $mandat === null ? $this->representation->blocage($site)['motif'] ?? null : null,
             'ecoleConfirme' => $mandat === null && $this->representation->ecoleConfirme($site),

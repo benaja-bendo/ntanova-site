@@ -56,6 +56,11 @@
         </ul>
     @endif
 
+    @if ($clics)
+        <h2>Sur les pages d’école</h2>
+        <x-ui.clics-fiche :groupes="$clics"/>
+    @endif
+
     @foreach (['Recherches sans aucune école' => $sansResultat, 'Recherches les plus fréquentes' => $recherches] as $titre => $liste)
         <h2>{{ $titre }}</h2>
         @if ($liste->isEmpty())

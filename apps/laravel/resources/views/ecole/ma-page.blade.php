@@ -1,5 +1,6 @@
 @use('App\Actions\Pages\LignesDeMaPage')
 @use('App\Actions\Rubriques\ContenuRubrique')
+@use('App\Actions\Trafic\LireTrafic')
 @use('App\Enums\RubriquePublique')
 @use('App\Models\ProgramProposal')
 @use('App\Support\AdressesEcole')
@@ -281,6 +282,18 @@
                     @endforeach
                 </ul>
             </section>
+        @endif
+
+        @if ($trafic)
+            <details class="detail-fiche" data-trafic-site>
+                <summary>Votre page sur 30 jours · {{ LireTrafic::enVues($trafic['vues']) }}</summary>
+                <p class="indication">Les 30 derniers jours jusqu’à hier soir, heure de Brazzaville. Chaque ouverture compte, même si la personne revient.</p>
+                <ul class="liste-nombres">
+                    <li><span>Clics de contact ou d’itinéraire</span><strong>{{ LireTrafic::enNombre($trafic['contacts']) }}</strong></li>
+                    <li><span>Partages ou copies du lien</span><strong>{{ LireTrafic::enNombre($trafic['partages']) }}</strong></li>
+                </ul>
+                <x-ui.clics-fiche :groupes="$trafic['details']"/>
+            </details>
         @endif
 
         {{-- Espace à onglets accessibles (Modern Web Guidance `tabs`) --}}

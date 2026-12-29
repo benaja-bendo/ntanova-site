@@ -28,16 +28,23 @@ final class CompterTrafic
         }
     }
 
-    public function enregistrerInteraction(Request $request, MesureTrafic $evenement, string $campusId): void
+    public function enregistrerInteraction(Request $request, string $evenement, string $campusId, ?string $cible): void
     {
-        if (! in_array($evenement, [MesureTrafic::PartageFiche, MesureTrafic::ClicContact], true)) {
-            return;
-        }
         if (self::estAutomate($request)) {
             return;
         }
 
-        $this->incrementer($evenement, $campusId);
+        DB::transaction(function () use ($evenement, $campusId, $cible): void {
+            if ($evenement !== 'rubrique') {
+                $this->incrementer(MesureTrafic::from($evenement), $campusId);
+            }
+            if ($cible !== null) {
+                DB::statement(
+                    'insert into public_interest_daily (day, campus_id, target, hits) values (?, ?, ?, 1) on conflict (campus_id, day, target) do update set hits = public_interest_daily.hits + 1',
+                    [now('Africa/Brazzaville')->toDateString(), $campusId, $cible],
+                );
+            }
+        });
     }
 
     public static function estAutomate(Request $request): bool

@@ -141,3 +141,28 @@ it('réserve le tableau de trafic à l’administration en 2FA et affiche les to
         ->assertSeeText('compteurs quotidiens agrégés côté serveur')
         ->assertSeeText('sans cookie')->assertSeeText('les mots que l’annuaire connaît déjà');
 });
+
+it('sépare les rubriques et les canaux sans doubler les vues ni mémoriser de texte libre', function () {
+    $site = Campus::factory()->publiee()->create(['public_number' => 718601, 'public_slug' => 'rive-est']);
+    Campus::factory()->brouillon()->create(['public_number' => 718602, 'public_slug' => 'rive-nord']);
+    $rubrique = ['numero' => '718601', 'evenement' => 'rubrique', 'cible' => 'frais'];
+    $this->post('/mesure', $rubrique)->assertNoContent()->assertHeaderMissing('Set-Cookie');
+    $this->post('/mesure', $rubrique)->assertNoContent();
+    $this->post('/mesure', ['evenement' => 'clic_contact', 'cible' => 'whatsapp'] + $rubrique)->assertNoContent();
+    $this->post('/mesure', ['cible' => 'texte libre'] + $rubrique)->assertBadRequest();
+    $this->post('/mesure', ['cible' => ['photos']] + $rubrique)->assertBadRequest();
+    $this->post('/mesure', ['cible' => 'telephone'] + $rubrique)->assertBadRequest();
+    $this->post('/mesure', ['evenement' => 'clic_contact'] + $rubrique)->assertBadRequest();
+    $this->post('/mesure', ['numero' => '718602'] + $rubrique)->assertNoContent();
+    $this->withHeader('User-Agent', 'Googlebot')->post('/mesure', $rubrique)->assertNoContent();
+    $this->flushHeaders()->withHeader('Sec-Fetch-Site', 'cross-site')->post('/mesure', $rubrique)->assertForbidden();
+    $this->assertDatabaseCount('public_interest_daily', 2);
+    $this->assertDatabaseHas('public_interest_daily', ['campus_id' => $site->id, 'target' => 'frais', 'hits' => 2]);
+    $this->assertDatabaseHas('public_interest_daily', ['campus_id' => $site->id, 'target' => 'whatsapp', 'hits' => 1]);
+    $this->assertDatabaseCount('public_traffic_daily', 1);
+    $this->assertDatabaseHas('public_traffic_daily', ['event_type' => 'clic_contact', 'hits' => 1]);
+    $this->travel(1)->days();
+    $admin = agentInterne('administrateur');
+    $this->actingAs($admin)->withSession(preuveDeSecondFacteur($admin))->get(route('admin.trafic.index'))
+        ->assertOk()->assertSeeText(['Frais', 'WhatsApp']);
+});

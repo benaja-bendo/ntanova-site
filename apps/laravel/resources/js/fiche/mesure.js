@@ -1,16 +1,24 @@
 const fiche = document.querySelector('[data-fiche]');
+const rubriques = new Set(['cours', 'frais', 'inscriptions', 'classes', 'photos', 'lieu', 'sites']);
+const contacts = new Set(['telephone', 'whatsapp', 'question', 'itineraire', 'site_web', 'facebook']);
 
 /** Un geste compté sans dire qui l’a fait. L’école qui relit son aperçu ne compte pas comme une famille. */
-export function mesurer(evenement) {
-    if (!fiche || 'apercu' in fiche.dataset) return;
+export function mesurer(evenement, cible) {
+    if (!fiche || 'apercu' in fiche.dataset || !window.fetch) return;
     const corps = new URLSearchParams({ evenement, numero: fiche.dataset.fiche });
-    if (window.fetch) {
-        fetch('/mesure', { method: 'POST', body: corps, keepalive: true, credentials: 'omit' }).catch(() => {});
-    } else if (navigator.sendBeacon) {
-        navigator.sendBeacon('/mesure', corps);
-    }
+    if (cible) corps.set('cible', cible);
+    fetch('/mesure', {
+        method: 'POST', body: corps, keepalive: true, credentials: 'omit', referrerPolicy: 'no-referrer',
+    }).catch(() => {});
 }
 
 for (const lien of document.querySelectorAll('[data-mesure-contact]')) {
-    lien.addEventListener('click', () => mesurer('clic_contact'));
+    const cible = lien.dataset.mesureContact;
+    if (contacts.has(cible)) lien.addEventListener('click', () => mesurer('clic_contact', cible));
+}
+
+// Seul un appui sur le sommaire exprime un choix, le défilement ne déclenche rien.
+for (const lien of document.querySelectorAll('.sections a[href^="#"]')) {
+    const cible = lien.hash.slice(1);
+    if (rubriques.has(cible)) lien.addEventListener('click', () => mesurer('rubrique', cible));
 }

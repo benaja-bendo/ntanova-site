@@ -349,3 +349,17 @@ test('un numéro se lit partout comme sur la page publique, jamais en chiffres c
     $this->post(route('ecole.page.retrait-urgent', 700610), ['rubrique' => 'telephone', 'cible' => '242060000044', 'motif' => 'Il a changé'])->assertSessionHasNoErrors();
     $lireTout();
 });
+
+test('la direction lit les clics de son seul site sur trente jours complets', function () {
+    $autre = Campus::factory()->publiee()->create(['public_number' => 719991, 'public_slug' => 'rive-sud']);
+    $this->get($this->site->adressePublique().'/')->assertOk();
+    $this->post('/mesure', ['numero' => '700610', 'evenement' => 'rubrique', 'cible' => 'frais'])->assertNoContent();
+    $this->post('/mesure', ['numero' => (string) $autre->public_number, 'evenement' => 'rubrique', 'cible' => 'photos'])->assertNoContent();
+    $this->travel(1)->days();
+    $this->post('/mesure', ['numero' => '700610', 'evenement' => 'rubrique', 'cible' => 'inscriptions'])->assertNoContent();
+    $bilan = ($this->maPage)($this->direction)->querySelector('[data-trafic-site]');
+    expect(($this->texte)($bilan))->toContain('1 page vue', 'Frais', '1 clic')->not->toContain('Photos', 'Inscription');
+    expect(($this->maPage)($this->page)->querySelector('[data-trafic-site]'))->toBeNull();
+    $this->travel(31)->days();
+    expect(($this->texte)(($this->maPage)($this->direction)->querySelector('[data-trafic-site]')))->toContain('0 page vue')->not->toContain('Frais');
+});
