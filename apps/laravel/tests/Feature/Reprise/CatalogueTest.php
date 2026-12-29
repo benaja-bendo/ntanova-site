@@ -115,3 +115,27 @@ test('les accords Astro restent distincts par site et ne confirment pas une édi
     $this->assertDatabaseCount('page_confirmations', 0);
     expect(Campus::findOrFail($direction)->toArray())->not->toHaveKey('astro_verified_role');
 });
+
+test('des coordonnées GPS à 15 chiffres significatifs passent l’écriture et le rapprochement sans tronquage', function () {
+    $source = DB::connection('source');
+    $relais = Source::compte($source);
+    $ecole = Source::etablissement($source);
+    $site = Source::site($source, $ecole, [
+        'position' => '(11.9017360855372,-4.75291030793791)',
+    ]);
+    $releve = (string) Str::uuid();
+    $source->table('field_submissions')->insert([
+        'id' => $releve, 'relay_id' => $relais, 'campus_id' => $site, 'status' => 'accepte',
+        'position' => '(11.8951578309528,-4.76152387879303)', 'accuracy_m' => 4.25, 'sign_name' => 'GPS Précis',
+        'levels' => '{primaire}', 'taken_at' => '2026-10-10 12:00:00+00',
+    ]);
+
+    $action = app(ReprendreDepuisSupabase::class);
+    $action->handle(true, false, false, fn () => null);
+    $action->handle(true, true, false, fn () => null);
+
+    expect(DB::table('campuses')->where('id', $site)->value('longitude'))->toBe(11.9017360855372)
+        ->and(DB::table('campuses')->where('id', $site)->value('latitude'))->toBe(-4.75291030793791)
+        ->and(DB::table('field_submissions')->where('id', $releve)->value('longitude'))->toBe(11.8951578309528)
+        ->and(DB::table('field_submissions')->where('id', $releve)->value('latitude'))->toBe(-4.76152387879303);
+});

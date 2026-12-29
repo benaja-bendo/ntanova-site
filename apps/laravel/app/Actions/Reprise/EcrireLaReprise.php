@@ -212,7 +212,15 @@ class EcrireLaReprise
             }
 
             if ($lot !== []) {
-                DB::table($table)->insert($lot);
+                // PDO formate les flottants PHP sur 14 chiffres significatifs (`precision`), ce qui tronque des
+                // coordonnées PostGIS IEEE-754 à 15-17 chiffres et échoue ensuite au rapprochement JSONB (`serialize_precision = -1`).
+                DB::table($table)->insert(array_map(
+                    fn (array $ligne): array => array_map(
+                        fn (mixed $valeur): mixed => is_float($valeur) ? json_encode($valeur, JSON_THROW_ON_ERROR) : $valeur,
+                        $ligne,
+                    ),
+                    $lot,
+                ));
                 array_push($ecrites, ...$lot);
             }
         }
