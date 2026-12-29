@@ -41,3 +41,34 @@ window.addEventListener('pageshow', (event) => {
     }
     window.location.reload();
 });
+
+import { accord, choisir, etape } from './parcours/mesurer.js';
+
+const choixParcours = document.querySelector('[data-parcours]');
+if (choixParcours && window.fetch) {
+    const page = choixParcours.dataset.parcours;
+    const bouton = choixParcours.querySelector('[data-choix-parcours]');
+    const message = choixParcours.querySelector('[data-message-parcours]');
+    const actualiser = () => {
+        const actif = accord();
+        choixParcours.querySelector('[data-etat-parcours]').textContent = actif ? '· Activé' : '';
+        bouton.textContent = actif ? 'Arrêter et effacer mon choix' : 'Autoriser dans cet onglet';
+    };
+    choixParcours.hidden = false;
+    etape(page);
+    actualiser();
+    choixParcours.addEventListener('toggle', actualiser);
+    bouton.addEventListener('click', () => {
+        const ok = choisir(!accord(), page);
+        actualiser();
+        message.textContent = !ok ? 'Votre navigateur ne permet pas de garder ce choix.'
+            : accord() ? 'La mesure des passages est activée dans cet onglet.' : 'La mesure des passages est arrêtée.';
+    });
+    window.addEventListener('pageshow', (event) => {
+        if (event.persisted) {
+            etape(page);
+            message.textContent = '';
+            actualiser();
+        }
+    });
+}

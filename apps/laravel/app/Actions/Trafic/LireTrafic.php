@@ -51,6 +51,7 @@ final class LireTrafic
             'courbe' => $parJour->count() >= self::JOURS_POUR_UNE_COURBE ? $this->courbe($jours) : null,
             'jours' => $jours->where('vues', '>', 0)->reverse()->values(),
             'nombres' => $this->nombres($debut, $fin),
+            'passages' => app(ParcoursPublic::class)->lire($debut, $fin),
             'clics' => app(ClicsFiche::class)->details($debut, $fin),
             'pages' => $this->pages($debut, $fin),
             'recherches' => $this->recherches($debut, $fin, true),

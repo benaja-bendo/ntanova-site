@@ -56,6 +56,15 @@
         </ul>
     @endif
 
+    @if ($passages)
+        <h2>D’une étape à la suivante</h2>
+        <p class="indication">Passages comptés avec accord dans un même onglet. La participation est facultative. Chaque ligne compte une paire d’étapes.</p>
+        <ol class="liste-nombres">
+            @foreach ($passages as $paire => $fois)
+                <li><span>{{ $paire }}</span><strong>{{ LireTrafic::enNombre($fois) }} fois</strong></li>
+            @endforeach
+        </ol>
+    @endif
     @if ($clics)
         <h2>Sur les pages d’école</h2>
         <x-ui.clics-fiche :groupes="$clics"/>

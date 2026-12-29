@@ -166,3 +166,22 @@ it('sépare les rubriques et les canaux sans doubler les vues ni mémoriser de t
     $this->actingAs($admin)->withSession(preuveDeSecondFacteur($admin))->get(route('admin.trafic.index'))
         ->assertOk()->assertSeeText(['Frais', 'WhatsApp']);
 });
+
+it('ne reçoit que des transitions entre étapes autorisées avec accord, hors des espaces privés', function () {
+    $paire = ['evenement' => 'parcours', 'depuis' => 'recherche', 'vers' => 'fiche'];
+    $this->get('/ecoles/?q=anglais')->assertOk()->assertSee('data-parcours="recherche"', false)->assertHeaderMissing('Set-Cookie');
+    $this->get('/login')->assertDontSee('data-parcours=', false);
+    $this->post('/mesure', $paire)->assertBadRequest();
+    $paire['accord'] = 'oui';
+    $this->post('/mesure', ['vers' => 'texte privé'] + $paire)->assertBadRequest();
+    $this->post('/mesure', ['depuis' => 'administration'] + $paire)->assertBadRequest();
+    $this->post('/mesure', ['numero' => '714012'] + $paire)->assertBadRequest();
+    $this->post('/mesure', $paire)->assertNoContent()->assertHeaderMissing('Set-Cookie');
+    $this->post('/mesure', $paire)->assertNoContent();
+    $this->assertDatabaseCount('public_transitions_daily', 1);
+    $this->assertDatabaseHas('public_transitions_daily', ['previous_step' => 'recherche', 'next_step' => 'fiche', 'hits' => 2]);
+    $this->travel(1)->days();
+    $admin = agentInterne('administrateur');
+    $this->actingAs($admin)->withSession(preuveDeSecondFacteur($admin))->get(route('admin.trafic.index'))
+        ->assertOk()->assertSeeText('Recherche → Page d’école');
+});

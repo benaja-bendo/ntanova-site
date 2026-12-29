@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Actions\Trafic\ClicsFiche;
 use App\Actions\Trafic\CompterTrafic;
+use App\Actions\Trafic\ParcoursPublic;
 use App\Models\Campus;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
@@ -16,6 +17,9 @@ final class MesureTraficController extends Controller
             return response()->noContent(403);
         }
         $evenement = $request->input('evenement');
+        if ($evenement === 'parcours') {
+            return response()->noContent(app(ParcoursPublic::class)->compter($request) ? 204 : 400);
+        }
         $cible = $request->input('cible');
         $numero = $request->input('numero');
         $valide = match ($evenement) {
