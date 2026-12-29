@@ -3,6 +3,7 @@
     :espace-ecole="$pro"
     :titre="$question ? 'Poser votre question' : ($pro ? 'Mon compte NTanova' : 'Se connecter')"
     :intro="$question || $demande || $pro ? null : 'Retrouvez vos messages et vos écoles.'">
+    <x-acces.essai/>
     @if ($question)
         <x-question-en-cours :question="$question"/>
     @elseif ($demande)

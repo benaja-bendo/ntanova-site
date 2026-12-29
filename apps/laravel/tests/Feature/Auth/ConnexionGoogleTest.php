@@ -181,12 +181,27 @@ test('une nouvelle inscription Google nécessite un choix explicite et une adres
         $this->assertAuthenticatedAs($compte);
         expect($compte->hasVerifiedEmail())->toBeTrue()
             ->and($compte->roles)->toHaveCount(0)->and($compte->password)->toBeNull();
+
+        $this->post(route('logout'));
+        $this->assertGuest();
+        $this->get(route('google.retour'))->assertRedirect(route('mon-compte'));
+        $this->assertAuthenticatedAs($compte);
+        $this->assertDatabaseCount('users', 1);
     } else {
         $this->get(route('google.retour'))->assertSessionHasErrors('google');
         $this->assertGuest();
         $this->assertDatabaseCount('users', 0);
     }
 })->with([[true, 'exemple-fictif@gmail.com', true], [false, 'exemple-fictif@gmail.com', false], [true, 'autre@exemple.test', false]]);
+
+test('les comptes d’essai sont signalés uniquement sur le site configuré pour les tests', function () {
+    foreach (['login', 'register'] as $page) {
+        config(['espaces.comptes_essai' => false]);
+        $this->get(route($page))->assertOk()->assertDontSeeText('Site d’essai');
+        config(['espaces.comptes_essai' => true]);
+        $this->get(route($page))->assertOk()->assertSeeText('Site d’essai')->assertSeeText('vous devrez vous reconnecter');
+    }
+});
 
 test('l’inscription Google ne prend pas la place d’un compte classique', function () {
     config(['services.google.registration' => true]);

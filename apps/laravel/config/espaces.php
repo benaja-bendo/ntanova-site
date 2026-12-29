@@ -21,6 +21,7 @@ return [
     'duree_admin' => (int) env('ADMIN_SESSION_LIFETIME', 120),
     // Site montré avec des données fictives. Dit par ce réglage : ne pas être indexé ne suffit pas à le déduire.
     'demonstration' => filter_var(env('NTANOVA_DEMONSTRATION', false), FILTER_VALIDATE_BOOL),
+    'comptes_essai' => filter_var(env('NTANOVA_COMPTES_ESSAI', false), FILTER_VALIDATE_BOOL),
     'simulation' => env('NTANOVA_SIMULATION') === 'fictive' && config('app.env') === 'local'
         && in_array($hotes['site'] ?? null, ['ntanova.test', 'ntanova.localhost'], true),
 ];

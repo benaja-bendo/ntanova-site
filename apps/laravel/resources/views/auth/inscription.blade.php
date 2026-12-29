@@ -1,5 +1,6 @@
 @php($pro = (bool) ($espaceEcole ?? false))
 <x-acces :espace-ecole="$pro" titre="Créer un compte" :saisie="false" :intro="$question || $demande ? null : ($pro ? 'Vous avez une invitation ? Utilisez la même adresse e-mail.' : 'Retrouvez les réponses des écoles dans vos messages.')">
+    <x-acces.essai/>
     @if ($question)
         <x-question-en-cours :question="$question"/>
     @elseif ($demande)
