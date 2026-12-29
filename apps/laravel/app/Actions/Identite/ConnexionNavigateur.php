@@ -4,6 +4,7 @@ namespace App\Actions\Identite;
 
 use App\Http\Middleware\ExigerAdministration;
 use App\Models\User;
+use App\Support\InterventionAdmin;
 use Illuminate\Auth\Events\Login;
 use Illuminate\Auth\Events\Logout;
 use Illuminate\Http\Request;
@@ -124,6 +125,7 @@ final class ConnexionNavigateur
         if ($id !== null) {
             DB::table('browser_connections')->where('id', $id)->whereNull('revoked_at')
                 ->update(['revoked_at' => now()]);
+            InterventionAdmin::oublierConnexion($id);
         }
     }
 

@@ -15,7 +15,11 @@ use App\Models\SchoolMembership;
 use App\Models\SchoolReport;
 use App\Models\User;
 use App\Support\InterventionAdmin;
+use Illuminate\Http\Request;
+use Illuminate\Session\ArraySessionHandler;
+use Illuminate\Session\Store;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
 
 beforeEach(function () {
     $this->jour = ContenuRubrique::jour();
@@ -379,4 +383,62 @@ test('ajout de couverture, logo et photo de galerie fonctionne en publication di
     ])->assertRedirect(route('ecole.page.hub', $site->public_number));
 
     expect($site->media()->actifs()->where('kind', 'cover')->count())->toBe(1);
+});
+
+test('session d’intervention en mode trois hôtes : liée à connexion.id sur l’hôte école, isolée par navigateur et révoquée à la sortie ou déconnexion', function () {
+    $site = Campus::factory()->publiee()->create([
+        'public_slug' => 'ecole-trois-hotes',
+        'public_number' => 640007,
+        'city' => 'Pointe-Noire',
+    ]);
+    $decideur = agentInterne('decideur');
+
+    config()->set('espaces.hotes', [
+        'site' => 'preprod.example.test',
+        'ecole' => 'ecole.example.test',
+        'relais' => 'relais.example.test',
+    ]);
+
+    $connexionA = (string) Str::uuid();
+    $connexionB = (string) Str::uuid();
+
+    $nouvelleSession = fn () => new Store('test', new ArraySessionHandler(120));
+
+    // 1. Ouverture sur l'hôte site (avec preuve admin + connexion.id A)
+    $reqSite = Request::create('https://preprod.example.test/admin/catalogue/sites/'.$site->id.'/intervenir', 'POST');
+    $reqSite->setLaravelSession($nouvelleSession());
+    $reqSite->session()->put(preuveDeSecondFacteur($decideur));
+    $reqSite->session()->put('connexion', ['id' => $connexionA, 'hote' => 'preprod.example.test']);
+    $reqSite->setUserResolver(fn () => $decideur);
+
+    $intervention = InterventionAdmin::ouvrir($reqSite, $decideur, $site, 'Support trois hôtes');
+
+    // 2. Lecture sur l'hôte école avec sa propre session vide mais la même connexion.id A
+    $reqEcoleA = Request::create('https://ecole.example.test/640007/page-publique', 'GET');
+    $reqEcoleA->setLaravelSession($nouvelleSession());
+    $reqEcoleA->session()->put('connexion', ['id' => $connexionA, 'hote' => 'ecole.example.test']);
+    $reqEcoleA->setUserResolver(fn () => $decideur);
+
+    $activeA = InterventionAdmin::active($reqEcoleA, $decideur);
+    expect($activeA?->id)->toBe($intervention->id);
+
+    // 3. Un autre navigateur du même admin (connexion.id B) n'hérite pas de l'intervention
+    $reqEcoleB = Request::create('https://ecole.example.test/640007/page-publique', 'GET');
+    $reqEcoleB->setLaravelSession($nouvelleSession());
+    $reqEcoleB->session()->put('connexion', ['id' => $connexionB, 'hote' => 'ecole.example.test']);
+    $reqEcoleB->setUserResolver(fn () => $decideur);
+
+    expect(InterventionAdmin::active($reqEcoleB, $decideur))->toBeNull();
+
+    // 4. Sortie depuis l'hôte école ferme l'intervention en base et nettoie le cache
+    $fermee = InterventionAdmin::quitter($reqEcoleA, $decideur);
+    expect($fermee?->id)->toBe($intervention->id)
+        ->and($intervention->refresh()->ended_at)->not->toBeNull()
+        ->and(InterventionAdmin::active($reqEcoleA, $decideur))->toBeNull();
+
+    // 5. Une déconnexion (oublierConnexion) révoque aussi l'accès sur l'hôte école
+    $intervention2 = InterventionAdmin::ouvrir($reqSite, $decideur, $site);
+    expect(InterventionAdmin::active($reqEcoleA, $decideur)?->id)->toBe($intervention2->id);
+    InterventionAdmin::oublierConnexion($connexionA);
+    expect(InterventionAdmin::active($reqEcoleA, $decideur))->toBeNull();
 });

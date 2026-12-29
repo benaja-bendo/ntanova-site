@@ -12,6 +12,7 @@ use App\Models\Institution;
 use App\Models\SchoolMembership;
 use App\Models\User;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cache;
 
 /**
  * Gère la session d'intervention temporaire d'un administrateur dans l'espace d'une école.
@@ -45,6 +46,9 @@ final class InterventionAdmin
         ]);
 
         $request->session()->put(self::CLE_SESSION, $intervention->id);
+        if (is_string($connexionId = $request->session()->get('connexion.id')) && $connexionId !== '') {
+            Cache::put(self::cleCache($connexionId), $intervention->id, $intervention->expires_at);
+        }
 
         activity('intervention_admin')
             ->causedBy($admin)
@@ -63,12 +67,23 @@ final class InterventionAdmin
 
     public static function quitter(Request $request, ?User $admin = null): ?AdminIntervention
     {
+        $acteur = $admin ?? $request->user();
         $id = $request->session()->pull(self::CLE_SESSION);
-        if (! is_string($id) || $id === '') {
+        $connexionId = $request->session()->get('connexion.id');
+        if (is_string($connexionId) && $connexionId !== '') {
+            $cacheId = Cache::pull(self::cleCache($connexionId));
+            if ((! is_string($id) || $id === '') && is_string($cacheId) && $cacheId !== '') {
+                $id = $cacheId;
+            }
+        }
+        if (! is_string($id) || $id === '' || ! $acteur instanceof User || ! $acteur->peutEnInterne('entrer')) {
             return null;
         }
 
-        $intervention = AdminIntervention::query()->find($id);
+        $intervention = AdminIntervention::query()
+            ->whereKey($id)
+            ->where('admin_user_id', $acteur->id)
+            ->first();
         if ($intervention === null) {
             return null;
         }
@@ -77,18 +92,22 @@ final class InterventionAdmin
             $intervention->ended_at = now();
             $intervention->save();
 
-            $acteur = $admin ?? $request->user();
-            if ($acteur instanceof User) {
-                activity('intervention_admin')
-                    ->causedBy($acteur)
-                    ->performedOn($intervention->campus ?? $intervention->institution)
-                    ->event('fermer')
-                    ->withProperties(['intervention' => $intervention->id, 'mode' => $intervention->mode])
-                    ->log('Fermeture de la session d’intervention');
-            }
+            activity('intervention_admin')
+                ->causedBy($acteur)
+                ->performedOn($intervention->campus ?? $intervention->institution)
+                ->event('fermer')
+                ->withProperties(['intervention' => $intervention->id, 'mode' => $intervention->mode])
+                ->log('Fermeture de la session d’intervention');
         }
 
         return $intervention;
+    }
+
+    public static function oublierConnexion(?string $connexionId): void
+    {
+        if (is_string($connexionId) && $connexionId !== '') {
+            Cache::forget(self::cleCache($connexionId));
+        }
     }
 
     /** Retourne l'intervention active et valide pour l'utilisateur connecté, ou null. */
@@ -99,20 +118,40 @@ final class InterventionAdmin
             return null;
         }
 
-        $id = $requete->session()->get(self::CLE_SESSION);
-        if (! is_string($id) || $id === '') {
-            return null;
-        }
-
         $compte = $acteur ?? $requete->user();
         if (! $compte instanceof User || ! $compte->hasVerifiedEmail() || $compte->closed_at !== null) {
             return null;
         }
 
-        if (! $compte->peutEnInterne('entrer') || ! ExigerAdministration::estProuvee($requete, $compte)) {
-            $requete->session()->forget(self::CLE_SESSION);
+        $surHoteEcole = is_string(config('espaces.hotes.ecole'))
+            && config('espaces.hotes.ecole') !== ''
+            && $requete->getHost() === config('espaces.hotes.ecole');
 
-            return null;
+        $connexionId = $requete->session()->get('connexion.id');
+        $id = $requete->session()->get(self::CLE_SESSION);
+
+        if ($surHoteEcole) {
+            if (! is_string($connexionId) || $connexionId === '') {
+                return null;
+            }
+            $id = Cache::get(self::cleCache($connexionId));
+            if (! is_string($id) || $id === '') {
+                return null;
+            }
+            if (! $compte->peutEnInterne('entrer')) {
+                Cache::forget(self::cleCache($connexionId));
+
+                return null;
+            }
+        } else {
+            if (! is_string($id) || $id === '') {
+                return null;
+            }
+            if (! $compte->peutEnInterne('entrer') || ! ExigerAdministration::estProuvee($requete, $compte)) {
+                $requete->session()->forget(self::CLE_SESSION);
+
+                return null;
+            }
         }
 
         $intervention = AdminIntervention::query()
@@ -124,11 +163,19 @@ final class InterventionAdmin
 
         if ($intervention === null) {
             $requete->session()->forget(self::CLE_SESSION);
+            if (is_string($connexionId) && $connexionId !== '') {
+                Cache::forget(self::cleCache($connexionId));
+            }
 
             return null;
         }
 
         return $intervention;
+    }
+
+    private static function cleCache(string $connexionId): string
+    {
+        return 'intervention-connexion:'.$connexionId;
     }
 
     public static function pourInstitution(User $acteur, string $institutionId, ?Request $request = null): ?AdminIntervention

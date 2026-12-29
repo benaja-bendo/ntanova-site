@@ -30,6 +30,8 @@ final class InterventionController extends Controller
 
     public function quitter(Request $request): RedirectResponse
     {
+        abort_unless($request->user()?->peutEnInterne('entrer'), 403);
+
         $intervention = InterventionAdmin::quitter($request, $request->user());
 
         if ($intervention?->campus_id && Campus::query()->whereKey($intervention->campus_id)->exists()) {
