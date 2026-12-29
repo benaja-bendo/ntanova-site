@@ -12,7 +12,7 @@
         <span class="conv-rond" aria-hidden="true">{{ Str::upper(Str::substr($nom, 0, 1)) }}</span>
         <span class="conv-haut">
             <strong>{{ $nom }}</strong>
-            <time datetime="{{ $date->toAtomString() }}">{{ $date->isToday() ? $date->translatedFormat('H \h i') : $date->isoFormat('D MMM') }}</time>
+            <time datetime="{{ $date->toAtomString() }}">{{ $date->isToday() ? $date->isoFormat('HH[ h ]mm') : $date->isoFormat('D MMM') }}</time>
         </span>
         <span class="conv-apercu">
             @if ($derniere->answered_at && $derniere->dernierCote() === 'ecole')
@@ -22,8 +22,8 @@
             @endif
         </span>
         <span class="conv-etat">
-            @if ($nonLu)<b class="conv-neuf">Non lu</b>@endif
             <span class="pastille-etat">{{ $derniere->etat() }}</span>
+            @if ($nonLu)<b class="conv-neuf"><span class="sr-only">Non lu</span></b>@endif
         </span>
         @if ($lieu)<span class="sr-only">{{ $lieu }}</span>@endif
     </a>

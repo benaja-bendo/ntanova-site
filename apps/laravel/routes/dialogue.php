@@ -17,6 +17,7 @@ Route::middleware(['auth', 'verified'])->controller(DialogueController::class)
         Route::post('/ecrire/{numero}', 'envoyer')->where('numero', '[1-9][0-9]{5}')
             ->middleware('throttle:5,1,questions-ecole')->name('envoyer.ancien');
         Route::get('/{id}', 'lire')->whereUuid('id')->name('lire');
+        Route::post('/{id}/message', 'message')->whereUuid('id')->middleware('throttle:5,1,questions-ecole')->name('message');
         Route::post('/{id}/suivre', 'suivre')->whereUuid('id')->middleware('throttle:5,1,questions-ecole')->name('suivre');
         Route::post('/{id}/clore', 'clore')->whereUuid('id')->middleware('throttle:30,1,retraits-ecole')->name('clore');
         Route::post('/{id}/retirer', 'retirer')->whereUuid('id')->middleware('throttle:30,1,retraits-ecole')->name('retirer');

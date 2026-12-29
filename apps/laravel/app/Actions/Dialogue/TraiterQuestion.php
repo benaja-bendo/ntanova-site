@@ -18,6 +18,9 @@ use JsonException;
 
 final class TraiterQuestion
 {
+    /** Au-delà, une personne attend une réponse avant d'écrire encore à la même école. */
+    public const MAX_SANS_REPONSE = 3;
+
     public function __construct(
         private DirectionJoignable $direction,
         private ResoudreContexteQuestion $contexte,
@@ -147,6 +150,51 @@ final class TraiterQuestion
             && Campus::query()->withTrashed()->where('public_number', $numero)->value('id') === $site;
     }
 
+    /** Les questions de ce mois qui attendent encore : les clore ne libère pas de place. */
+    public function sansReponse(User $auteur, string $campusId): int
+    {
+        return SchoolEnquiry::query()->parAuteur($auteur)->where('campus_id', $campusId)
+            ->whereNull('answered_at')->where('consented_at', '>', now()->subDays(30))->count();
+    }
+
+    /**
+     * Une parole depuis la conversation : elle prolonge la réponse de l'école sur le même motif, sinon elle pose une question.
+     */
+    public function ecrire(User $auteur, string $id, ?string $envoi, string $sujet, string $texte): SchoolEnquiry
+    {
+        abort_if($auteur->estBloqueDialogue(), 403, 'L’envoi de messages aux établissements est actuellement suspendu sur votre compte.');
+
+        return DB::transaction(function () use ($auteur, $id, $envoi, $sujet, $texte): SchoolEnquiry {
+            $compte = User::query()->whereNotNull('email_verified_at')->lockForUpdate()->findOrFail($auteur->id);
+            $campus = SchoolEnquiry::query()->parAuteur($compte)->findOrFail($id)->campus_id;
+            $fil = SchoolEnquiry::query()->parAuteur($compte)->where('campus_id', $campus)->with('messages')->get()
+                ->sortByDesc(fn (SchoolEnquiry $q) => $q->dateDernierMessage()->getTimestamp());
+
+            // Deux appuis sur « Envoyer » : le même texte, à l'instant, ne part qu'une fois.
+            $deja = $fil->first(function (SchoolEnquiry $q) use ($texte): bool {
+                $suite = $q->messages->where('sender_side', 'visiteur')->last();
+                [$corps, $date] = $suite ? [$suite->body, $suite->created_at] : [$q->question, $q->consented_at];
+
+                return $corps === $texte && $date->gt(now()->subMinutes(2));
+            });
+            if ($deja) {
+                return $deja;
+            }
+
+            $cible = $fil->first(fn (SchoolEnquiry $q) => $q->topic === $sujet && $q->peutSuivreVisiteur());
+            if ($cible) {
+                $this->suivreVisiteur($compte, $cible->id, $texte);
+
+                return $cible;
+            }
+
+            abort_if($envoi === null, 409);
+            $numero = Campus::query()->publiques()->findOrFail($campus)->public_number;
+
+            return $this->envoyer($compte, (string) $numero, $envoi, $sujet, $texte);
+        }, 3);
+    }
+
     public function envoyer(User $auteur, string $numero, string $envoi, string $sujet, string $question): SchoolEnquiry
     {
         abort_if($auteur->estBloqueDialogue(), 403, 'L’envoi de messages aux établissements est actuellement suspendu sur votre compte.');
@@ -168,6 +216,9 @@ final class TraiterQuestion
 
                 return $precedent;
             }
+
+            abort_if($this->sansReponse($compte, $site->id) >= self::MAX_SANS_REPONSE, 429,
+                self::MAX_SANS_REPONSE.' questions attendent déjà une réponse de cette école. Rien n’a été envoyé.');
 
             // Revérification stricte du contexte au moment de l'envoi : aucun basculement silencieux si le groupe ou la formation a changé ou disparu.
             $formationRef = $jeton['program_public_code'] ?? $jeton['program_id'];
@@ -309,10 +360,13 @@ final class TraiterQuestion
                 $message = SchoolEnquiry::query()->parAuteur($acteur)->lockForUpdate()->findOrFail($id);
             }
 
-            if ($message->closed_at === null) {
-                $message->closed_at = now();
-                $message->closed_by = $acteur->id;
-                $message->save();
+            // La personne clôt sa conversation avec l'école ; l'école, la question qu'elle a sous les yeux.
+            $aClore = $mandatId !== null ? collect([$message]) : SchoolEnquiry::query()->parAuteur($acteur)
+                ->where('campus_id', $message->campus_id)->lockForUpdate()->get();
+            foreach ($aClore->whereNull('closed_at') as $question) {
+                $question->closed_at = now();
+                $question->closed_by = $acteur->id;
+                $question->save();
             }
         }, 3);
     }

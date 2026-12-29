@@ -1,5 +1,6 @@
 <?php
 
+use App\Actions\Dialogue\TraiterQuestion;
 use App\Models\Campus;
 use App\Models\SchoolEnquiry;
 use App\Models\SchoolMembership;
@@ -65,7 +66,7 @@ test('le compte d’un autre n’entre ni dans la liste ni dans la pastille', fu
     $sienne = ($this->ecrire)(731005);
     SchoolEnquiry::factory()->pourSite($sienne->campus)->create(['answer' => null]);
 
-    expect(($this->page)(route('dialogue.lire', $sienne))->querySelectorAll('.conv-question')->length)->toBe(1);
+    expect(($this->page)(route('dialogue.lire', $sienne))->querySelectorAll('.message-fil')->length)->toBe(1);
 });
 
 test('une réponse fait remonter son école en tête de la liste', function () {
@@ -83,13 +84,61 @@ test('une réponse fait remonter son école en tête de la liste', function () {
     expect($premiere())->toBe(route('dialogue.lire', $ancienne));
 });
 
-test('la conversation ne propose ni clôture, ni retrait, ni renvoi vers la page', function () {
+test('une seule zone de saisie, sans retrait ni renvoi vers la page', function () {
     $repondue = ($this->ecrire)(731008, ['answer' => 'Oui.']);
+    ($this->ecrire)(731008);
 
-    $this->actingAs($this->famille)->get(route('dialogue.lire', $repondue))->assertOk()
-        ->assertSee('name="precision"', false)
-        ->assertDontSeeText('Retirer la question')
-        ->assertDontSeeText('Clore l’échange')
-        ->assertDontSee('conv-gestes', false);
+    $page = ($this->page)(route('dialogue.lire', $repondue));
+    expect($page->querySelectorAll('.conv-fil textarea')->length)->toBe(1)
+        ->and($page->querySelector('.conv-fil select[name="sujet"]'))->not->toBeNull()
+        ->and($page->querySelector('.conv-fil')->textContent)->not->toContain('Retirer la question')->not->toContain('sur la page actuelle');
     $this->get('/confidentialite/')->assertOk()->assertDontSeeText('Vous pouvez retirer la question');
+});
+
+test('la saisie prolonge la réponse de l’école sur le même motif, et pose une question sur un autre', function () {
+    $repondue = ($this->ecrire)(731009, ['topic' => 'frais', 'answer' => 'Dix mille.']);
+    $ecrire = function (string $sujet, string $texte) use ($repondue) {
+        $formulaire = ($this->page)(route('dialogue.lire', $repondue));
+
+        return $this->post(route('dialogue.message', $repondue), ['sujet' => $sujet, 'message' => $texte,
+            'envoi' => $formulaire->querySelector('input[name="envoi"]')->getAttribute('value')]);
+    };
+
+    $ecrire('frais', 'Et l’inscription ?')->assertRedirect(route('dialogue.lire', $repondue));
+    expect($repondue->messages()->count())->toBe(1)->and(SchoolEnquiry::query()->count())->toBe(1);
+
+    $ecrire('horaires', 'Le samedi aussi ?')->assertRedirect();
+    expect(SchoolEnquiry::query()->where('topic', 'horaires')->sole()->question)->toBe('Le samedi aussi ?');
+
+    // Deux appuis sur « Envoyer » ne font pas deux questions.
+    $ecrire('horaires', 'Le samedi aussi ?')->assertRedirect();
+    expect(SchoolEnquiry::query()->count())->toBe(2);
+});
+
+test('au-delà de trois questions sans réponse, rien ne part, même après avoir clos', function () {
+    $premiere = ($this->ecrire)(731010);
+    SchoolMembership::factory()->directeurDuSite($premiere->campus)->create();
+    ($this->ecrire)(731010);
+    ($this->ecrire)(731010);
+    $page = ($this->page)(route('dialogue.lire', $premiere));
+    expect($page->querySelector('.conv-fil textarea'))->toBeNull()
+        ->and($page->querySelector('.conv-ferme')->textContent)->toContain('3 questions attendent déjà une réponse');
+
+    $this->post(route('dialogue.clore', $premiere))->assertRedirect();
+    $envoi = ($this->page)(route('dialogue.ecrire', 731010));
+    expect($envoi->querySelector('textarea[name="question"]'))->toBeNull();
+    $this->post(route('dialogue.message', $premiere), ['sujet' => 'autre', 'message' => 'Encore une.',
+        'envoi' => app(TraiterQuestion::class)->preparer($this->famille, $premiere->campus)])->assertStatus(429);
+    expect(SchoolEnquiry::query()->count())->toBe(3);
+});
+
+test('clore la conversation clôt toutes les questions de cette école, et elles seules', function () {
+    $premiere = ($this->ecrire)(731011, ['answer' => 'Oui.']);
+    ($this->ecrire)(731011);
+    $ailleurs = ($this->ecrire)(731012);
+
+    $this->actingAs($this->famille)->post(route('dialogue.clore', $premiere))->assertRedirect(route('dialogue.lire', $premiere));
+    expect(SchoolEnquiry::query()->where('campus_id', $premiere->campus_id)->whereNull('closed_at')->count())->toBe(0)
+        ->and($ailleurs->fresh()->closed_at)->toBeNull();
+    expect(($this->page)(route('dialogue.lire', $premiere))->querySelector('.conv-clore'))->toBeNull();
 });

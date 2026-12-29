@@ -1,6 +1,8 @@
 <x-mise-en-page titre="Votre question n’est pas partie" :retour="['adresse' => route('dialogue.index'), 'libelle' => 'Messages']">
     <p role="alert">
-        @if (! $site)
+        @if ($motif ?? null)
+            {{ $motif }}
+        @elseif (! $site)
             La page de cette école n’est plus publiée. Rien n’a été envoyé.
         @elseif (! $joignable)
             Cette école ne reçoit plus de questions sur NTanova pour le moment. Rien n’a été envoyé.

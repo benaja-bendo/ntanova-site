@@ -56,6 +56,7 @@ class DialogueController extends Controller
             'contexteSelection' => $selection,
             'sujet' => $sujet,
             'envoi' => $this->action->preparer($request->user(), $site, $selection['program_id'], $selection),
+            'pleine' => $this->action->sansReponse($request->user(), $site->id) >= TraiterQuestion::MAX_SANS_REPONSE,
         ]);
     }
 
@@ -140,9 +141,8 @@ class DialogueController extends Controller
 
         if ($validation->fails()) {
             return response($this->messagerie($request, ...$this->ouvrir($request->user(), $id), saisie: [
-                'erreurSur' => $id,
-                'erreurPrecision' => $validation->errors()->first('precision'),
-                'precision' => is_string($request->post('precision')) ? $request->post('precision') : '',
+                'erreur' => $validation->errors()->first('precision'),
+                'texte' => is_string($request->post('precision')) ? $request->post('precision') : '',
             ]), 422);
         }
 
@@ -157,11 +157,51 @@ class DialogueController extends Controller
         return to_route('dialogue.lire', $id)->with('status', 'Question envoyée à l’établissement.');
     }
 
+    public function message(Request $request, string $id): Response|RedirectResponse
+    {
+        abort_if($request->user()->estBloqueDialogue(), 403, 'L’envoi de messages aux établissements est actuellement suspendu sur votre compte.');
+
+        $validation = Validator::make($request->post(), [
+            'sujet' => ['required', 'string', Rule::in(array_keys(SchoolEnquiry::SUJETS))],
+            'message' => 'required|string|max:800',
+            'envoi' => 'nullable|string|max:2048',
+        ], [
+            'sujet.required' => 'Choisissez un motif.',
+            'sujet.in' => 'Choisissez un motif dans la liste.',
+            'message.required' => 'Écrivez votre message.',
+            'message.max' => 'Votre message peut contenir 800 caractères au maximum.',
+        ]);
+        $texte = is_string($request->post('message')) ? $request->post('message') : '';
+        $rendre = fn (string $erreur, int $statut) => response($this->messagerie($request, ...$this->ouvrir($request->user(), $id), saisie: [
+            'erreur' => $erreur,
+            'sujet' => is_string($request->post('sujet')) ? $request->post('sujet') : null,
+            'texte' => mb_substr($texte, 0, 800),
+        ]), $statut);
+
+        if ($validation->fails()) {
+            return $rendre($validation->errors()->first(), 422);
+        }
+
+        $champs = $validation->validated();
+        try {
+            $question = $this->action->ecrire($request->user(), $id, $champs['envoi'] ?? null, $champs['sujet'], $champs['message']);
+        } catch (ModelNotFoundException|HttpException $refus) {
+            $campus = SchoolEnquiry::query()->parAuteur($request->user())->findOrFail($id)->campus_id;
+            if ($refus instanceof HttpException && $refus->getStatusCode() === 429) {
+                return $rendre($refus->getMessage(), 429);
+            }
+
+            return $this->rendreLeTexte($request, $refus, $texte, Campus::query()->publiques()->find($campus));
+        }
+
+        return to_route('dialogue.lire', $question);
+    }
+
     public function clore(Request $request, string $id): RedirectResponse
     {
         $this->action->clore($request->user(), $id);
 
-        return to_route('dialogue.lire', $id)->with('status', 'Échange marqué comme clos.');
+        return to_route('dialogue.lire', $id)->with('status', 'Conversation close.');
     }
 
     public function retirer(Request $request, string $id): RedirectResponse
@@ -218,16 +258,20 @@ class DialogueController extends Controller
     private function messagerie(Request $request, Collection $conversations, ?Collection $fil = null, array $saisie = []): View
     {
         $site = $fil ? Campus::query()->publiques()->with('institution:id,name')->find($fil->first()?->campus_id) : null;
+        $joignable = $site !== null && $this->direction->handle($site, $request->user());
 
         return view('dialogue.messagerie', $saisie + [
             'conversations' => $conversations,
             'fil' => $fil,
             'retours' => $fil?->mapWithKeys(fn (SchoolEnquiry $message) => [$message->id => $this->contexte->verifierRetour($message)])->all() ?? [],
-            'ecrire' => $site && $this->direction->handle($site, $request->user()) ? route('dialogue.ecrire', $site->public_number) : null,
+            'envoi' => $joignable ? $this->action->preparer($request->user(), $site) : null,
+            // La question où la prochaine parole prolonge une réponse de l'école.
+            'cible' => $fil?->sortByDesc(fn (SchoolEnquiry $q) => $q->dateDernierMessage()->getTimestamp())->first(fn (SchoolEnquiry $q) => $q->peutSuivreVisiteur()),
+            'sansReponse' => $fil ? $this->action->sansReponse($request->user(), (string) $fil->first()?->campus_id) : 0,
             'bloqueDialogue' => $request->user()->estBloqueDialogue(),
-            'erreurSur' => null,
-            'erreurPrecision' => null,
-            'precision' => '',
+            'erreur' => null,
+            'sujet' => null,
+            'texte' => '',
         ]);
     }
 
@@ -238,6 +282,7 @@ class DialogueController extends Controller
             'texte' => is_string($texte) ? mb_substr($texte, 0, 800) : '',
             'site' => $site,
             'joignable' => $site !== null && $this->direction->handle($site, $request->user()),
+            'motif' => $refus instanceof HttpException && $refus->getStatusCode() === 429 ? $refus->getMessage() : null,
         ], $refus instanceof HttpException ? $refus->getStatusCode() : 404);
     }
 
