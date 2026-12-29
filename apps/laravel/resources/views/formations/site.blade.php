@@ -11,7 +11,7 @@
     $lienPreparer = fn (string $op, mixed $formation = null, ?string $groupe = null): string => $garder(AdressesEcole::formationsPreparer($site, $op, $formation, $groupe, $mandat));
 @endphp
 <x-mise-en-page :mandat="$mandat" titre="Formations et groupes de cours" :ecole="$mandat ? $site->institution : null"
-    :retour="$mandat ? ['adresse' => AdressesEcole::maPage($site, $mandat), 'libelle' => 'Ma page'] : Place::retour(route('admin.catalogue.site', $site), 'Dossier de l’école')">
+    :retour="$mandat ? ['adresse' => AdressesEcole::maPage($site, $mandat), 'libelle' => 'Page publique'] : Place::retour(route('admin.catalogue.site', $site), 'Dossier de l’école')">
     @if ($mandat)
         <x-contexte :mandat="$mandat" :site="$site"/>
     @else

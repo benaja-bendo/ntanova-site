@@ -22,7 +22,7 @@ use Illuminate\Testing\TestResponse;
 beforeEach(function () {
     Notification::fake();
     $this->travelTo(now('Africa/Brazzaville')->setTime(10, 0));
-    $this->site = Campus::factory()->publiee()->create([
+    $this->site = Campus::factory()->publiee()->enRelecture()->create([
         'public_slug' => 'centre', 'public_number' => 700410, 'city' => 'Brazzaville', 'landmark' => 'Portail vert',
     ]);
     $this->site->institution->update(['name' => 'Complexe scolaire fictif']);
@@ -70,7 +70,7 @@ test('l’école confirme ce que NTanova a préparé, puis le fondateur publie s
 
     // Ce que la direction voit en premier, puis l'avant et l'après, sans la source privée.
     $this->actingAs($this->directrice)->get(route('ecole.page.espace', $this->site->public_number))->assertOk()
-        ->assertSeeTextInOrder(['À confirmer', 'Rien ne change sans votre accord', 'Lire la correction et répondre', 'Ma page'])->assertSee($this->maPage.'#a-confirmer');
+        ->assertSeeTextInOrder(['À confirmer', 'Rien ne change sans votre accord', 'Lire la correction et répondre', 'Page publique'])->assertSee($this->maPage.'#a-confirmer');
     $this->get($this->maPage)->assertOk()
         ->assertSeeTextInOrder(['À confirmer (1)', 'Localisation', 'Portail vert', $this->repere, 'Confirmer', 'Refuser'])
         ->assertDontSeeText('Vos demandes (')->assertDontSeeText('Appel de la directrice')->assertDontSee($this->fondateur->email);
@@ -170,7 +170,7 @@ test('un accès retiré ou changé après la confirmation arrête la publication
 
 test('seule l’équipe de cette école répond, avec un accès ouvert', function () {
     $item = ($this->envoyee)();
-    $voisine = Campus::factory()->publiee()->create(['public_slug' => 'voisine', 'public_number' => 700411]);
+    $voisine = Campus::factory()->publiee()->enRelecture()->create(['public_slug' => 'voisine', 'public_number' => 700411]);
     $autre = SchoolMembership::factory()->directeurDuSite($voisine)->create();
     ($this->repondre)($item, 'confirmer', [], $autre->user)->assertNotFound();
     $this->post(route('ecole.page.rubrique.agir', [$voisine->public_number, $item]), ['geste' => 'confirmer', 'revision' => 1])->assertNotFound();
@@ -198,7 +198,7 @@ test('la personne qui a préparé la correction ne la confirme pas pour l’éco
 });
 
 test('ce qui est commun à plusieurs sites revient à la direction de l’établissement', function () {
-    $annexe = Campus::factory()->for($this->site->institution)->publiee()->create(['public_slug' => 'annexe', 'public_number' => 700412]);
+    $annexe = Campus::factory()->for($this->site->institution)->publiee()->enRelecture()->create(['public_slug' => 'annexe', 'public_number' => 700412]);
     $generale = SchoolMembership::factory()->directeurEtablissement($this->site->institution)->create();
     $jour = now()->toDateString();
     $item = ($this->envoyee)(['statement_body' => 'Bienvenue à tous.', 'statement_stated_on' => $jour], 'mot_direction');

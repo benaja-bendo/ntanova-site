@@ -132,12 +132,13 @@ test('un message devient une école en brouillon sans rien ressaisir, puis se cl
     $envoi = ['type' => 'privee'] + $saisie;
     $this->post(route('admin.catalogue.creer'), $envoi)->assertSessionHasNoErrors()->assertRedirect(route('admin.messages.detail', $message));
     $site = Campus::query()->with('institution')->sole();
-    expect($site->institution->name)->toBe('École du Pont')->and($site->publication)->toBe(Publication::Brouillon)
+    expect($site->institution->name)->toBe('École du Pont')->and($site->publication)->toBe(Publication::Publiee)
+        ->and($site->public_number)->not->toBeNull()
         ->and($site->only(['city', 'landmark', 'profile_source']))->toBe(['city' => 'Dolisie', 'landmark' => 'Après le pont, à gauche', 'profile_source' => 'signalement'])
         ->and($site->provenance_notes[0]['source_reference'])->toBe($message->id)
         ->and($message->refresh()->only(['campus_id', 'state', 'decision']))->toBe(['campus_id' => $site->id, 'state' => 'close', 'decision' => 'existe']);
     $this->get(route('admin.messages.detail', $message))->assertSee(route('admin.catalogue.site', $site));
-    $this->get(route('annuaire'))->assertDontSee('École du Pont');
+    $this->get(route('annuaire'))->assertSee('École du Pont');
 
     // Un second appui ou un second agent, écran déjà ouvert : la même école.
     $this->post(route('admin.catalogue.creer'), ['nom' => 'École du Pont Neuf', 'ville' => 'Nkayi'] + $envoi)->assertRedirect(route('admin.messages.detail', $message));

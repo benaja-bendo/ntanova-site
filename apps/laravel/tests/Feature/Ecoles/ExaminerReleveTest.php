@@ -161,11 +161,11 @@ test('on passe au suivant sans décider, et la fin de la liste se dit', function
     expect(lu(ecranReleve($second)->querySelector('.suivant-releve')))->toContain('2 sur 2 à examiner', 'C’est le dernier de la liste.');
 });
 
-test('après une création, le brouillon reste à portée sur le relevé suivant', function () {
+test('après une création, l’école est immédiatement en ligne sur le relevé suivant', function () {
     [$premier, $second] = [releveAExaminer($this->relais, 'École A'), releveAExaminer($this->relais, 'Collège du Fleuve', ['position' => null, 'precisionM' => null])];
     $this->followingRedirects()->post(route('admin.signalements.decider', $premier), ['revision' => 1, 'geste' => 'creer', 'nom' => 'École A', 'type' => 'privee', 'ville' => 'Pointe-Noire', 'compare' => '1', 'message' => 'Merci.'])
-        ->assertOk()->assertSeeText('Collège du Fleuve')->assertSeeText('École créée en brouillon : rien ne paraît encore. Rien n’a été compté au relais. C’était pour : École A.')
-        ->assertSee(route('admin.catalogue.publier.voir', Campus::sole()));
+        ->assertOk()->assertSeeText('Collège du Fleuve')->assertSeeText('École créée et mise en ligne');
+    expect(Campus::sole()->publication)->toBe(Publication::Publiee);
 });
 
 test('refuser ou demander sans un mot se dit près du champ, et rien n’est décidé', function (string $geste, string $faute) {

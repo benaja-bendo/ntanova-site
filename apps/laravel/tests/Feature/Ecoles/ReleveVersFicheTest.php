@@ -11,7 +11,6 @@ use App\Enums\Role;
 use App\Models\Campus;
 use App\Models\CampusCycle;
 use App\Models\CampusMedia;
-use App\Models\CampusPublicationProposal;
 use App\Models\CampusSectionProposal;
 use App\Models\Institution;
 use App\Models\ProgramProposal;
@@ -96,24 +95,10 @@ test('depuis un relevé complet, la fiche se crée, se publie et se lit sans rie
         ->assertSessionHasNoErrors()->assertRedirect(route('admin.signalements.index'));
 
     $site = Campus::sole();
-    expect($site->publication)->toBe(Publication::Brouillon)->and($site->position_source)->toBe('relais')
+    expect($site->publication)->toBe(Publication::Publiee)->and($site->public_number)->not->toBeNull()
+        ->and($site->position_source)->toBe('relais')
         ->and($site->surveyed_at->toIso8601String())->toBe('2026-12-22T09:20:00+00:00')
         ->and($releve->refresh()->campus_id)->toBe($site->id);
-    $this->get(route('admin.signalements.index'))->assertSee(route('admin.catalogue.publier.voir', $site));
-
-    // La première publication montre ce qui est déjà là et ne redemande rien de relevé.
-    $page = $this->get(route('admin.catalogue.publier.voir', $site));
-    $page->assertSeeText('Portail vert, en face de la pharmacie du rond-point.')->assertSeeText('Maternelle, Primaire')->assertSeeText('-4.8169, 11.8954');
-    $champs = envoiTelQuel($page, '#preparer');
-    expect($champs)->toMatchArray(['source_origin' => 'relais', 'source_label' => 'Relevé sur place du 22 décembre 2026', 'source_date' => '2026-12-22']);
-    $this->post(route('admin.catalogue.publier.preparer', $site), $champs)->assertSessionHasNoErrors();
-    $candidat = CampusPublicationProposal::sole();
-    // Avant de publier, tout ce que la page dira se lit au même endroit que le bouton.
-    $aPublier = HTMLDocument::createFromString($this->get(route('admin.catalogue.publier.voir', $site))->getContent(), LIBXML_NOERROR)->querySelector('#publier');
-    expect($aPublier->textContent)->toContain('EPL', 'Maternelle, Primaire', 'Portail vert, en face de la pharmacie du rond-point.', '22 décembre 2026', '-4.8169, 11.8954', 'Électricité')
-        ->and($aPublier->querySelector('form button')->textContent)->toBe('Publier cette page');
-    $this->post(route('admin.catalogue.publier.decider', [$site, $candidat]), ['revision' => $candidat->revision, 'confirmer' => '1', 'mode_fondateur' => '1'])
-        ->assertSessionHasNoErrors();
 
     auth()->logout();
     $fiche = $this->get($site->refresh()->adressePublique().'/')->assertOk()
@@ -326,7 +311,7 @@ test('les formations vues attendent une réponse de l’école et les photos res
         ->and($question->evidence['question'])->toContain('BTS Gestion', 'Licence Droit')->and(CampusMedia::count())->toBe(0);
     $site = Campus::sole();
     $this->get(route('admin.formations.site', $site))->assertOk()->assertSeeText('Licence Droit');
-    $this->get(route('admin.catalogue.publier.voir', $site))->assertOk()->assertSeeText('Le numéro lu sur l’enseigne reste privé');
+    expect($site->signboard_phone)->toBeNull()->and($site->public_phone)->toBeNull();
 
     // Un second relevé garde ses formations avec lui, sans ouvrir une deuxième question pour le même site.
     $second = releverLauriers($this->relais, ['doublonDe' => $site->id, 'formationsVues' => [['cycle' => 'superieur', 'titre' => 'Master Droit']]]);

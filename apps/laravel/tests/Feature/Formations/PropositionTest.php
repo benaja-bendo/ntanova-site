@@ -10,7 +10,7 @@ use App\Models\User;
 use Illuminate\Support\Facades\DB;
 
 beforeEach(function () {
-    $this->site = Campus::factory()->publiee()->create(['public_slug' => 'test', 'public_number' => 523489, 'label' => 'Site Centre']);
+    $this->site = Campus::factory()->publiee()->enRelecture()->create(['public_slug' => 'test', 'public_number' => 523489, 'label' => 'Site Centre']);
     CampusCycle::factory()->for($this->site)->create();
     $this->formation = CampusProgram::factory()->for($this->site)->create(['title' => 'Anglais', 'public_code' => 'anglais']);
     $this->mandat = SchoolMembership::factory()->directeurDuSite($this->site)->create();
@@ -42,7 +42,7 @@ test('la direction prévisualise une proposition liée à son site, sans publica
 });
 
 test('les modifications restent attachées au site, au programme et au mandat ouverts', function () {
-    $autre = Campus::factory()->for($this->site->institution)->publiee()->create(['public_slug' => 'autre', 'public_number' => 523490]);
+    $autre = Campus::factory()->for($this->site->institution)->publiee()->enRelecture()->create(['public_slug' => 'autre', 'public_number' => 523490]);
     $autreMandat = SchoolMembership::factory()->directeurDuSite($autre)->for($this->mandat->user)->create();
     $this->get(route('ecole.formations.site', [$this->mandat, $autre]))->assertNotFound();
     $this->get(route('ecole.formations.preparer', [$autreMandat, $autre, 'corriger', $this->formation]))->assertNotFound();

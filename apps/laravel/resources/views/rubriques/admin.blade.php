@@ -1,7 +1,7 @@
 @use('App\Support\Demandes\Place')
 @use('App\Models\CampusSectionProposal')
 @use('App\Actions\Gouvernance\DesaccordOuvert')
-<x-mise-en-page titre="Rubriques des pages (Ma page)" :retour="Place::versATraiter()">
+<x-mise-en-page titre="Validations des pages publiques" :retour="Place::versATraiter()">
     @php
         $enDesaccord = DesaccordOuvert::parmi($propositions->pluck('campus')->push($traitee?->campus)->filter());
         $etats = ['en_cours' => 'À relire ou à publier', 'ecole' => 'À confirmer par l’école, ou sans réponse', 'refusees' => 'Refusées par l’école',
@@ -58,25 +58,4 @@
         <x-ui.vide>Aucune proposition en cours.</x-ui.vide>
     @endforelse
     {{ $propositions->links() }}
-
-    @if ($sites)
-        <h2>Sites actifs · ouvrir « Ma page » (mode préparation / assisté)</h2>
-        @forelse ($sites as $site)
-            <article class="dossier">
-                <h3 class="mt-0">{{ $site->institution->name }} @if ($site->public_number) · nº {{ $site->public_number }} @else · Brouillon @endif</h3>
-                @if ($site->label)<p>{{ $site->label }}</p>@endif
-                <p>
-                    <x-ui.bouton href="{{ route('admin.rubriques.ma-page', $site) }}">Ouvrir Ma page</x-ui.bouton>
-                    @if ($site->publication === \App\Enums\Publication::Publiee && $site->public_number)
-                        <x-ui.bouton href="{{ route('admin.rubriques.apercu-famille', $site) }}" second>Aperçu famille</x-ui.bouton>
-                    @else
-                        <x-ui.bouton href="{{ route('admin.catalogue.publier.voir', $site) }}" second>Première publication</x-ui.bouton>
-                    @endif
-                </p>
-            </article>
-        @empty
-            <x-ui.vide>Aucun site trouvé.</x-ui.vide>
-        @endforelse
-        {{ $sites->links() }}
-    @endif
 </x-mise-en-page>

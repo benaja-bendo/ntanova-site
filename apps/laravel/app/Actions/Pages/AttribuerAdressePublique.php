@@ -19,7 +19,7 @@ final class AttribuerAdressePublique
             return;
         }
 
-        abort_unless($site->publication === Publication::Brouillon, 409);
+        abort_if($site->publication === Publication::Retiree, 409);
 
         DB::statement('lock table campus_public_numbers in share row exclusive mode');
 

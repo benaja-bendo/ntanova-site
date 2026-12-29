@@ -63,7 +63,7 @@ class SchoolEnquiry extends Model
         'frais' => ['cle' => 'frais', 'libelle' => 'Frais de scolarité'],
         'inscription' => ['cle' => 'admissions', 'libelle' => 'Admissions et calendrier'],
         'acces' => ['cle' => 'localisation', 'libelle' => 'Localisation et repère'],
-        'autre' => ['cle' => 'ma-page', 'libelle' => 'Ma page'],
+        'autre' => ['cle' => 'ma-page', 'libelle' => 'Page publique'],
     ];
 
     /** « Inscription » sert à tout : ces mots disent qu'on y parle vraiment d'entrer à l'école. */

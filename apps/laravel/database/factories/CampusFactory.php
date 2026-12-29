@@ -2,6 +2,7 @@
 
 namespace Database\Factories;
 
+use App\Enums\ModePublication;
 use App\Enums\Publication;
 use App\Models\Campus;
 use App\Models\Institution;
@@ -35,6 +36,11 @@ class CampusFactory extends Factory
     public function publiee(): static
     {
         return $this->state(['publication' => Publication::Publiee, 'retired_at' => null]);
+    }
+
+    public function enRelecture(): static
+    {
+        return $this->state(['publication_mode' => ModePublication::Relecture]);
     }
 
     public function retiree(): static

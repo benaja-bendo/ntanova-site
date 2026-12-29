@@ -19,6 +19,7 @@ use Illuminate\Support\Facades\DB;
  * @property list<array{geste:string,texte:string,le?:string}>|null $dialogue
  * @property bool $urgent
  * @property bool $founder_exception
+ * @property bool $direct_publication
  * @property string|null $urgent_reason
  * @property Carbon|null $decided_at
  * @property Carbon|null $published_at
@@ -103,7 +104,7 @@ class CampusSectionProposal extends Model
     /** @var list<self> Les demandes que celle-ci vient de remplacer, le temps de le dire à qui l'envoie. */
     public array $remplacees = [];
 
-    protected $attributes = ['revision' => 1, 'urgent' => false, 'founder_exception' => false];
+    protected $attributes = ['revision' => 1, 'urgent' => false, 'founder_exception' => false, 'direct_publication' => false];
 
     /** @return array<string,string> */
     protected function casts(): array
@@ -114,6 +115,7 @@ class CampusSectionProposal extends Model
             'dialogue' => 'encrypted:array',
             'urgent' => 'boolean',
             'founder_exception' => 'boolean',
+            'direct_publication' => 'boolean',
             'urgent_reason' => 'encrypted',
             'decided_at' => 'datetime',
             'published_at' => 'datetime',

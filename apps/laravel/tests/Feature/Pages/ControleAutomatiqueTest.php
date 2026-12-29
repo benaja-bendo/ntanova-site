@@ -35,7 +35,7 @@ beforeEach(function () {
     $this->travelTo('2026-12-23 13:02:10');
     config(['app.url' => 'http://127.0.0.1:8120']);
     Http::preventStrayRequests();
-    $this->site = Campus::factory()->publiee()->create(['public_slug' => 'centre', 'public_number' => 610090, 'city' => 'Pointe-Noire', 'shifts' => ['matin']]);
+    $this->site = Campus::factory()->publiee()->enRelecture()->create(['public_slug' => 'centre', 'public_number' => 610090, 'city' => 'Pointe-Noire', 'shifts' => ['matin']]);
     CampusCycle::factory()->for($this->site)->create();
     $groupe = fn (string $code, string $titre): array => ['code' => $code, 'title' => $titre, 'starts_on' => null, 'ends_on' => null,
         'slots' => [], 'checked_on' => ContenuFormation::jour(), 'full' => false];

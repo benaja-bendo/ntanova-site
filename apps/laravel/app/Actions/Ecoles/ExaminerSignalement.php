@@ -3,10 +3,12 @@
 namespace App\Actions\Ecoles;
 
 use App\Actions\Formations\ContenuFormation;
+use App\Actions\Pages\AttribuerAdressePublique;
 use App\Actions\Recherche\TexteRecherche;
 use App\Actions\Relais\GainDuReleve;
 use App\Actions\Rubriques\ContenuRubrique;
 use App\Actions\Rubriques\ProposerRubrique;
+use App\Enums\Publication;
 use App\Models\Campus;
 use App\Models\CampusCycle;
 use App\Models\Institution;
@@ -24,7 +26,14 @@ use Illuminate\Validation\ValidationException;
 /** @phpstan-import-type Releve from LireReleve */
 class ExaminerSignalement
 {
-    public function __construct(private LireReleve $lire, private RapprocherReleve $rapprocher, private ProposerRubrique $proposer, private ReconnaitreEcole $reconnaitre, private GainDuReleve $gain) {}
+    public function __construct(
+        private LireReleve $lire,
+        private RapprocherReleve $rapprocher,
+        private ProposerRubrique $proposer,
+        private ReconnaitreEcole $reconnaitre,
+        private GainDuReleve $gain,
+        private AttribuerAdressePublique $adresser = new AttribuerAdressePublique,
+    ) {}
 
     /** @param array<string,mixed> $champs */
     public function handle(User $acteur, string $id, array $champs, bool $interne): SchoolReport
@@ -139,11 +148,14 @@ class ExaminerSignalement
         $site->city = $champs['ville'];
         $site->district = $champs['quartier'] ?? null;
         $site->registration_key = ReconnaitreEcole::cle($ecole->name, $site->city, $site->district, $site->label);
+        $site->publication = Publication::Publiee;
         if ($lu) {
             $this->reporter($site, $lu, $champs);
         } else {
             $site->landmark = Str::squish($champs['repere'] ?? '') ?: null;
         }
+        $site->setRelation('institution', $ecole);
+        $this->adresser->handle($site);
         $site->save();
         $this->reconnaitre->tracer($acteur, $site, $proches, (string) ($champs['raison'] ?? ''));
         if ($lu) {

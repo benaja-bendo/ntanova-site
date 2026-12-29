@@ -15,7 +15,7 @@ beforeEach(function () {
     $this->travelTo(now('Africa/Brazzaville')->setTime(10, 0));
     $this->jour = ContenuRubrique::jour();
     $this->dit = fn (string $origine): string => $origine.', le '.Enseignement::date($this->jour).'.';
-    $this->site = Campus::factory()->publiee()->create(['public_slug' => 'atelier', 'public_number' => 700306, 'city' => 'Ouesso']);
+    $this->site = Campus::factory()->publiee()->enRelecture()->create(['public_slug' => 'atelier', 'public_number' => 700306, 'city' => 'Ouesso']);
     CampusCycle::factory()->for($this->site)->create(['cycle' => 'primaire']);
     $this->fondateur = agentInterne('fondateur');
     $this->mandater = fn (): SchoolMembership => $this->mandat = SchoolMembership::factory()->directeurDuSite($this->site)->create();

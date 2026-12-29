@@ -1,8 +1,9 @@
-{{-- Le dossier d'une école : qui et où, ce qui attend une décision, ce que voient les familles, puis ce qui reste privé. --}}
+{{-- Le dossier d'une école : pilotage haut niveau (droits, validations, synthèse lecture seule et session d'intervention). --}}
 <x-mise-en-page :titre="$site->institution->name" :retour="$retour">
     <x-slot:entete>@include('admin.dossier.tete')</x-slot:entete>
+    @include('admin.dossier.options')
     <div class="dossier-ecole">
-        {{-- Au téléphone, le travail se lit avant la page. --}}
+        {{-- Au téléphone, le travail et les validations se lisent avant la synthèse publique. --}}
         <div class="dossier-travail">
             @include('admin.dossier.travail')
             @include('admin.dossier.manques')

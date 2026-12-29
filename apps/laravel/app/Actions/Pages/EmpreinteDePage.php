@@ -37,7 +37,7 @@ final class EmpreinteDePage
     public const ECARTEES = [
         'campuses' => ['surveyed_at', 'publication', 'retired_at', 'created_at', 'updated_at', 'deleted_at', 'private_status', 'public_slug', 'registration_key',
             'division_id', 'source_publication', 'astro_verification_state', 'astro_verified_on', 'astro_verified_role', 'astro_school_declared_on',
-            'astro_public_phone_agreed_on', 'profile_source', 'profile_declared_on', 'provenance_notes'],
+            'astro_public_phone_agreed_on', 'profile_source', 'profile_declared_on', 'provenance_notes', 'publication_mode', 'page_options'],
         'institutions' => ['created_at', 'updated_at', 'deleted_at', 'brand_colour', 'emblem'],
         'campus_cycles' => ['id', 'retired_at', 'created_at', 'updated_at'],
         'campus_programs' => ['source', 'revision', 'retired_at', 'created_at', 'updated_at'],

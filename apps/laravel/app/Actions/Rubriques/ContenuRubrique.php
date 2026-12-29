@@ -465,10 +465,6 @@ final class ContenuRubrique
      */
     private function validerEnseignement(Campus $site, array $champs, bool $parEcole, bool $surPlace = false): array
     {
-        if ($parEcole) {
-            // L'école a un seul chemin pour ses horaires (ProposerHoraires) : cette demande-ci n'en porte jamais.
-            unset($champs['shifts']);
-        }
         $jour = self::jour();
         $donnees = Validator::make($champs, [
             'cycles' => ['required', 'array', 'min:1'],
@@ -510,7 +506,7 @@ final class ContenuRubrique
                     'teaching_languages' => $langues,
                     'curriculum_note' => self::texteOuActuel($donnees['curriculum_note'] ?? null, $site->curriculum_note),
                     'declared_on' => $donnees['declared_on'],
-                ] + ($parEcole ? [] : ['shifts' => array_values(array_unique($donnees['shifts'] ?? []))]),
+                ] + (array_key_exists('shifts', $champs) || ! $parEcole ? ['shifts' => array_values(array_unique($donnees['shifts'] ?? []))] : []),
             ],
             'evidence' => null,
         ];

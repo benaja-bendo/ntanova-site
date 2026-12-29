@@ -1,24 +1,47 @@
-{{-- Ce que la page publique montre aujourd'hui, et rien de privé. Chaque ligne s'ouvre pour être corrigée. --}}
+{{-- Synthèse lecture seule de ce que la page publique montre aujourd'hui. Toute édition passe par la session d'intervention. --}}
+@php($optionsSite = $site->optionsPage())
 <section data-bloc="familles" aria-labelledby="titre-familles">
     <h2 id="titre-familles"><x-public.icone nom="oeil"/>{{ $etat['familles'] }}</h2>
     @if ($niveau)
         <p class="niveau-dossier"><a href="#niveau"><x-niveau :niveau="$niveau->niveau"/> <span>Niveau {{ $niveau->niveau->rang() }} sur 4</span></a></p>
     @endif
-    <div class="dossier rubriques-dossier">
+    <div class="dossier">
         @foreach ($groupes as $titre => $rubriques)
             <h3>{{ $titre }}</h3>
-            <ul>
+            <div class="admin-synthese-groupe">
                 @foreach ($rubriques as $rubrique)
-                    <li data-rubrique="{{ $rubrique['cle'] }}">
-                        <div>
-                            @if ($rubrique['adresse'])<a href="{{ $rubrique['adresse'] }}">{{ $rubrique['titre'] }}</a>@else<strong>{{ $rubrique['titre'] }}</strong>@endif
-                            <span @class(['indication' => $rubrique['valeur'] === null])>{{ $rubrique['valeur'] ?? 'Rien pour l’instant' }}</span>
+                    @php($estDesactivee = array_key_exists($rubrique['cle'], $optionsSite) && ! $optionsSite[$rubrique['cle']])
+                    <div class="admin-synthese-ligne" data-rubrique="{{ $rubrique['cle'] }}">
+                        <strong>
+                            {{ $rubrique['titre'] }}
+                            @if ($estDesactivee)<x-ui.etat ton="incomplet">Désactivée</x-ui.etat>@endif
                             @if ($rubrique['attente'])<x-ui.etat>{{ $rubrique['attente'] }}</x-ui.etat>@endif
-                        </div>
-                        @if ($rubrique['adresse'])<x-public.icone nom="chevron"/>@endif
-                    </li>
+                        </strong>
+                        <span @class(['indication' => $rubrique['valeur'] === null])>{{ $rubrique['valeur'] ?? 'Rien pour l’instant' }}</span>
+                    </div>
                 @endforeach
-            </ul>
+            </div>
         @endforeach
+
+        @if ($site->private_status === 'ouvert')
+            <div class="mt-4 pt-3 border-t border-[#eceae2]">
+                <p class="indication mt-0 mb-2">Pour modifier le contenu de la page publique, ouvre une session d’intervention dans l’espace école.</p>
+                @if ($aUnCompte)
+                    <button type="button" class="pp-btn pp-btn-second secondaire" data-ouvrir-dialog="dialog-intervention-support">
+                        <x-public.icone nom="acces"/>
+                        <span>Intervenir en support sur la page</span>
+                    </button>
+                @else
+                    <form method="post" action="{{ route('admin.catalogue.intervenir', $site) }}" class="m-0">
+                        @csrf
+                        <input type="hidden" name="destination" value="page">
+                        <button type="submit" class="pp-btn pp-btn-second secondaire">
+                            <x-public.icone nom="crayon"/>
+                            <span>Modifier via la page publique</span>
+                        </button>
+                    </form>
+                @endif
+            </div>
+        @endif
     </div>
 </section>

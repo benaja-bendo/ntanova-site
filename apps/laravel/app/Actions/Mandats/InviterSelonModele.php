@@ -41,8 +41,9 @@ final class InviterSelonModele
         // Une durée ne se pose que sur une fonction : la gestion de page simple n'en porte pas.
         if ($champs['modele'] === 'page' && blank($champs['debut'] ?? null) && blank($champs['fin'] ?? null)) {
             $site = Campus::query()->with('institution')->findOrFail($champs['campus_id']);
+            $estIntervention = $direction->estIntervention();
 
-            return $this->inviter->handle($acteur, $champs['email'], RoleEcole::GestionnaireDePage, $site->institution, $site, mandat: $direction);
+            return $this->inviter->handle($acteur, $champs['email'], RoleEcole::GestionnaireDePage, $site->institution, $site, mandat: $estIntervention ? null : $direction, administration: $estIntervention);
         }
 
         // Si l'invitation est refusée, la fonction préparée pour elle ne reste pas.

@@ -22,7 +22,7 @@ beforeEach(function () {
         'key' => $cle, 'label' => $libelle, 'value' => $etat, 'source' => $source, 'observed_on' => '2026-10-05', 'note' => $note,
     ];
     // Une fiche reprise de l'ancien site : « oui », un équipement nommé librement, une position plus fine que six chiffres, un type inconnu.
-    $this->site = Campus::factory()->publiee()->create([
+    $this->site = Campus::factory()->publiee()->enRelecture()->create([
         'public_slug' => 'palmiers', 'public_number' => 610110, 'label' => 'Centre', 'city' => 'Brazzaville', 'district' => 'Moungali', 'landmark' => 'Derrière le marché',
         'latitude' => -4.262123456, 'longitude' => 15.262123456, 'position_source' => 'relais',
         'teaching_languages' => ['fr'], 'languages_source' => 'ecole', 'languages_declared_on' => '2026-10-05',

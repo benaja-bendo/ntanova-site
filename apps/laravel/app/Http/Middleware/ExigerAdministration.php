@@ -39,7 +39,7 @@ class ExigerAdministration
         $request->attributes->set(self::PEUT_ENTRER, true);
         abort_unless($compte->peutEnInterne($geste), 403);
 
-        if (! $this->connexionProuvee($request, $compte)) {
+        if (! self::estProuvee($request, $compte)) {
             Auth::logout();
             $request->session()->invalidate();
             $request->session()->regenerateToken();
@@ -62,7 +62,7 @@ class ExigerAdministration
         return $reponse;
     }
 
-    private function connexionProuvee(Request $request, User $compte): bool
+    public static function estProuvee(Request $request, User $compte): bool
     {
         if (Auth::viaRemember()) {
             return false;

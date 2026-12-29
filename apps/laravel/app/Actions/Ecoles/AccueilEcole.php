@@ -67,7 +67,7 @@ final class AccueilEcole
         $modifiables = $this->ouverts($compte, $mandat, PermissionEcole::ProposerSite);
         $pagesProposees = $sites->whereIn('id', $modifiables)->where('publication', Publication::Brouillon)
             ->mapWithKeys(fn (Campus $site): array => [$site->id => $this->confirmation->pourEcole($compte, $mandat, $site->id)[1] ?? null])->filter();
-        $peutQuestions = SchoolMembership::query()->autorise($compte, PermissionEcole::RepondreQuestions, $mandat)->exists();
+        $peutQuestions = $mandat->estIntervention() || SchoolMembership::query()->autorise($compte, PermissionEcole::RepondreQuestions, $mandat)->exists();
         $accords = collect(RubriquePublique::cases())
             ->mapWithKeys(fn (RubriquePublique $section): array => [$section->value => $this->ouverts($compte, $mandat, $section->permission())]);
 

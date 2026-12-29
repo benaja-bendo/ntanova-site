@@ -14,7 +14,7 @@ use Illuminate\Support\Facades\Storage;
 
 beforeEach(function () {
     $this->travelTo(now('Africa/Brazzaville')->setTime(10, 0));
-    $this->site = Campus::factory()->publiee()->create(['public_number' => 700610, 'public_slug' => 'rive', 'label' => 'Rive', 'city' => 'Brazzaville', 'landmark' => 'Portail vert',
+    $this->site = Campus::factory()->publiee()->enRelecture()->create(['public_number' => 700610, 'public_slug' => 'rive', 'label' => 'Rive', 'city' => 'Brazzaville', 'landmark' => 'Portail vert',
         'signboard_phone' => null, 'public_phone' => null, 'shifts' => []]);
     $this->site->institution->update(['name' => 'École fictive du Fleuve']);
     CampusCycle::factory()->for($this->site)->create(['cycle' => 'primaire']);
@@ -40,16 +40,16 @@ beforeEach(function () {
 test('chaque rubrique dit ce que lisent les familles, sa date et son état ; vide, elle dit à quoi elle sert', function () {
     $this->site->forceFill(['statement_body' => 'Bienvenue au bord du fleuve.', 'statement_stated_on' => '2026-12-10'])->save();
     $page = ($this->maPage)($this->direction);
-    $titres = array_map($this->texte, iterator_to_array($page->querySelectorAll('.ma-page h2[data-groupe]')));
+    $titres = array_map($this->texte, iterator_to_array($page->querySelectorAll('.pp-workspace h2[data-groupe]')));
     expect($titres)->toBe(['Identité et lieu', 'Offre et pédagogie', 'Inscriptions et contacts', 'Confiance et vie de l’école'])
         ->and(($this->texte)($page->querySelector('[data-rubrique=mot_direction]')))->toContain('Mot de la direction', '« Bienvenue au bord du fleuve. »', '10 décembre 2026', 'En ligne')
-        ->and(($this->texte)($page->querySelector('.etat-page')))->toContain('Votre page est à jour');
+        ->and(($this->texte)($page->querySelector('.pp-completude')))->toContain('Votre page est à jour');
     foreach ($page->querySelectorAll('[data-rubrique]') as $ligne) {
         $vide = $ligne->hasAttribute('data-vide');
         expect(($this->texte)($ligne->querySelector('.pastille-etat')))->toBe($vide ? 'À ajouter' : 'En ligne')
-            ->and(mb_strlen(($this->texte)($ligne->querySelector('.valeur-rubrique'))))->toBeGreaterThan($vide ? 25 : 3);
+            ->and(mb_strlen(($this->texte)($ligne->querySelector('.pp-carte-valeur, .pp-carte-vide-texte'))))->toBeGreaterThan($vide ? 25 : 3);
     }
-    expect(($this->texte)($page->querySelector('main')))->not->toContain('%', 'incomplet', 'À compléter');
+    expect(($this->texte)($page->querySelector('main')))->not->toContain('incomplet', 'À compléter');
 });
 
 test('un changement qui attend NTanova se distingue de ce que lisent les familles, sans délai promis', function () {
@@ -113,7 +113,7 @@ test('la personne qui tient la page lit tout, n’ouvre que ce qui lui est permi
 test('avec plusieurs lieux, « Ma page » demande lequel, puis le nomme et mène aux autres', function () {
     $autre = Campus::factory()->publiee()->create(['institution_id' => $this->site->institution_id, 'public_number' => 700611, 'public_slug' => 'colline', 'label' => 'Colline']);
     $toute = SchoolMembership::factory()->directeurEtablissement($this->site->institution)->create();
-    $onglet = fn (string $adresse): string => array_values(array_filter(iterator_to_array(($this->lire)($toute, $adresse)->querySelectorAll('.menu-local a')), fn (Element $a): bool => ($this->texte)($a) === 'Ma page'))[0]->getAttribute('href');
+    $onglet = fn (string $adresse): string => array_values(array_filter(iterator_to_array(($this->lire)($toute, $adresse)->querySelectorAll('.menu-local a')), fn (Element $a): bool => ($this->texte)($a) === 'Page publique'))[0]->getAttribute('href');
     $choix = $onglet(route('ecole.page.espace', 700610));
     $lieux = ($this->lire)($toute, $choix);
     expect($choix)->toEndWith('/lieux')->and(($this->texte)($lieux->querySelector('main')))->toContain('Rive', 'Colline')
@@ -169,7 +169,7 @@ test('le retrait urgent se trouve sans crier, et le numéro est prêt quand on v
     $page = ($this->maPage)($this->direction);
     $blocs = iterator_to_array($page->querySelectorAll('.retrait-urgent details'));
     expect($blocs)->toHaveCount(2)->and(($this->texte)($blocs[0]))->toContain('Retirer le numéro')->and($blocs[0]->hasAttribute('open'))->toBeFalse()
-        ->and($page->querySelector('.etat-page a[href="#titre-retrait-urgent"]'))->not->toBeNull();
+        ->and($page->querySelector('a[href="#titre-retrait-urgent"]'))->not->toBeNull();
 
     $lien = ($this->lire)($this->direction, route('ecole.page.accords.index', [700610, 'telephone']))->querySelector('a[href*="retrait"]')->getAttribute('href');
     $blocs = iterator_to_array(($this->lire)($this->direction, $lien)->querySelectorAll('.retrait-urgent details'));
@@ -261,7 +261,7 @@ test('le mot de la direction dit qui l’écrit et comment faire quand la person
     $ligne = fn (): string => ($this->texte)(($this->maPage)($this->page)->querySelector('[data-rubrique=mot_direction]'));
     expect($ligne())->toContain('personne ne la représente encore ici')->not->toContain('qui s’en occupe');
     SchoolMembership::factory()->directeurEtablissement($this->site->institution)->create();
-    expect($lire())->toContain('Donnez-lui votre texte', '« Ma page »')->not->toContain('Personne ne représente');
+    expect($lire())->toContain('Donnez-lui votre texte', '« Page publique »')->not->toContain('Personne ne représente');
     expect($ligne())->toContain('C’est la direction de toute l’école qui s’en occupe.');
     $autre->delete();
     SchoolMembership::query()->whereNull('campus_id')->delete();

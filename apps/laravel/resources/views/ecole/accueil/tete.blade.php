@@ -19,7 +19,7 @@
         <p class="tete-fonction"><strong>{{ $mandat->libelle() }}</strong>@if ($plusieurs) · {{ $mandat->campus?->displayName() ?? 'Tout l’établissement' }}@endif</p>
     </div>
     <div class="tete-liens">
-        @if ($public)<a href="{{ $seul->adressePublique() }}/"><x-public.icone nom="oeil"/>Voir ma page</a>@endif
+        @if ($public)<a href="{{ $seul->adressePublique() }}/"><x-public.icone nom="oeil"/>Voir la page en ligne</a>@endif
         <x-changer-ecole :ecole="$mandat->institution"/>
     </div>
 </header>

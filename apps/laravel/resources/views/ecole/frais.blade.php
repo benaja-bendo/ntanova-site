@@ -191,8 +191,10 @@
         @if ($change && $tarifs)
             <form method="post" action="{{ AdressesEcole::accordsDonner($site, RubriquePublique::Frais, $mandat) }}" aria-labelledby="titre-envoi">
                 @csrf
-                <h2 id="titre-envoi">Envoyer à NTanova</h2>
+                <h2 id="titre-envoi">{{ $modeDirect ? 'Publier ces prix' : 'Envoyer à NTanova' }}</h2>
                 <p>{{ match (true) {
+                    $modeDirect && ($enLigne || $ancienne) => 'Cette liste remplacera immédiatement tous les prix en ligne sur votre page publique.',
+                    $modeDirect => 'Ces prix paraîtront immédiatement sur votre page publique.',
                     $desaccord && ($enLigne || $ancienne) => 'Cette liste attendra : votre page ne change pas pour le moment. Ensuite, elle remplacera tous vos prix en ligne.',
                     $enLigne || $ancienne => 'Cette liste remplacera tous les prix de votre page, après vérification.',
                     $desaccord => 'Ces prix attendront : votre page ne change pas pour le moment.',
@@ -209,7 +211,7 @@
                 </details>
                 <label><input type="checkbox" name="accord" value="1" required> J’autorise NTanova à publier ces prix pour {{ $pourQui }}, au nom de l’établissement.</label>
                 <x-erreur champ="accord" viser/>
-                <button>Envoyer ces prix</button>
+                <button>{{ $modeDirect ? 'Enregistrer et publier ces prix' : 'Envoyer ces prix' }}</button>
             </form>
             <form method="post" action="{{ $action }}">
                 @csrf

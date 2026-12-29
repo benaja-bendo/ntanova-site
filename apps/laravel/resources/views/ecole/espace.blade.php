@@ -58,7 +58,7 @@
 
         <div>
             <section aria-labelledby="titre-page">
-                <h2 id="titre-page">{{ $plusieurs ? 'Ma page, lieu par lieu' : 'Ma page' }}</h2>
+                <h2 id="titre-page">{{ $plusieurs ? 'Page publique, lieu par lieu' : 'Page publique' }}</h2>
                 @forelse ($sites as $site)
                     @include('ecole.accueil.lieu')
                 @empty

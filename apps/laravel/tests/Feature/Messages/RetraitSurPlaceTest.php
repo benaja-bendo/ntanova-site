@@ -31,7 +31,7 @@ require_once __DIR__.'/../Admin/demandes.php';
 const NUMERO_RETIRE = '242060000071';
 
 beforeEach(function () {
-    $this->site = Campus::factory()->publiee()->create(['public_number' => 700650, 'public_slug' => 'flamboyants', 'city' => 'Brazzaville', 'landmark' => 'Portail vert',
+    $this->site = Campus::factory()->publiee()->enRelecture()->create(['public_number' => 700650, 'public_slug' => 'flamboyants', 'city' => 'Brazzaville', 'landmark' => 'Portail vert',
         'public_phone' => NUMERO_RETIRE, 'public_phone_agreed_on' => '2026-10-02']);
     $this->site->institution->update(['name' => 'Les Flamboyants']);
     CampusCycle::factory()->for($this->site)->create(['cycle' => 'primaire']);
@@ -125,7 +125,7 @@ test('sans demande vérifiée, le retrait du fondateur attend toujours une autre
         ->and($retrait->refresh()->status)->toBe('envoyee');
     // Une demande vérifiée qui parle d'une autre école ne compte pas.
     $ailleurs = ($this->verifiee)($this->fondateur);
-    $ailleurs->forceFill(['campus_id' => Campus::factory()->publiee()->create()->id])->save();
+    $ailleurs->forceFill(['campus_id' => Campus::factory()->publiee()->enRelecture()->create()->id])->save();
     expect(fn () => app(PublierRubrique::class)->clorePourDemande($this->fondateur, $retrait->id, $ailleurs))->toThrow(Exception::class);
 });
 
@@ -245,7 +245,7 @@ test('une page retirée à la demande de sa direction ne revient pas par une seu
 test('le mot de la direction se retire depuis une demande vérifiée, de toutes les pages de l’école', function () {
     $mot = 'Bienvenue. Demandez Clarisse Exemple à l’accueil.';
     $jour = now('Africa/Brazzaville')->toDateString();
-    $voisin = Campus::factory()->publiee()->for($this->site->institution)->create(['public_number' => 700651, 'public_slug' => 'flamboyants-sud', 'city' => 'Pointe-Noire', 'statement_body' => $mot, 'statement_stated_on' => $jour]);
+    $voisin = Campus::factory()->publiee()->enRelecture()->for($this->site->institution)->create(['public_number' => 700651, 'public_slug' => 'flamboyants-sud', 'city' => 'Pointe-Noire', 'statement_body' => $mot, 'statement_stated_on' => $jour]);
     $this->site->forceFill(['statement_body' => $mot, 'statement_stated_on' => $jour])->save();
     ($this->page)()->assertSeeText($mot);
 
@@ -295,7 +295,7 @@ test('le mot ne se retire en urgence que depuis une demande vérifiée qui parle
     $this->post(route('admin.rubriques.retrait-urgent', $this->site), ['rubrique' => 'mot_direction', 'cible' => 'mot', 'motif' => 'Raison fictive'])->assertSessionHasErrors('rubrique');
     $retirer = fn (?PublicRequest $demande): CampusSectionProposal => app(ProposerRubrique::class)->retirerEnUrgence($this->fondateur, $this->site->id, 'mot_direction', 'mot', 'Raison fictive', null, $demande);
     $ailleurs = ($this->verifiee)($this->fondateur, 'personne');
-    $ailleurs->forceFill(['campus_id' => Campus::factory()->publiee()->create()->id])->save();
+    $ailleurs->forceFill(['campus_id' => Campus::factory()->publiee()->enRelecture()->create()->id])->save();
     foreach ([null, ($this->demande)('personne'), ($this->verifiee)($this->fondateur, 'photo'), $ailleurs] as $demande) {
         expect(fn () => $retirer($demande))->toThrow(HttpException::class);
     }

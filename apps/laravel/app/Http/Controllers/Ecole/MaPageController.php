@@ -6,6 +6,7 @@ use App\Actions\Ecoles\ResoudreMandatSite;
 use App\Actions\Ecoles\VerifierRepresentationSite;
 use App\Actions\Formations\ElementFormation;
 use App\Actions\Gouvernance\DesaccordOuvert;
+use App\Actions\Pages\AccordDePublication;
 use App\Actions\Pages\ConfirmerFiche;
 use App\Actions\Pages\LignesDeMaPage;
 use App\Actions\Pages\NumeroEnseigne;
@@ -30,6 +31,7 @@ use App\Models\User;
 use App\Support\AdressesEcole;
 use App\Support\Demandes\Place;
 use App\Support\Enseignement;
+use App\Support\InterventionAdmin;
 use App\Support\TelephoneCongo;
 use Illuminate\Contracts\View\View;
 use Illuminate\Database\Eloquent\Collection as Modeles;
@@ -59,13 +61,14 @@ final class MaPageController extends Controller
     public function hub(Request $request): View|RedirectResponse|Response
     {
         $acteur = $request->user();
-        if ($avantLaMiseEnLigne = $this->proposee->voir($request)) {
+        if (InterventionAdmin::active($request, $acteur) === null && ($avantLaMiseEnLigne = $this->proposee->voir($request))) {
             return $avantLaMiseEnLigne;
         }
         [$site, $mandat, $ancienneUrl] = $this->resoudre($request);
         if ($ancienneUrl && $mandat !== null && $site->public_number) {
             return redirect()->to(AdressesEcole::maPage($site, $mandat));
         }
+        $estIntervention = $mandat !== null && $mandat->estIntervention();
         $site->loadMissing([
             'cycles' => fn ($q) => $q->actifs()->orderBy('cycle'),
             'programs' => fn ($q) => $q->actifs()->orderBy('title'),
@@ -76,14 +79,14 @@ final class MaPageController extends Controller
 
         $rubriquesOuvertes = CampusSectionProposal::query()->where('campus_id', $site->id)
             ->whereIn('status', [...CampusSectionProposal::EN_COURS, ...CampusSectionProposal::A_VERIFIER])
-            ->when($mandat, fn ($q) => $q->pourEcole())
+            ->when($mandat && ! $estIntervention, fn ($q) => $q->pourEcole())
             ->orderByDesc('urgent')->latest()->get();
         // Ce qui est en ligne se dit pareil, que l'école ou NTanova l'ait demandé.
         $rubriquesPubliees = CampusSectionProposal::query()->where('campus_id', $site->id)
             ->whereIn('status', [...CampusSectionProposal::A_VERIFIER, 'constatee'])->get();
 
         $formationsSuivies = ProgramProposal::query()->where('campus_id', $site->id)->aSuivre()
-            ->when($mandat, fn ($q) => $q->whereNotNull('proposed_at'))
+            ->when($mandat && ! $estIntervention, fn ($q) => $q->whereNotNull('proposed_at'))
             ->latest()->get();
         $formationsPubliees = ProgramProposal::query()->where('campus_id', $site->id)
             ->whereIn('status', [...ProgramProposal::A_VERIFIER, 'constatee'])->get();
@@ -107,11 +110,11 @@ final class MaPageController extends Controller
         $estPubliee = $site->publication === Publication::Publiee && $site->public_number !== null;
         $retraitsUrgents = $this->retraitsUrgents($site);
         $peutCommun = $mandat === null || $this->proposer->peutCommun($acteur, $site, $mandat);
-        $peut = fn (RubriquePublique $section): bool => $mandat !== null
-            && Campus::query()->visiblesPar($acteur, $mandat, $section->permission())->whereKey($site->id)->exists();
+        $peut = fn (RubriquePublique $section): bool => $estIntervention || ($mandat !== null
+            && Campus::query()->visiblesPar($acteur, $mandat, $section->permission())->whereKey($site->id)->exists());
         $peutRepondre = [RubriquePublique::Telephone->value => $peut(RubriquePublique::Telephone), RubriquePublique::Frais->value => $peut(RubriquePublique::Frais)];
         // Un prix ou un numéro pas encore paru ne se lit qu'avec le droit de le donner.
-        $lisible = fn (PublicationAgreement $accord): bool => $mandat === null || $peutRepondre[$accord->section->value];
+        $lisible = fn (PublicationAgreement $accord): bool => $mandat === null || $estIntervention || $peutRepondre[$accord->section->value];
 
         // L'école répond en tête de page à ce que NTanova a préparé. Ce n'est pas une demande que NTanova vérifie.
         $attendEcole = fn (CampusSectionProposal|ProgramProposal $item): bool => $item->status === 'a_confirmer';
@@ -125,9 +128,20 @@ final class MaPageController extends Controller
         $publiees = $rubriquesPubliees->toBase()->concat($formationsPubliees)->concat($horairesPublies)->concat($accordsActifs);
 
         $desaccord = DesaccordOuvert::sur($site);
+        $presentation = app(PresenterSite::class)->handle($site, []);
         $groupes = app(LignesDeMaPage::class)->pour($site, $desaccord, $mandat !== null, $estPubliee, $enCours, $publiees,
             [...$aConfirmer->map(LignesDeMaPage::rubrique(...))->all(), ...($mandat ? $accordsAConfirmer : $accordsNotes)->map(LignesDeMaPage::rubrique(...))->all()],
             $refus, $this->gestes($acteur, $site, $mandat, $estPubliee, $peutRepondre, $peutCommun));
+
+        // Complétude calculée uniquement sur les rubriques actives.
+        $toutesLignes = array_merge(...array_values($groupes));
+        $actives = array_values(array_filter($toutesLignes, fn (array $ligne): bool => $site->optionActive($ligne['cle'])));
+        $remplies = count(array_filter($actives, fn (array $ligne): bool => $ligne['valeur'] !== null));
+        $completude = [
+            'remplies' => $remplies,
+            'total' => count($actives),
+            'pourcent' => count($actives) > 0 ? (int) round(($remplies / count($actives)) * 100) : 100,
+        ];
 
         $suivisUnifies = $this->unifierSuivis($site, $desaccord, $mandat, $mandat ? $rubriquesOuvertes->reject($attendEcole) : $rubriquesOuvertes,
             $mandat ? $formationsSuivies->reject($attendEcole) : $formationsSuivies, $horairesSuivis,
@@ -148,24 +162,36 @@ final class MaPageController extends Controller
                 ->log('Ouverture de la préparation de page sous identité NTanova');
         }
 
+        $preuveTelephone = $mandat !== null && $peutRepondre[RubriquePublique::Telephone->value]
+            ? app(AccordDePublication::class)->preuve($site, $mandat, RubriquePublique::Telephone)
+            : null;
+
         return view('ecole.ma-page', [
             'site' => $site,
             'mandat' => $mandat,
+            'estIntervention' => $estIntervention,
+            'modeDirect' => $site->peutPublierDirectement($estIntervention),
+            'optionsPage' => $site->optionsPage(),
+            'presentation' => $presentation,
+            'completude' => $completude,
+            'peutCommun' => $peutCommun,
+            'peutRepondre' => $peutRepondre,
+            'preuveTelephone' => $preuveTelephone,
             'groupes' => $groupes,
             'estPubliee' => $estPubliee,
             'peutPublierFondateur' => $mandat === null && $acteur->peutEnInterne('publier_sans_compte'),
             'blocageRepresentation' => $mandat === null ? $this->representation->blocage($site)['motif'] ?? null : null,
             'ecoleConfirme' => $mandat === null && $this->representation->ecoleConfirme($site),
-            'peutConfirmer' => $mandat !== null && $mandat->role === RoleEcole::Directeur,
+            'peutConfirmer' => $mandat !== null && ! $estIntervention && $mandat->role === RoleEcole::Directeur,
             'affiche' => app(ConfirmerFiche::class)->affiche($site),
             'masques' => $this->ditCeQuiEstMasque($site, $retraitsUrgents, $mandat !== null, $estPubliee),
             'mediasRetirables' => $mediasRetirables,
             'nomsDesPhotos' => CampusMedia::noms($mediasRetirables),
             'telephoneRetirable' => $telephoneRetirable,
-            'aConfirmer' => $mandat ? $aConfirmer : collect(),
-            'accordsAConfirmer' => $mandat ? $accordsAConfirmer : collect(),
+            'aConfirmer' => $mandat && ! $estIntervention ? $aConfirmer : collect(),
+            'accordsAConfirmer' => $mandat && ! $estIntervention ? $accordsAConfirmer : collect(),
             'suivisUnifies' => $suivisUnifies,
-            'etatPage' => $mandat ? $this->etatDeLaPage($enCours, $publiees, $desaccord) : null,
+            'etatPage' => $mandat ? $this->etatDeLaPage($enCours, $publiees, $desaccord, $site->peutPublierDirectement($estIntervention)) : null,
             'lieux' => $mandat ? $this->lieux($acteur, $mandat) : collect(),
             'retraitOuvert' => $request->old('rubrique') ?? $request->query('retrait'),
         ]);
@@ -246,39 +272,55 @@ final class MaPageController extends Controller
         return $lieux->count() > 1 ? view('ecole.lieux', compact('mandat', 'lieux')) : redirect()->to(AdressesEcole::maPage($site, $mandat));
     }
 
-    /** @return Modeles<int, Campus> Les pages en ligne que cette fonction peut changer. */
+    /** @return Modeles<int, Campus> Les pages actives que cette fonction peut changer. */
     private function lieux(User $acteur, SchoolMembership $mandat): Modeles
     {
-        return Campus::query()->publiques()->visiblesPar($acteur, $mandat, PermissionEcole::ProposerSite)->avecVignette()->orderBy('public_number')->get();
+        return Campus::query()->active()->whereNotNull('public_number')->visiblesPar($acteur, $mandat, PermissionEcole::ProposerSite)->avecVignette()->orderBy('public_number')->get();
     }
 
     /**
      * Ce que cette personne peut ouvrir ; sinon, qui peut le faire. L'administration ne lit que ce qui la concerne.
      *
      * @param  array<string, bool>  $peutRepondre
-     * @return array<string, array{url:?string, qui:?string}>
+     * @return array<string, array{url:?string, qui:?string, desactivee?:bool}>
      */
     private function gestes(User $acteur, Campus $site, ?SchoolMembership $mandat, bool $estPubliee, array $peutRepondre, bool $peutCommun): array
     {
         $garder = fn (string $adresse): string => $mandat ? $adresse : Place::garder($adresse);
+        $estIntervention = $mandat !== null && $mandat->estIntervention();
         $gestes = [];
         foreach (array_keys(CampusSectionProposal::RUBRIQUES) as $cle) {
-            $gestes[$cle] = ['url' => $garder(AdressesEcole::rubrique($site, $cle, $mandat)), 'qui' => null];
+            $active = $site->optionActive($cle);
+            if ($mandat !== null && ! $estIntervention && ! $active) {
+                $gestes[$cle] = ['url' => null, 'qui' => 'Rubrique désactivée par l’administration NTanova.', 'desactivee' => true];
+            } else {
+                $gestes[$cle] = ['url' => $garder(AdressesEcole::rubrique($site, $cle, $mandat)), 'qui' => null, 'desactivee' => ! $active];
+            }
         }
-        $gestes['formations'] = ['url' => $garder(AdressesEcole::formations($site, $mandat)), 'qui' => null];
-        if (! $peutCommun) {
+        $formationsActives = $site->optionActive('formations');
+        $gestes['formations'] = ($mandat !== null && ! $estIntervention && ! $formationsActives)
+            ? ['url' => null, 'qui' => 'Rubrique désactivée par l’administration NTanova.', 'desactivee' => true]
+            : ['url' => $garder(AdressesEcole::formations($site, $mandat)), 'qui' => null, 'desactivee' => ! $formationsActives];
+
+        if (! $peutCommun && ! $gestes['mot_direction']['desactivee']) {
             // L'écran de la rubrique dit qui peut l'écrire, et comment lui donner son texte.
-            $gestes['mot_direction'] = ['url' => $gestes['mot_direction']['url'].'#qui-ecrit', 'qui' => $site->aUneDirection() ? self::DIRECTION : self::SANS_DIRECTION];
+            $gestes['mot_direction'] = ['url' => $gestes['mot_direction']['url'].'#qui-ecrit', 'qui' => $site->aUneDirection() ? self::DIRECTION : self::SANS_DIRECTION, 'desactivee' => false];
         }
         if ($mandat === null && blank($site->statement_body) && ! $this->representation->aUnCompte($site)) {
             unset($gestes['mot_direction']);
         }
         foreach (RubriquePublique::cases() as $section) {
+            $active = $site->optionActive($section->value);
             if ($mandat !== null) {
-                $gestes[$section->value] = $peutRepondre[$section->value]
-                    ? ['url' => AdressesEcole::accords($site, $section, $mandat), 'qui' => null] : ['url' => null, 'qui' => 'C’est la direction qui s’en occupe.'];
+                if (! $estIntervention && ! $active) {
+                    $gestes[$section->value] = ['url' => null, 'qui' => 'Rubrique désactivée par l’administration NTanova.', 'desactivee' => true];
+                } else {
+                    $gestes[$section->value] = $peutRepondre[$section->value]
+                        ? ['url' => AdressesEcole::accords($site, $section, $mandat), 'qui' => null, 'desactivee' => ! $active]
+                        : ['url' => null, 'qui' => 'C’est la direction qui s’en occupe.', 'desactivee' => ! $active];
+                }
             } elseif ($estPubliee && $acteur->peutEnInterne('publier')) {
-                $gestes[$section->value] = ['url' => Place::garder(route('admin.accords.site', [$site, $section])), 'qui' => null];
+                $gestes[$section->value] = ['url' => Place::garder(route('admin.accords.site', [$site, $section])), 'qui' => null, 'desactivee' => ! $active];
             }
         }
 
@@ -292,7 +334,7 @@ final class MaPageController extends Controller
      * @param  Collection<int, CampusSectionProposal|ProgramProposal|PageProposal|PublicationAgreement>  $publiees
      * @return array{ton:string, titre:string, phrase:string}
      */
-    private function etatDeLaPage(Collection $enCours, Collection $publiees, bool $desaccord): array
+    private function etatDeLaPage(Collection $enCours, Collection $publiees, bool $desaccord, bool $direct = false): array
     {
         // Un retrait urgent est déjà fait pour les familles : il ne compte pas parmi ce qu'elles attendent.
         [$urgents, $enCours] = $enCours->partition(fn (CampusSectionProposal|ProgramProposal|PageProposal|PublicationAgreement $item): bool => $item instanceof CampusSectionProposal && $item->urgent && $item->status !== 'precision');
@@ -312,6 +354,7 @@ final class MaPageController extends Controller
             $arrivent->contains(fn (CampusSectionProposal|ProgramProposal|PageProposal|PublicationAgreement $item): bool => $item->check_attempts > 0) => ['ton' => 'attente', 'titre' => 'Un changement publié n’est pas encore visible', 'phrase' => 'Les familles lisent peut-être encore l’ancienne version. Regardez la rubrique concernée plus bas.'],
             $arrivent->isNotEmpty() => ['ton' => 'publie', 'titre' => 'Vos changements sont publiés', 'phrase' => 'Votre page se met à jour.'],
             $urgents->isNotEmpty() => ['ton' => 'attente', 'titre' => 'NTanova vérifie votre retrait urgent', 'phrase' => 'Les familles ne voient déjà plus ce que vous avez retiré. Le reste de la page est à jour.'],
+            $direct => ['ton' => 'publie', 'titre' => 'Votre page publique est en ligne', 'phrase' => 'Chaque modification enregistrée ici est publiée immédiatement pour les familles.'],
             default => ['ton' => 'publie', 'titre' => 'Votre page est à jour', 'phrase' => 'Les familles lisent ce qui est écrit ici.'],
         };
     }

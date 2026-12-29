@@ -37,7 +37,7 @@
             @if ($plusieurs)
                 <p><x-ui.bouton href="#titre-page" second>Choisir le lieu à mettre à jour</x-ui.bouton></p>
             @else
-                <p><x-ui.bouton href="{{ AdressesEcole::maPage($modifiable, $mandat) }}">Gérer ma page</x-ui.bouton></p>
+                <p><x-ui.bouton href="{{ AdressesEcole::maPage($modifiable, $mandat) }}">Gérer la page publique</x-ui.bouton></p>
             @endif
         @elseif ($peutQuestions)
             <p>Les prochaines questions des familles arriveront ici.</p>

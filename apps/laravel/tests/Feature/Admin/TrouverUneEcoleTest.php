@@ -187,8 +187,9 @@ test('ajouter tient en quatre champs, et mène au dossier qui dit par où commen
     $site = Campus::query()->sole();
     $reponse->assertRedirect(route('admin.catalogue.site', ['site' => $site, 'ecoles' => ['recherche' => 'fleuve']]));
     $dossier = HTMLDocument::createFromString($this->get($reponse->headers->get('Location'))->assertOk()->getContent(), LIBXML_NOERROR);
-    expect(texteDe($dossier))->toContain('École ajoutée : Collège du Fleuve. Les familles ne la voient pas encore.')
-        ->and(trim($dossier->querySelector('[data-principal] a')->textContent))->toBe('Ajouter les niveaux')
+    expect(texteDe($dossier))->toContain('École ajoutée et mise en ligne : Collège du Fleuve')
+        ->and($site->publication)->toBe(Publication::Publiee)
+        ->and($site->public_number)->not->toBeNull()
         ->and($dossier->querySelector('.retour-a-traiter a')->getAttribute('href'))->toStartWith(route('admin.catalogue.index', ['recherche' => 'fleuve']));
 
     // Le même envoi une deuxième fois rend le même dossier. Un écran rouvert avec un autre nom ajoute bien l'autre école.
@@ -237,10 +238,11 @@ test('« Préparer de nouveau » reprend la source, la référence et la raison 
     expect(CampusPublicationProposal::count())->toBe(1);
 });
 
-test('la source écrite en ajoutant l’école n’est pas redemandée pour sa première page', function () {
+test('la source écrite en ajoutant l’école est conservée dans sa provenance dès sa mise en ligne', function () {
     $this->actingAs($this->agent)->withSession(preuveDeSecondFacteur($this->agent))->post(route('admin.catalogue.creer'), ['nom' => 'Collège du Fleuve', 'type' => 'privee', 'ville' => 'Brazzaville',
         'source_origin' => 'institutionnel', 'source_label' => 'Registre fictif', 'source_reference' => 'REF-13'])->assertSessionHasNoErrors();
-    $page = HTMLDocument::createFromString(ouvrirEnInterne($this->agent, route('admin.catalogue.publier.voir', Campus::query()->sole()))->assertOk()->getContent(), LIBXML_NOERROR);
-    expect($page->querySelector('#preparer [name="source_label"]')->getAttribute('value'))->toBe('Registre fictif')
-        ->and($page->querySelector('#preparer [name="source_reference"]')->getAttribute('value'))->toBe('REF-13');
+    $site = Campus::query()->sole();
+    expect($site->publication)->toBe(Publication::Publiee)
+        ->and($site->provenance_notes[0]['source_label'])->toBe('Registre fictif')
+        ->and($site->provenance_notes[0]['source_reference'])->toBe('REF-13');
 });

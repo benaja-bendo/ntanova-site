@@ -26,7 +26,7 @@ final readonly class NoterAccord
 {
     public const PAGE_ABSENTE = 'Publie d’abord la page de cette école : l’accord se note ensuite.';
 
-    public const ECOLE_AVEC_COMPTE = 'Cette école a un compte : elle donne son accord elle-même, dans « Ma page » de son espace. Demande-le-lui.';
+    public const ECOLE_AVEC_COMPTE = 'Cette école a un compte : elle donne son accord elle-même, dans « Page publique » de son espace. Demande-le-lui.';
 
     public function __construct(private VerifierRepresentationSite $representation) {}
 

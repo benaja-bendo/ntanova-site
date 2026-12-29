@@ -18,7 +18,7 @@ use Illuminate\Support\Facades\Storage;
 beforeEach(function () {
     Storage::fake('local');
     $this->jour = ContenuRubrique::jour();
-    $this->site = Campus::factory()->publiee()->create([
+    $this->site = Campus::factory()->publiee()->enRelecture()->create([
         'public_slug' => 'palmiers', 'public_number' => 610070, 'label' => 'Centre', 'city' => 'Brazzaville', 'district' => 'Moungali',
         'landmark' => 'Derrière le marché', 'latitude' => -4.262, 'longitude' => 15.262, 'position_source' => 'carte_en_ligne',
         'signboard_phone' => '242060000009',
@@ -258,8 +258,8 @@ test('une demande pas encore enregistrée se compare déjà, pour que l’école
 });
 
 test('un changement commun nomme les autres sites, et la page n’affiche aucun nom technique', function () {
-    Campus::factory()->publiee()->for($this->site->institution)->create(['public_slug' => 'annexe', 'public_number' => 610071, 'label' => 'Annexe', 'city' => 'Dolisie']);
-    Campus::factory()->publiee()->for($this->site->institution)->create(['public_slug' => 'nkayi', 'public_number' => 610072, 'label' => null, 'city' => 'Nkayi']);
+    Campus::factory()->publiee()->enRelecture()->for($this->site->institution)->create(['public_slug' => 'annexe', 'public_number' => 610071, 'label' => 'Annexe', 'city' => 'Dolisie']);
+    Campus::factory()->publiee()->enRelecture()->for($this->site->institution)->create(['public_slug' => 'nkayi', 'public_number' => 610072, 'label' => null, 'city' => 'Nkayi']);
     $direction = SchoolMembership::factory()->directeurEtablissement($this->site->institution)->create();
     $mot = app(ProposerRubrique::class)->enregistrer($direction->user, $this->site->id, 'mot_direction', $direction->id, ['statement_body' => 'Bienvenue.', 'statement_stated_on' => $this->jour]);
     expect(($this->lire)($mot))->toContain('Vaut aussi pour : Annexe (Dolisie) ; Nkayi.');

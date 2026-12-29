@@ -6,8 +6,9 @@
     $pourQui = implode(' · ', array_unique(array_filter([$site->institution->name, $site->nomEtVille(), $site->public_number ? 'nº '.$site->public_number : null])));
     $seulAujourdhui = $seul && ! $attente;
     $desaccord = DesaccordOuvert::sur($site);
+    $modeDirect = $site->peutPublierDirectement($mandat->estIntervention());
 @endphp
-<x-mise-en-page :mandat="$mandat" :titre="$rubrique->titre()" :retour="['adresse' => AdressesEcole::maPage($site, $mandat), 'libelle' => 'Ma page']">
+<x-mise-en-page :mandat="$mandat" :titre="$rubrique->titre()" :retour="['adresse' => AdressesEcole::maPage($site, $mandat), 'libelle' => 'Page publique']">
     <x-contexte :mandat="$mandat" :site="$site"/>
     @unless ($seulAujourdhui)<h2>{{ $site->displayName() }}</h2>@endunless
     @if ($rubrique === RubriquePublique::Telephone)
@@ -55,7 +56,7 @@
             @endif
             <label><input type="checkbox" name="accord"  value="1" required> J’autorise NTanova à publier ces informations pour {{ $pourQui }}, au nom de l’établissement.</label>
             <x-erreur champ="accord" viser/>
-            <button>Donner mon accord</button>
+            <button>{{ $modeDirect ? 'Enregistrer et publier' : 'Donner mon accord' }}</button>
         </form>
         @endif
     @elseif ($aConfirmer->isEmpty())

@@ -14,6 +14,7 @@ use App\Models\PublicationAgreement;
 use App\Models\SchoolFunction;
 use App\Models\SchoolMembership;
 use App\Models\User;
+use App\Support\InterventionAdmin;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\ValidationException;
@@ -37,20 +38,75 @@ class AccordDePublication
         return DB::transaction(function () use ($auteur, $mandatId, $siteId, $section, $champs): PublicationAgreement {
             $site = Campus::query()->active()->lockForUpdate()->findOrFail($siteId);
             $mandat = $this->autoriser($auteur, $mandatId, $site, $section);
+            $estIntervention = $mandat->estIntervention();
+            if (! $estIntervention && ! $site->optionActive($section->value)) {
+                throw ValidationException::withMessages(['accord' => 'Cette rubrique est actuellement désactivée par l’administration NTanova pour cette école.']);
+            }
             $contenu = $section->valider($champs);
             if (filled($champs['fin'] ?? null)) {
                 $contenu += Validator::make($champs, ['fin' => 'required|date_format:Y-m-d|after_or_equal:'.now('Africa/Brazzaville')->toDateString()])->validate();
             }
-            abort_unless(hash_equals($this->preuve($site, $mandat, $section), $champs['preuve'] ?? ''), 409);
+            if (! $estIntervention || filled($champs['preuve'] ?? null)) {
+                abort_unless(hash_equals($this->preuve($site, $mandat, $section), $champs['preuve'] ?? ''), 409);
+            }
             $versions = PublicationAgreement::query()->where('campus_id', $siteId)->where('section', $section);
-            if ((clone $versions)->whereIn('status', PublicationAgreement::EN_ATTENTE)->exists()) {
+            $direct = $site->peutPublierDirectement($estIntervention);
+            if (! $direct && (clone $versions)->whereIn('status', PublicationAgreement::EN_ATTENTE)->exists()) {
                 throw ValidationException::withMessages(['accord' => 'Retirez la proposition en cours avant d’en envoyer une autre.']);
             }
+            $instant = now();
             $accord = new PublicationAgreement;
-            $accord->forceFill(['campus_id' => $siteId, 'membership_id' => $mandatId, 'author_id' => $auteur->id,
-                'membership_revision' => $mandat->revision, 'function_revision' => $mandat->fonction?->revision,
-                'edition' => (int) $versions->max('edition') + 1, 'agreed_at' => now(), 'section' => $section, 'payload' => $contenu]);
+            $accord->forceFill([
+                'campus_id' => $siteId,
+                'source' => $estIntervention ? PublicationAgreement::NOTE : 'espace_ecole',
+                'membership_id' => $estIntervention ? null : $mandatId,
+                'author_id' => $auteur->id,
+                'membership_revision' => $estIntervention ? null : $mandat->revision,
+                'function_revision' => $estIntervention ? null : $mandat->fonction?->revision,
+                'evidence' => $estIntervention ? [
+                    'fonction' => 'Administration NTanova',
+                    'canal' => 'intervention',
+                    'nom' => $auteur->name,
+                    'trace' => $mandat->intervention->reason ?: 'Intervention NTanova sur la page publique',
+                ] : null,
+                'edition' => (int) $versions->max('edition') + 1,
+                'agreed_at' => $instant,
+                'section' => $section,
+                'payload' => $contenu,
+                'direct_publication' => $direct,
+            ]);
+            if ($direct) {
+                $accord->verified_by = $auteur->id;
+                $accord->verified_at = $instant;
+                $accord->published_by = $auteur->id;
+                $accord->published_at = $instant;
+                $accord->observed_at = $instant;
+                $accord->status = 'constate';
+            }
             $accord->fingerprint = $accord->empreinte();
+            if ($direct) {
+                $ouis = $this->niveaux->retenir($site);
+                PublicationAgreement::query()->where('campus_id', $site->id)->where('section', $section)
+                    ->whereIn('status', [...PublicationAgreement::EN_ATTENTE, ...PublicationAgreement::EN_LIGNE])
+                    ->whereNull('closed_at')->lockForUpdate()->get()
+                    ->each(fn (PublicationAgreement $ancien) => $ancien->clore($auteur, 'remplace'));
+                if ($section === RubriquePublique::Frais) {
+                    $site->fees()->whereNull('retired_at')->update(['retired_at' => $instant]);
+                } else {
+                    $site->forceFill(['public_phone' => null, 'public_phone_agreed_on' => null])->save();
+                }
+                $accord->save();
+                $site->page_version++;
+                $site->save();
+                $this->niveaux->prolonger($ouis, $accord->membership_id);
+                $accord->tracer($auteur, $estIntervention ? 'publier_intervention' : 'publier_direct');
+                if ($section === RubriquePublique::Telephone) {
+                    $this->rubriques->reviserEnLigne($site, 'telephone');
+                    $this->enseigne->fermerRetraits($site, $accord, $auteur);
+                }
+
+                return $accord;
+            }
             $accord->save();
             $accord->tracer($auteur, 'accord');
 
@@ -283,6 +339,12 @@ class AccordDePublication
     /** Le mandat, encore ouvert, qui décide de cette information pour ce site. */
     public function autoriser(User $acteur, string $id, Campus $site, RubriquePublique $section): SchoolMembership
     {
+        if ($intervention = InterventionAdmin::parIdPour($acteur, $id)) {
+            abort_unless($intervention->institution_id === $site->institution_id, 404);
+
+            return InterventionAdmin::mandatVirtuel($intervention);
+        }
+
         $mandat = SchoolMembership::query()->disponibles($acteur)->covering($site)->sharedLock()->findOrFail($id);
         if ($mandat->school_function_id) {
             $mandat->setRelation('fonction', SchoolFunction::query()->sharedLock()->findOrFail($mandat->school_function_id));

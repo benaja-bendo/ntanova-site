@@ -26,7 +26,7 @@ use Spatie\Activitylog\Models\Activity;
 
 beforeEach(function () {
     $this->travelTo(now('Africa/Brazzaville')->setDate(2026, 12, 23)->setTime(10, 0));
-    $this->site = Campus::factory()->publiee()->create(['public_slug' => 'traversee', 'public_number' => 700503, 'city' => 'Ouesso', 'landmark' => 'Face au marché fictif',
+    $this->site = Campus::factory()->publiee()->enRelecture()->create(['public_slug' => 'traversee', 'public_number' => 700503, 'city' => 'Ouesso', 'landmark' => 'Face au marché fictif',
         'public_phone' => '242060000031', 'public_phone_agreed_on' => '2026-10-02']);
     $this->site->institution->update(['name' => 'La Traversée fictive']);
     CampusCycle::factory()->for($this->site)->create(['cycle' => 'primaire']);
@@ -120,7 +120,7 @@ test('l’écran du téléphone montre à l’école son ancien numéro en ligne
     $bloc = $ecran()->querySelector('[aria-labelledby=titre-en-ligne]');
     expect($bloc?->textContent)->toContain('+242 06 000 00 31')->toContain('Repris de l’ancien site NTanova · Publication autorisée le 2 octobre 2026.')
         ->and($bloc->querySelector('form'))->toBeNull()
-        ->and($bloc->querySelector('a')->getAttribute('href'))->toEndWith('/'.$this->site->public_number.'/ma-page?retrait=telephone#titre-retrait-urgent')
+        ->and($bloc->querySelector('a')->getAttribute('href'))->toEndWith('/'.$this->site->public_number.'/page-publique?retrait=telephone#titre-retrait-urgent')
         ->and($ecran()->querySelector('main')->textContent)->toContain('Aucun accord donné dans cet espace.')->not->toContain('Aucun accord enregistré');
 
     // Demandé, le retrait masque aussitôt : l'écran ne dit plus que le numéro est en ligne.
@@ -249,7 +249,7 @@ describe('l’école qui a un compte retire elle-même son ancien prix', functio
         $preuve = ($this->preuveEcole)();
         $personne = match ($cas) {
             'gestionnaire' => SchoolMembership::factory()->create(['institution_id' => $this->site->institution_id, 'campus_id' => $this->site->id, 'role' => RoleEcole::GestionnaireDePage])->user,
-            'autre école' => SchoolMembership::factory()->directeurDuSite(Campus::factory()->publiee()->create(['public_number' => 700504, 'public_slug' => 'autre']))->create()->user,
+            'autre école' => SchoolMembership::factory()->directeurDuSite(Campus::factory()->publiee()->enRelecture()->create(['public_number' => 700504, 'public_slug' => 'autre']))->create()->user,
             'sans mandat' => User::factory()->create(),
         };
         $this->actingAs($personne)->get($this->prixEcole)->assertNotFound();
@@ -291,13 +291,13 @@ describe('l’école qui a un compte retire elle-même son ancien prix', functio
     });
 
     test('l’administration dit où l’école le fait, et nomme le site quand l’école en a plusieurs', function () {
-        ($this->ouvrir)('frais')->assertSeeText('C’est à l’école de décider pour ce prix. Dans son espace, sa direction le retire depuis « Ma page », puis « Frais de scolarité ».')->assertDontSee('name="ancienne"', false);
-        ($this->ouvrir)('telephone')->assertSeeText('Dans son espace, « Ma page » lui permet d’en demander le retrait urgent.');
+        ($this->ouvrir)('frais')->assertSeeText('C’est à l’école de décider pour ce prix. Dans son espace, sa direction le retire depuis « Page publique », puis « Frais de scolarité ».')->assertDontSee('name="ancienne"', false);
+        ($this->ouvrir)('telephone')->assertSeeText('Dans son espace, « Page publique » lui permet d’en demander le retrait urgent.');
 
         $this->site->forceFill(['label' => 'Rive'])->save();
-        Campus::factory()->publiee()->for($this->site->institution)->create(['label' => 'Plateau', 'public_number' => 700505, 'public_slug' => 'plateau']);
-        ($this->ouvrir)('frais')->assertSeeText('Dans son espace, sa direction le retire depuis « Ma page » du site « Rive », puis « Frais de scolarité ».');
-        ($this->ouvrir)('telephone')->assertSeeText('Dans son espace, « Ma page » du site « Rive » lui permet d’en demander le retrait urgent.');
+        Campus::factory()->publiee()->enRelecture()->for($this->site->institution)->create(['label' => 'Plateau', 'public_number' => 700505, 'public_slug' => 'plateau']);
+        ($this->ouvrir)('frais')->assertSeeText('Dans son espace, sa direction le retire depuis « Page publique » du site « Rive », puis « Frais de scolarité ».');
+        ($this->ouvrir)('telephone')->assertSeeText('Dans son espace, « Page publique » du site « Rive » lui permet d’en demander le retrait urgent.');
     });
 
     test('un site suspendu ne compte pas, et deux sites du même nom se distinguent par leur numéro', function () {
@@ -305,7 +305,7 @@ describe('l’école qui a un compte retire elle-même son ancien prix', functio
         $autre = Campus::factory()->for($this->site->institution)->create(['label' => 'Rive', 'private_status' => 'suspendu']);
         ($this->ouvrir)('frais')->assertDontSeeText('du site');
         $autre->forceFill(['private_status' => 'ouvert'])->save();
-        ($this->ouvrir)('frais')->assertSeeText('« Ma page » du site « Rive · nº 700503 »');
+        ($this->ouvrir)('frais')->assertSeeText('« Page publique » du site « Rive · nº 700503 »');
     });
 });
 
@@ -393,7 +393,7 @@ describe('un accord donné par l’école, en ligne', function () {
     })->with([
         'sans enseigne' => [null, null, 'Retiré. Ce numéro n’est plus sur votre page. La page, elle, reste en ligne.', false],
         'un autre numéro' => ['242060000042', 'L’enseigne porte un autre numéro, +242 06 000 00 42 : votre page le montrera à la place', 'Retiré. Ce numéro n’est plus sur votre page, qui reste en ligne. Elle montre maintenant le numéro de l’enseigne : +242 06 000 00 42.', false],
-        'le même numéro' => ['242060000041', 'L’enseigne porte aussi ce numéro : il restera sur votre page', 'Accord retiré. Ce numéro reste sur votre page, comme numéro de l’enseigne. Pour l’ôter aussi, demandez son retrait urgent depuis « Ma page ».', true],
+        'le même numéro' => ['242060000041', 'L’enseigne porte aussi ce numéro : il restera sur votre page', 'Accord retiré. Ce numéro reste sur votre page, comme numéro de l’enseigne. Pour l’ôter aussi, demandez son retrait urgent depuis « Page publique ».', true],
     ]);
 
     test('un numéro déjà masqué par un retrait urgent n’est pas dit en ligne', function () {

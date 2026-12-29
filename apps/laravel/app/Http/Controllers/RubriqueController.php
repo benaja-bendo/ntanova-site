@@ -25,6 +25,7 @@ use App\Models\SchoolMembership;
 use App\Support\AdressesEcole;
 use App\Support\Demandes\Place;
 use App\Support\Enseignement;
+use App\Support\InterventionAdmin;
 use App\Support\MessageDeSuivi;
 use Illuminate\Contracts\View\View;
 use Illuminate\Database\Eloquent\Collection;
@@ -153,6 +154,7 @@ final class RubriqueController extends Controller
         $aPublier = $seul && $site->publication === Publication::Publiee;
         $message = match (true) {
             ! $item->wasRecentlyCreated => self::DEJA_ENVOYEE,
+            $item->direct_publication => 'Modifications enregistrées et visibles tout de suite sur la page publique.',
             $mandat !== null => 'Demande envoyée pour vérification. La page publique reste inchangée avant validation.',
             $item->assistee() => CampusSectionProposal::ENVOYEE,
             $rubrique === 'photos' && $seul => $this->photoPrete($site),
@@ -160,6 +162,10 @@ final class RubriqueController extends Controller
             $site->publication === Publication::Brouillon => 'C’est enregistré. Cela paraîtra avec '.$site->miseEnLigne().' de la page.',
             default => 'Proposition envoyée en relecture. La page publique reste inchangée avant validation.',
         };
+
+        if ($request->post('retour_hub')) {
+            return redirect(AdressesEcole::maPage($site, $mandat))->with('status', $message);
+        }
 
         return redirect($retour.$this->ancre($item, $aPublier))->with('status', $message.$this->remplace($item));
     }
@@ -169,7 +175,10 @@ final class RubriqueController extends Controller
     {
         $arrivees = CampusSectionProposal::photosEnvoyees($site, $request->user());
         $lot = $arrivees - $request->integer('avant');
-        $request->session()->flash('status', ($lot > 1 ? 'Vos '.$lot.' photos sont envoyées. NTanova les vérifiera.' : 'Votre photo est envoyée. NTanova la vérifiera.').' Votre page ne change pas avant.');
+        $direct = $site->peutPublierDirectement(InterventionAdmin::pourInstitution($request->user(), $site->institution_id, $request) !== null);
+        $request->session()->flash('status', $direct
+            ? ($lot > 1 ? 'Vos '.$lot.' photos sont publiées sur la page publique.' : 'Votre photo est publiée sur la page publique.')
+            : ($lot > 1 ? 'Vos '.$lot.' photos sont envoyées. NTanova les vérifiera.' : 'Votre photo est envoyée. NTanova la vérifiera.').' Votre page ne change pas avant.');
 
         return response()->json(['arrivees' => $arrivees]);
     }
@@ -268,6 +277,7 @@ final class RubriqueController extends Controller
 
         return redirect($retour.$this->ancre($item, $seul))->with('status', match (true) {
             ! $item->wasRecentlyCreated => self::DEJA_ENVOYEE,
+            $item->direct_publication => 'Élément retiré de la page publique.',
             $mandat !== null => 'Demande de retrait envoyée pour vérification.',
             $item->assistee() => CampusSectionProposal::ENVOYEE,
             $seul => 'Retrait prêt, pas encore fait. Confirme-le plus bas.',

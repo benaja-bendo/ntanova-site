@@ -16,7 +16,7 @@ use Illuminate\Validation\ValidationException;
 
 beforeEach(function () {
     $this->travelTo(now('Africa/Brazzaville')->setDate(2026, 12, 20)->setTime(10, 0));
-    $this->site = Campus::factory()->publiee()->create(['public_number' => 700640, 'public_slug' => 'cours-du-soir']);
+    $this->site = Campus::factory()->publiee()->enRelecture()->create(['public_number' => 700640, 'public_slug' => 'cours-du-soir']);
     CampusCycle::factory()->for($this->site)->create(['cycle' => 'autre_formation']);
     foreach (['Anglais', 'Espagnol', 'Un intitulé de formation bien trop long pour tenir dans une classe'] as $titre) {
         CampusProgram::factory()->for($this->site)->create(['title' => $titre, 'cycle' => 'autre_formation']);

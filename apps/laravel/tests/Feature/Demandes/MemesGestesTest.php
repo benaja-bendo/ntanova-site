@@ -3,6 +3,7 @@
 use App\Actions\Formations\ContenuFormation;
 use App\Actions\Formations\ProposerFormation;
 use App\Actions\Rubriques\ElementRubrique;
+use App\Enums\ModePublication;
 use App\Models\CampusProgram;
 use App\Models\SchoolMembership;
 use Database\Seeders\RoleSeeder;
@@ -94,6 +95,7 @@ test('sur l’écran des horaires et des autorisations, un refus sans raison gar
 test('une demande dépassée ne propose que de refuser, à l’écran comme sur le serveur', function (string $source, string $ecran) {
     [$cle, $item] = demandeDe($source, 'envoyee');
     if ($source === 'formations') {
+        $item->campus->forceFill(['publication_mode' => ModePublication::Relecture])->save();
         $formation = CampusProgram::factory()->create(['campus_id' => $item->campus_id]);
         [$mandat, $proposer] = [SchoolMembership::findOrFail($item->membership_id), app(ProposerFormation::class)];
         $dossier = $proposer->ouvrir($mandat->user, $item->campus->load('institution'), $mandat, 'corriger', $formation->id, null, null);

@@ -9,7 +9,7 @@ use App\Models\CampusSectionProposal;
 use App\Models\SchoolMembership;
 
 beforeEach(function () {
-    $this->site = Campus::factory()->publiee()->create(['public_slug' => 'lycee-test', 'public_number' => 610002, 'label' => 'Campus Nord']);
+    $this->site = Campus::factory()->publiee()->enRelecture()->create(['public_slug' => 'lycee-test', 'public_number' => 610002, 'label' => 'Campus Nord']);
     CampusCycle::factory()->for($this->site)->create();
     $this->formation = CampusProgram::factory()->for($this->site)->create(['title' => 'Informatique', 'public_code' => 'info']);
     $this->mandat = SchoolMembership::factory()->directeurDuSite($this->site)->create();

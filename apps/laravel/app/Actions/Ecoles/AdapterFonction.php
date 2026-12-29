@@ -9,6 +9,7 @@ use App\Models\SchoolFunction;
 use App\Models\SchoolInvitation;
 use App\Models\SchoolMembership;
 use App\Models\User;
+use App\Support\InterventionAdmin;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
@@ -23,7 +24,9 @@ class AdapterFonction
     public function handle(User $acteur, string $id, array $champs): array
     {
         return DB::transaction(function () use ($acteur, $id, $champs): array {
-            $direction = SchoolMembership::query()->disponibles($acteur)->where('role', RoleEcole::Directeur)->sharedLock()->findOrFail($id);
+            $direction = ($intervention = InterventionAdmin::parIdPour($acteur, $id))
+                ? InterventionAdmin::mandatVirtuel($intervention)
+                : SchoolMembership::query()->disponibles($acteur)->where('role', RoleEcole::Directeur)->sharedLock()->findOrFail($id);
             $siteId = $champs['site'] ?? null;
             abort_if($direction->campus_id && $direction->campus_id !== $siteId, 403);
             $site = $siteId ? Campus::query()->ouvert()->where('institution_id', $direction->institution_id)->sharedLock()->findOrFail($siteId) : null;

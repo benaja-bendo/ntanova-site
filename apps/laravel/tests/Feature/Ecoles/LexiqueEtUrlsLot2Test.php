@@ -61,7 +61,7 @@ test('public : /ecoles/{numero}/poser-une-question redirige vers la connexion pu
 });
 
 test('mono-hôte : URL lisibles en tirets, lexique unifié, résolution du mandat actif et redirection des anciennes URL UUID', function () {
-    $site = Campus::factory()->publiee()->create([
+    $site = Campus::factory()->publiee()->enRelecture()->create([
         'public_number' => 710002,
         'public_slug' => 'groupe-scolaire-alpha',
         'label' => 'Campus Principal',
@@ -72,31 +72,32 @@ test('mono-hôte : URL lisibles en tirets, lexique unifié, résolution du manda
 
     // Un tiers ne peut accéder ni aux nouvelles ni aux anciennes URL
     $this->actingAs($tiers);
+    $this->get('/mon-ecole/710002/page-publique')->assertNotFound()->assertDontSee($site->institution->name);
     $this->get('/mon-ecole/710002/ma-page')->assertNotFound()->assertDontSee($site->institution->name);
-    $this->get('/mon-ecole/710002/ma-page/mot-de-la-direction')->assertNotFound()->assertDontSee($site->institution->name);
+    $this->get('/mon-ecole/710002/page-publique/mot-de-la-direction')->assertNotFound()->assertDontSee($site->institution->name);
     $this->get(route('ecole.rubriques.site', [$direction, $site, 'mot_direction']))->assertNotFound()->assertDontSee($site->institution->name);
 
     // Accès direction : URL lisibles et vocabulaire unifié sans jargon BDD
     $this->actingAs($direction->user);
     $this->get('/mon-ecole/710002')
         ->assertOk()
-        ->assertSeeText('Ma page')
-        ->assertSeeTextInOrder(['Accueil', 'Ma page', 'Questions', 'Équipe', 'Plus'])
+        ->assertSeeText('Page publique')
+        ->assertSeeTextInOrder(['Accueil', 'Page publique', 'Questions', 'Équipe', 'Plus'])
         ->assertDontSeeText('Confirmer la fiche')
         ->assertDontSeeText('Questions des visiteurs')
         ->assertDontSeeText('Mandats actifs')
-        ->assertSee('/mon-ecole/710002/ma-page', false)
+        ->assertSee('/mon-ecole/710002/page-publique', false)
         ->assertSee('/mon-ecole/710002/questions', false)
         ->assertSee('/mon-ecole/710002/equipe', false);
 
-    $hub = $this->get('/mon-ecole/710002/ma-page')
+    $hub = $this->get('/mon-ecole/710002/page-publique')
         ->assertOk()
         ->assertSeeText('Confirmer la page')
         ->assertDontSeeText('Confirmer la fiche');
 
     foreach (CampusSectionProposal::SLUGS as $cle => $slug) {
-        $hub->assertSee('/mon-ecole/710002/ma-page/'.$slug, false);
-        $this->get('/mon-ecole/710002/ma-page/'.$slug)
+        $hub->assertSee('/mon-ecole/710002/page-publique/'.$slug, false);
+        $this->get('/mon-ecole/710002/page-publique/'.$slug)
             ->assertOk()
             ->assertSeeText('Vos demandes')
             ->assertDontSeeText('Suivi des propositions')
@@ -104,46 +105,46 @@ test('mono-hôte : URL lisibles en tirets, lexique unifié, résolution du manda
     }
 
     // Dépôt direct via l'URL lisible en tirets
-    $this->post('/mon-ecole/710002/ma-page/mot-de-la-direction/enregistrer', [
+    $this->post('/mon-ecole/710002/page-publique/mot-de-la-direction/enregistrer', [
         'statement_body' => 'Bienvenue pour la rentrée.',
         'statement_stated_on' => ContenuRubrique::jour(),
-    ])->assertRedirect(url('/mon-ecole/710002/ma-page/mot-de-la-direction'));
+    ])->assertRedirect(url('/mon-ecole/710002/page-publique/mot-de-la-direction'));
 
-    $this->get('/mon-ecole/710002/ma-page')
+    $this->get('/mon-ecole/710002/page-publique')
         ->assertOk()
         ->assertSeeText('Vos demandes (1)')
         ->assertSeeText('1 changement attend NTanova')
         ->assertSeeText('Envoyée à NTanova');
 
     // Ancien slug en underscore sur la nouvelle URL -> 301 vers le slug en tirets
-    $this->get('/mon-ecole/710002/ma-page/mot_direction')
+    $this->get('/mon-ecole/710002/page-publique/mot_direction')
         ->assertMovedPermanently()
-        ->assertRedirect(url('/mon-ecole/710002/ma-page/mot-de-la-direction'));
+        ->assertRedirect(url('/mon-ecole/710002/page-publique/mot-de-la-direction'));
 
     // Anciennes URL UUID -> redirections propres vers les nouvelles URL lisibles
     $this->get(route('ecole.ma-page', [$direction, $site]))
-        ->assertRedirect(url('/mon-ecole/710002/ma-page'));
+        ->assertRedirect(url('/mon-ecole/710002/page-publique'));
     $this->get(route('ecole.ma-page.apercu', [$direction, $site]))
-        ->assertRedirect(url('/mon-ecole/710002/ma-page/apercu'));
+        ->assertRedirect(url('/mon-ecole/710002/page-publique/apercu'));
     $this->get(route('ecole.rubriques.site', [$direction, $site, 'places_effectifs']))
-        ->assertRedirect(url('/mon-ecole/710002/ma-page/places-et-effectifs'));
+        ->assertRedirect(url('/mon-ecole/710002/page-publique/places-et-effectifs'));
     $this->get(route('ecole.rubriques.site', [$direction, $site, 'enseignement']))
-        ->assertRedirect(url('/mon-ecole/710002/ma-page/cycles-langues-horaires'));
+        ->assertRedirect(url('/mon-ecole/710002/page-publique/cycles-langues-horaires'));
     $this->get(route('ecole.rubriques.site', [$direction, $site, 'agrements']))
-        ->assertRedirect(url('/mon-ecole/710002/ma-page/references-administratives'));
+        ->assertRedirect(url('/mon-ecole/710002/page-publique/references-administratives'));
     $this->get(route('ecole.formations.site', [$direction, $site]))
-        ->assertRedirect(url('/mon-ecole/710002/ma-page/formations'));
+        ->assertRedirect(url('/mon-ecole/710002/page-publique/formations'));
     $this->get(route('accords.confirmer', [$direction, $site]))
-        ->assertRedirect(url('/mon-ecole/710002/ma-page/confirmer'));
+        ->assertRedirect(url('/mon-ecole/710002/page-publique/confirmer'));
     $this->get(route('accords.index', [$direction, $site, 'telephone']))
-        ->assertRedirect(url('/mon-ecole/710002/ma-page/accords/telephone'));
+        ->assertRedirect(url('/mon-ecole/710002/page-publique/accords/telephone'));
 
     // Double mandat sur le même site : isolation conservée via ?mandat=
     $gestionnaire = SchoolMembership::factory()->gestionnaire($site)->for($direction->user)->create();
-    $this->get('/mon-ecole/710002/ma-page?mandat='.$gestionnaire->id)
+    $this->get('/mon-ecole/710002/page-publique?mandat='.$gestionnaire->id)
         ->assertOk()
         ->assertDontSeeText('Confirmer la page');
-    $this->post('/mon-ecole/710002/ma-page/identite-et-liens/enregistrer?mandat='.$gestionnaire->id, [
+    $this->post('/mon-ecole/710002/page-publique/identite-et-liens/enregistrer?mandat='.$gestionnaire->id, [
         'label' => 'Site Modifié',
         'name' => 'Tentative Nom Commun',
     ])->assertForbidden();
@@ -177,7 +178,7 @@ test('mono-hôte : URL lisibles en tirets, lexique unifié, résolution du manda
         ->assertSee('/mon-ecole/710011/difficultes', false)
         ->assertDontSee('/mon-ecole/mandats/', false);
 
-    $this->get('/mon-ecole/710011/ma-page')
+    $this->get('/mon-ecole/710011/page-publique')
         ->assertOk()
         ->assertSee('href="'.url('/mon-ecole/710011').'"', false)
         ->assertDontSee('/mon-ecole/mandats/', false);
@@ -281,28 +282,28 @@ test('multi-hôtes (ecole.ntanova.test) : chemins /{numero}/ma-page/{slug}, isol
         $connexion = app(ConnexionNavigateur::class)->ouvrir($direction->user);
 
         expect(AdressesEcole::prefixe())->toBe('')
-            ->and(AdressesEcole::maPage($site, $direction))->toBe('https://ecole.ntanova.test/710003/ma-page')
-            ->and(AdressesEcole::rubrique($site, 'mot_direction', $direction))->toBe('https://ecole.ntanova.test/710003/ma-page/mot-de-la-direction')
-            ->and(AdressesEcole::rubrique($site, 'places_effectifs', $direction))->toBe('https://ecole.ntanova.test/710003/ma-page/places-et-effectifs')
-            ->and(AdressesEcole::rubrique($site, 'enseignement', $direction))->toBe('https://ecole.ntanova.test/710003/ma-page/cycles-langues-horaires')
-            ->and(AdressesEcole::rubrique($site, 'agrements', $direction))->toBe('https://ecole.ntanova.test/710003/ma-page/references-administratives');
+            ->and(AdressesEcole::maPage($site, $direction))->toBe('https://ecole.ntanova.test/710003/page-publique')
+            ->and(AdressesEcole::rubrique($site, 'mot_direction', $direction))->toBe('https://ecole.ntanova.test/710003/page-publique/mot-de-la-direction')
+            ->and(AdressesEcole::rubrique($site, 'places_effectifs', $direction))->toBe('https://ecole.ntanova.test/710003/page-publique/places-et-effectifs')
+            ->and(AdressesEcole::rubrique($site, 'enseignement', $direction))->toBe('https://ecole.ntanova.test/710003/page-publique/cycles-langues-horaires')
+            ->and(AdressesEcole::rubrique($site, 'agrements', $direction))->toBe('https://ecole.ntanova.test/710003/page-publique/references-administratives');
 
         // Sur ecole.ntanova.test : toutes les URL lisibles sans /mon-ecole fonctionnent
         $sessionEcole = ['connexion.id' => $connexion, 'connexion.hote' => 'ecole.ntanova.test'];
         $this->actingAs($direction->user)->withSession($sessionEcole);
 
-        $this->get('https://ecole.ntanova.test/710003/ma-page')
+        $this->get('https://ecole.ntanova.test/710003/page-publique')
             ->assertOk()
-            ->assertSee('https://ecole.ntanova.test/710003/ma-page/mot-de-la-direction', false)
+            ->assertSee('https://ecole.ntanova.test/710003/page-publique/mot-de-la-direction', false)
             ->assertDontSee('/mon-ecole/710003/', false);
 
         foreach (['mot-de-la-direction', 'places-et-effectifs', 'cycles-langues-horaires', 'references-administratives'] as $slug) {
-            $this->get('https://ecole.ntanova.test/710003/ma-page/'.$slug)->assertOk();
+            $this->get('https://ecole.ntanova.test/710003/page-publique/'.$slug)->assertOk();
         }
         // Les photos publiées viennent du site public : l'espace école autorise son adresse exacte, et aucune autre.
         CampusMedia::factory()->for($site)->create(['public_code' => 'cour']);
         foreach (['photos-et-logo', 'apercu'] as $page) {
-            $reponse = $this->get('https://ecole.ntanova.test/710003/ma-page/'.$page)->assertOk()
+            $reponse = $this->get('https://ecole.ntanova.test/710003/page-publique/'.$page)->assertOk()
                 ->assertSee('src="https://ntanova.test/medias/710003/cour/apercu.webp"', false);
             expect($reponse->headers->get('Content-Security-Policy'))->toContain("; img-src 'self' https://ntanova.test data: blob:;")
                 ->toContain("; form-action 'self' https://ntanova.test https://relais.ntanova.test;");
@@ -312,12 +313,12 @@ test('multi-hôtes (ecole.ntanova.test) : chemins /{numero}/ma-page/{slug}, isol
 
         // Compatibilité des anciennes URL UUID sur ecole.ntanova.test
         $this->get('https://ecole.ntanova.test/mon-ecole/mandats/'.$direction->id.'/sites/'.$site->id.'/rubriques/mot_direction')
-            ->assertRedirect('https://ecole.ntanova.test/710003/ma-page/mot-de-la-direction');
+            ->assertRedirect('https://ecole.ntanova.test/710003/page-publique/mot-de-la-direction');
 
-        // Sur le site public ntanova.test : /{numero}/ma-page n'existe pas (404), mais /ecoles/{numero}/poser-une-question existe
+        // Sur le site public ntanova.test : /{numero}/page-publique n'existe pas (404), mais /ecoles/{numero}/poser-une-question existe
         $sessionSite = ['connexion.id' => $connexion, 'connexion.hote' => 'ntanova.test'];
         $this->actingAs($direction->user)->withSession($sessionSite);
-        $this->get('https://ntanova.test/710003/ma-page')->assertNotFound();
+        $this->get('https://ntanova.test/710003/page-publique')->assertNotFound();
 
         $visiteur = User::factory()->create();
         $connexionVisiteur = app(ConnexionNavigateur::class)->ouvrir($visiteur);

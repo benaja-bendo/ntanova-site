@@ -42,12 +42,13 @@ class PublicationAgreement extends Model
     /** L'école l'a donné de vive voix, NTanova l'a noté. */
     public const NOTE = 'ntanova';
 
-    protected $attributes = ['status' => 'soumis', 'source' => 'espace_ecole', 'revision' => 1];
+    protected $attributes = ['status' => 'soumis', 'source' => 'espace_ecole', 'revision' => 1, 'direct_publication' => false];
 
     /** @return array<string,string> */
     protected function casts(): array
     {
         return ['payload' => 'encrypted:array', 'evidence' => 'encrypted:array', 'answer' => 'encrypted', 'section' => RubriquePublique::class,
+            'direct_publication' => 'boolean',
             'agreed_at' => 'datetime', 'verified_at' => 'datetime', 'published_at' => 'datetime', 'confirmed_at' => 'datetime', 'closed_at' => 'datetime'];
     }
 

@@ -39,7 +39,7 @@ test('la provenance est établie sans créer de compte ni confier le moindre acc
     $this->post($url, identifierSite(['compare' => 0]))->assertSessionHasErrors('compare');
     $this->post($url, identifierSite())->assertRedirect()->assertSessionHasNoErrors();
     $this->post($url, identifierSite())->assertConflict();
-    $this->get(route('annuaire'))->assertDontSee('Plateaux');
+    $this->get(route('annuaire'))->assertSee('Plateaux');
     $second = SchoolReport::where('origin', 'direction')->sole();
     $this->get(route('admin.signalements.examiner', $second))->assertOk()->assertSee('Centre');
     $this->post(route('admin.signalements.decider', $second), identifierSite(['geste' => 'rattacher', 'site' => $item->refresh()->campus_id]))->assertRedirect()->assertSessionHasNoErrors();

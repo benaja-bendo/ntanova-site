@@ -11,7 +11,7 @@
     {{ $slot }}
     @if ($enseigne !== null)
         <p>{{ TelephoneCongo::memesNumeros($enseigne, $lignes[0])
-            ? 'L’enseigne porte aussi ce numéro : il restera sur votre page, avec sa mention « enseigne ». Pour l’ôter partout, demandez son retrait urgent depuis « Ma page ».'
+            ? 'L’enseigne porte aussi ce numéro : il restera sur votre page, avec sa mention « enseigne ». Pour l’ôter partout, demandez son retrait urgent depuis « Page publique ».'
             : 'L’enseigne porte un autre numéro, '.$rubrique->affichage('+'.$enseigne).' : votre page le montrera à la place, avec sa mention « enseigne ».' }}</p>
     @endif
     @if ($action === null)

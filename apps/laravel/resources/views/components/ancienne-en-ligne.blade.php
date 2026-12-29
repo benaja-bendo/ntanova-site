@@ -6,7 +6,7 @@
 @php
     $frais = $rubrique === RubriquePublique::Frais;
     $plusieurs = count($ancienne['lignes']) > 1;
-    $maPage = '« Ma page »'.($siteANommer === null ? '' : ' du site « '.$siteANommer.' »');
+    $maPage = '« Page publique »'.($siteANommer === null ? '' : ' du site « '.$siteANommer.' »');
     $ceci = $frais ? ($plusieurs ? 'ces prix' : 'ce prix') : 'ce numéro';
 @endphp
 <x-ui.bloc aria-labelledby="titre-enligne">

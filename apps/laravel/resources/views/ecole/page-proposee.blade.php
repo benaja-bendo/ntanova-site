@@ -8,7 +8,7 @@
     $aRepondre = $page->status === 'a_confirmer' && ! $changee && $peutRepondre && $page->confirmation_due_at->isFuture();
     $action = AdressesEcole::pageProposee($site, $mandat, 'repondre', $page->id);
 @endphp
-<x-mise-en-page :mandat="$mandat" :titre="'Ma page · '.$site->displayName()" :ecole="$site->institution">
+<x-mise-en-page :mandat="$mandat" :titre="'Page publique · '.$site->displayName()" :ecole="$site->institution">
     <x-contexte :mandat="$mandat"/>
     <p><x-ui.etat ton="incomplet">Page pas encore en ligne</x-ui.etat></p>
 
