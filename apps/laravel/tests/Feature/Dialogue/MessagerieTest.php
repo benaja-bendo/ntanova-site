@@ -82,3 +82,14 @@ test('une réponse fait remonter son école en tête de la liste', function () {
         'answer_membership_id' => SchoolMembership::factory()->directeurDuSite($ancienne->campus)->create()->id])->save();
     expect($premiere())->toBe(route('dialogue.lire', $ancienne));
 });
+
+test('la conversation ne propose ni clôture, ni retrait, ni renvoi vers la page', function () {
+    $repondue = ($this->ecrire)(731008, ['answer' => 'Oui.']);
+
+    $this->actingAs($this->famille)->get(route('dialogue.lire', $repondue))->assertOk()
+        ->assertSee('name="precision"', false)
+        ->assertDontSeeText('Retirer la question')
+        ->assertDontSeeText('Clore l’échange')
+        ->assertDontSee('conv-gestes', false);
+    $this->get('/confidentialite/')->assertOk()->assertDontSeeText('Vous pouvez retirer la question');
+});

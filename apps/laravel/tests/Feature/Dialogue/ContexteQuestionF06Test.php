@@ -117,7 +117,7 @@ it('F06.1 : conserve le groupe Conversation et la classe CM2 jusqu’à la répo
         ->assertDontSeeText('Non lu')
         ->assertSeeText('À traiter');
 
-    // 5. Réponse du secrétariat : Non lu côté visiteur + retour vers le groupe exact
+    // 5. Réponse du secrétariat : Non lu côté visiteur, le groupe demandé reste nommé
     $this->post(route('ecole.page.questions.repondre', [$site->public_number, $message]), [
         'reponse' => 'Prochaine rentrée le 10 janvier.',
     ])->assertRedirect();
@@ -128,7 +128,7 @@ it('F06.1 : conserve le groupe Conversation et la classe CM2 jusqu’à la répo
     $this->get(route('dialogue.lire', $message))
         ->assertOk()
         ->assertSeeText('Prochaine rentrée le 10 janvier.')
-        ->assertSee('formation=anglais&amp;groupe=conversation', false);
+        ->assertSeeText('Groupe demandé');
     expect($message->fresh()->estNonLuPourVisiteur())->toBeFalse();
 
     // 6. Sélection par classe CM2

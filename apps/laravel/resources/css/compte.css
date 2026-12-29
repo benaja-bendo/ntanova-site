@@ -111,9 +111,6 @@
 .conv-saisie > :is(label, .indication, div) { grid-column: 1 / -1; margin: 0; }
 .conv-saisie textarea { width: 100%; margin: 0; border-radius: 1.125rem; }
 .conv-saisie button { margin: 0; }
-.conv-gestes { display: flex; flex-wrap: wrap; gap: .25rem 1.25rem; align-items: center; margin: .5rem 0 1rem; font-size: .9rem; }
-.conv-gestes :is(form, details) { margin: 0; }
-.compte-perso .conv-gestes .conv-geste { min-height: 2.75rem; margin: 0; padding: 0; border: 0; background: none; color: var(--marque); font: inherit; text-decoration: underline; text-underline-offset: .2em; }
 .conv-autre { margin: 0; padding-top: 1rem; border-top: 1px solid var(--trait); text-align: center; }
 .conv-autre a { display: inline-flex; gap: .5rem; align-items: center; }
 .conv-aucune { display: grid; place-content: center; justify-items: center; min-height: 18rem; color: #3e5a50; }

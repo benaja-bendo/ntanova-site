@@ -54,26 +54,4 @@
     @elseif (! $bloque)
         <p class="conv-statut">Question envoyée · en attente de la réponse de l’établissement.</p>
     @endif
-
-    <div class="conv-gestes">
-        @if (! empty($retour['url']))
-            <a class="lien-compte" href="{{ $retour['url'] }}">{{ $retour['libelle_lien'] }}</a>
-        @endif
-        @if ($message->peutSuivreVisiteur() && ! $bloque)
-            <form method="post" action="{{ route('dialogue.clore', $message) }}">
-                @csrf
-                <button type="submit" class="conv-geste">Cela répond à ma question · Clore l’échange</button>
-            </form>
-        @endif
-        @if (! $message->withdrawn_at)
-            <details>
-                <summary>Retirer la question</summary>
-                <p>L’établissement ne pourra plus ouvrir cet échange. Il a pu le lire auparavant. Vous le garderez dans votre compte.</p>
-                <form method="post" action="{{ route('dialogue.retirer', $message) }}">
-                    @csrf
-                    <button type="submit" value="retirer">Confirmer le retrait</button>
-                </form>
-            </details>
-        @endif
-    </div>
 </article>
