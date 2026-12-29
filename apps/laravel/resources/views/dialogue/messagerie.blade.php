@@ -3,6 +3,10 @@
     $ouverte = $fil !== null;
     $tete = $ouverte ? $fil->last() : null;
     [$ecoleNom, $ecoleLieu] = $tete ? SchoolEnquiry::nomEtLieu($tete->destination) : [null, null];
+    $close = $ouverte && $fil->every(fn ($q) => $q->estClos());
+    $derniereCloture = $close ? $fil->whereNotNull('closed_at')->sortBy('closed_at')->last() : null;
+    $closePar = $derniereCloture === null ? null : ($derniereCloture->closed_by === $derniereCloture->user_id ? 'Par vous' : 'Par l’école')
+        .', le '.$derniereCloture->closed_at->copy()->timezone('Africa/Brazzaville')->isoFormat('Do MMMM YYYY').'.';
 @endphp
 <x-mise-en-page :titre="$ecoleNom ?? 'Messages'" :retour="$ouverte ? ['adresse' => route('dialogue.index'), 'libelle' => 'Messages'] : null">
     {{-- Au téléphone, la conversation ouverte porte elle-même son titre : le nom de l'école. --}}
@@ -29,34 +33,39 @@
             </nav>
 
             @if ($ouverte)
-                <section class="conv-fil" aria-labelledby="titre-conversation">
+                <section @class(['conv-fil', 'conv-fil-clos' => $close]) aria-labelledby="titre-conversation">
                     <header class="conv-tete">
                         <span class="conv-rond" aria-hidden="true">{{ Str::upper(Str::substr($ecoleNom, 0, 1)) }}</span>
                         <div>
                             <h2 id="titre-conversation">{{ $ecoleNom }}</h2>
                             @if ($ecoleLieu)<p>{{ $ecoleLieu }}</p>@endif
                         </div>
-                        @if ($fil->contains(fn ($q) => ! $q->estClos()))
-                            <details class="conv-clore">
-                                <summary><x-public.icone nom="coche"/><span>Clore</span></summary>
-                                <div>
-                                    <p>L’école ne pourra plus répondre aux questions déjà envoyées. Vous pourrez lui écrire de nouveau.</p>
-                                    <form method="post" action="{{ route('dialogue.clore', $tete) }}">
-                                        @csrf
-                                        <button type="submit">Clore la conversation</button>
-                                    </form>
-                                </div>
-                            </details>
-                        @endif
+                        <details class="conv-menu">
+                            <summary aria-label="Options de la conversation"><x-public.icone nom="options"/></summary>
+                            <div>
+                                @if ($page)<a href="{{ $page }}/"><x-public.icone nom="ecole"/>Voir la page de l’école</a>@endif
+                                <a href="{{ $contact }}"><x-public.icone nom="alerte"/>Signaler un problème</a>
+                                @if (! $close)
+                                    <details class="conv-clore">
+                                        <summary><x-public.icone nom="acces"/>Clore la conversation</summary>
+                                        <p>L’école ne pourra plus répondre aux questions déjà envoyées. Vous pourrez lui écrire de nouveau.</p>
+                                        <form method="post" action="{{ route('dialogue.clore', $tete) }}">
+                                            @csrf
+                                            <button type="submit">Oui, clore</button>
+                                        </form>
+                                    </details>
+                                @endif
+                            </div>
+                        </details>
                     </header>
 
                     {{-- Le défilement s'ouvre sur la dernière parole, sans script. --}}
                     <div class="conv-defile" tabindex="0">
-                        <x-dialogue.fil :questions="$fil" :retours="$retours"/>
+                        <x-dialogue.fil :questions="$fil" :retours="$retours" :nouveau="$nouveau"/>
                     </div>
 
                     <x-dialogue.saisie :ancre="$tete" :envoi="$envoi" :cible="$cible" :sans-reponse="$sansReponse" :bloque="$bloqueDialogue"
-                        :erreur="$erreur" :sujet="$sujet" :texte="$texte"/>
+                        :erreur="$erreur" :sujet="$sujet" :texte="$texte" :clos="$close ? ($closePar ?? '') : null"/>
                 </section>
             @else
                 <div class="conv-aucune">

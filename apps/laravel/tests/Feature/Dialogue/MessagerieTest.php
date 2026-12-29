@@ -142,3 +142,37 @@ test('clore la conversation clôt toutes les questions de cette école, et elles
         ->and($ailleurs->fresh()->closed_at)->toBeNull();
     expect(($this->page)(route('dialogue.lire', $premiere))->querySelector('.conv-clore'))->toBeNull();
 });
+
+test('une conversation close se voit : la saisie se range, la liste et le fil le disent', function () {
+    $question = ($this->ecrire)(731013, ['answer' => 'Oui.']);
+    SchoolMembership::query()->firstOrFail();
+    $this->actingAs($this->famille)->post(route('dialogue.clore', $question));
+
+    $page = ($this->page)(route('dialogue.lire', $question));
+    expect($page->querySelector('.conv-fil')->classList->contains('conv-fil-clos'))->toBeTrue()
+        ->and($page->querySelector('.conv-clos')->textContent)->toContain('Conversation close')->toContain('Par vous')
+        ->and($page->querySelector('.conv-rouvrir:not([open]) textarea'))->not->toBeNull()
+        ->and($page->querySelector('.fil-messages')->textContent)->toContain('Vous avez clos la conversation')
+        ->and($page->querySelector('.conv-liste a.conv')->classList->contains('conv-close'))->toBeTrue();
+});
+
+test('ce qui n’a pas encore été lu est signalé dans le fil, une fois', function () {
+    $question = ($this->ecrire)(731014, ['answer' => 'Lundi.']);
+
+    expect(($this->page)(route('dialogue.lire', $question))->querySelectorAll('.conv-nouveaux')->length)->toBe(1)
+        ->and(($this->page)(route('dialogue.lire', $question))->querySelector('.conv-nouveaux'))->toBeNull();
+});
+
+test('les jours se disent « Aujourd’hui » et « Hier », et les gestes rares sont dans un menu', function () {
+    $this->travelTo(now()->setTime(12, 0));
+    $this->travel(-1)->days();
+    $question = ($this->ecrire)(731015);
+    $this->travel(1)->days();
+    ($this->ecrire)(731015);
+
+    $page = ($this->page)(route('dialogue.lire', $question));
+    expect(array_map(fn ($jour) => trim($jour->textContent), iterator_to_array($page->querySelectorAll('.conv-jour'))))
+        ->toBe(['Hier', 'Aujourd’hui'])
+        ->and($page->querySelector('.conv-menu')->textContent)->toContain('Voir la page de l’école')->toContain('Signaler un problème')->toContain('Clore la conversation')
+        ->and($page->querySelector('.conv-menu a[href*="/contact/fiche/731015"]'))->not->toBeNull();
+});

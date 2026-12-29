@@ -14,6 +14,7 @@ use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\Rule;
@@ -201,7 +202,8 @@ class DialogueController extends Controller
     {
         $this->action->clore($request->user(), $id);
 
-        return to_route('dialogue.lire', $id)->with('status', 'Conversation close.');
+        // La conversation le montre elle-même : pas de bandeau en plus.
+        return to_route('dialogue.lire', $id);
     }
 
     public function retirer(Request $request, string $id): RedirectResponse
@@ -229,13 +231,20 @@ class DialogueController extends Controller
     /**
      * La conversation qui contient cette question, lue à l'instant où on l'ouvre.
      *
-     * @return array{Collection<int, Collection<int, SchoolEnquiry>>, Collection<int, SchoolEnquiry>}
+     * @return array{Collection<int, Collection<int, SchoolEnquiry>>, Collection<int, SchoolEnquiry>, ?Carbon}
      */
     private function ouvrir(User $compte, string $id): array
     {
         $campus = SchoolEnquiry::query()->parAuteur($compte)->findOrFail($id)->campus_id;
         $conversations = $this->conversations($compte);
         $fil = $conversations->first(fn (Collection $questions) => $questions->first()?->campus_id === $campus) ?? abort(404);
+
+        // Relevé avant de marquer comme lu : où commence ce que la personne n'a pas encore vu.
+        $nouveau = $fil->filter(fn (SchoolEnquiry $q) => $q->estNonLuPourVisiteur())
+            ->flatMap(fn (SchoolEnquiry $q) => collect([$q->answered_at])
+                ->concat($q->messages->where('sender_side', 'ecole')->pluck('created_at'))
+                ->filter(fn (?Carbon $date) => $date !== null && ($q->visitor_read_at === null || $date->gt($q->visitor_read_at))))
+            ->sortBy(fn (Carbon $date) => $date->getTimestamp())->first();
 
         foreach ($fil as $message) {
             if ($message->estNonLuPourVisiteur()) {
@@ -247,7 +256,7 @@ class DialogueController extends Controller
         }
 
         // La liste garde la plus récente en tête ; le fil se lit de haut en bas, dans l'ordre des envois.
-        return [$conversations, $fil->sortBy('consented_at')->values()];
+        return [$conversations, $fil->sortBy('consented_at')->values(), $nouveau];
     }
 
     /**
@@ -255,7 +264,7 @@ class DialogueController extends Controller
      * @param  Collection<int, SchoolEnquiry>|null  $fil
      * @param  array<string,string>  $saisie
      */
-    private function messagerie(Request $request, Collection $conversations, ?Collection $fil = null, array $saisie = []): View
+    private function messagerie(Request $request, Collection $conversations, ?Collection $fil = null, ?Carbon $nouveau = null, array $saisie = []): View
     {
         $site = $fil ? Campus::query()->publiques()->with('institution:id,name')->find($fil->first()?->campus_id) : null;
         $joignable = $site !== null && $this->direction->handle($site, $request->user());
@@ -263,6 +272,9 @@ class DialogueController extends Controller
         return view('dialogue.messagerie', $saisie + [
             'conversations' => $conversations,
             'fil' => $fil,
+            'nouveau' => $nouveau,
+            'page' => $site?->adressePublique(),
+            'contact' => ($site ? route('contact.fiche', $site->public_number) : route('contact')).'/',
             'retours' => $fil?->mapWithKeys(fn (SchoolEnquiry $message) => [$message->id => $this->contexte->verifierRetour($message)])->all() ?? [],
             'envoi' => $joignable ? $this->action->preparer($request->user(), $site) : null,
             // La question où la prochaine parole prolonge une réponse de l'école.

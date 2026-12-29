@@ -1,5 +1,5 @@
 @use('App\Models\SchoolEnquiry')
-@props(['questions', 'retours'])
+@props(['questions', 'retours', 'nouveau' => null])
 {{-- Toutes les paroles d'une école, dans l'ordre : un repère quand le jour ou le motif change. --}}
 @php
     $lieu = fn ($date) => $date->copy()->timezone('Africa/Brazzaville');
@@ -7,11 +7,21 @@
         ->when($q->answered_at, fn ($c) => $c->push([$q, 'ecole', $q->answer, $q->answered_at]))
         ->concat($q->messages->map(fn ($m) => [$q, $m->sender_side, $m->body, $m->created_at])))
         ->sortBy(fn (array $bulle) => $bulle[3]->getTimestamp())->values();
+    $jourDe = function ($date) use ($lieu): string {
+        $d = $lieu($date);
+
+        return $d->isToday() ? 'Aujourd’hui' : ($d->isYesterday() ? 'Hier' : $d->isoFormat($d->isCurrentYear() ? 'Do MMMM' : 'Do MMMM YYYY'));
+    };
     $fin = fn (SchoolEnquiry $q) => match (true) {
         $q->withdrawn_at !== null => 'Question retirée le '.$lieu($q->withdrawn_at)->isoFormat('Do MMMM YYYY').'. Cet échange reste dans votre compte.',
-        $q->closed_at !== null => 'Échange clos le '.$lieu($q->closed_at)->isoFormat('Do MMMM YYYY'),
-        default => null,
+        $q->closed_at === null => null,
+        default => match (true) {
+            $q->closed_by === $q->user_id => 'Vous avez clos la conversation le ',
+            $q->closed_by !== null => 'L’école a terminé l’échange le ',
+            default => 'Échange clos le ',
+        }.$lieu($q->closed_at)->isoFormat('Do MMMM YYYY'),
     };
+    $premierNouveau = $nouveau === null ? false : $bulles->search(fn (array $bulle) => $bulle[1] === 'ecole' && $bulle[3]->getTimestamp() >= $nouveau->getTimestamp());
     // Une clôture commune à plusieurs questions ne s'écrit qu'une fois, après la dernière parole concernée.
     $fins = $bulles->mapWithKeys(fn (array $bulle, int $i) => [(string) $fin($bulle[0]) => $i])->forget('')->flip();
     $jourPrecedent = $motifPrecedent = null;
@@ -19,11 +29,14 @@
 <ol class="fil-messages" aria-label="Conversation">
     @foreach ($bulles as $i => [$question, $cote, $texte, $date])
         @php
-            $jour = $lieu($date)->isoFormat('Do MMMM YYYY');
+            $jour = $jourDe($date);
             $motif = $question->topic.'|'.$question->context_label;
         @endphp
         @if ($jour !== $jourPrecedent)
             <li class="conv-jour"><span>{{ $jour }}</span></li>
+        @endif
+        @if ($i === $premierNouveau)
+            <li class="conv-nouveaux"><span>Nouveau</span></li>
         @endif
         @if ($motif !== $motifPrecedent)
             <li class="conv-motif">
@@ -52,6 +65,6 @@
         $derniere = $bulles->last();
     @endphp
     @if ($derniere && $derniere[1] !== 'ecole' && ! $derniere[0]->estClos())
-        <li class="conv-note conv-note-moi">En attente de réponse</li>
+        <li class="conv-note conv-note-moi">En attente de réponse · aucun délai garanti</li>
     @endif
 </ol>
