@@ -8,11 +8,13 @@ use App\Actions\Dialogue\ResoudreContexteQuestion;
 use App\Actions\Dialogue\TraiterQuestion;
 use App\Models\Campus;
 use App\Models\SchoolEnquiry;
+use App\Models\User;
 use Illuminate\Contracts\View\View;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\Rule;
 use Symfony\Component\HttpKernel\Exception\HttpException;
@@ -28,15 +30,7 @@ class DialogueController extends Controller
 
     public function index(Request $request): View
     {
-        $messages = SchoolEnquiry::query()->parAuteur($request->user())
-            ->with('messages:id,enquiry_id,sender_side,created_at')
-            ->select([
-                'id', 'destination', 'topic', 'context_label', 'context_kind',
-                'consented_at', 'answered_at', 'visitor_read_at', 'withdrawn_at', 'closed_at', 'abuse_reported_at',
-            ])
-            ->orderByDesc('updated_at')->orderByDesc('id')->paginate(15);
-
-        return view('dialogue.historique', compact('messages'));
+        return $this->messagerie($request, $this->conversations($request->user()));
     }
 
     public function ecrire(Request $request, string $numero): View
@@ -130,19 +124,7 @@ class DialogueController extends Controller
 
     public function lire(Request $request, string $id): View
     {
-        $message = SchoolEnquiry::query()->parAuteur($request->user())->with(['messages', 'campus'])->findOrFail($id);
-        if ($message->estNonLuPourVisiteur()) {
-            $message->timestamps = false;
-            $message->visitor_read_at = now();
-            $message->save();
-            $message->timestamps = true;
-        }
-
-        return view('dialogue.question', [
-            'message' => $message,
-            'bloqueDialogue' => $request->user()->estBloqueDialogue(),
-            'retourPage' => $this->contexte->verifierRetour($message),
-        ]);
+        return $this->messagerie($request, ...$this->ouvrir($request->user(), $id));
     }
 
     public function suivre(Request $request, string $id): Response|RedirectResponse
@@ -157,15 +139,11 @@ class DialogueController extends Controller
         ]);
 
         if ($validation->fails()) {
-            $message = SchoolEnquiry::query()->parAuteur($request->user())->with(['messages', 'campus'])->findOrFail($id);
-
-            return response()->view('dialogue.question', [
-                'message' => $message,
-                'bloqueDialogue' => false,
-                'retourPage' => $this->contexte->verifierRetour($message),
+            return response($this->messagerie($request, ...$this->ouvrir($request->user(), $id), saisie: [
+                'erreurSur' => $id,
                 'erreurPrecision' => $validation->errors()->first('precision'),
                 'precision' => is_string($request->post('precision')) ? $request->post('precision') : '',
-            ], 422);
+            ]), 422);
         }
 
         try {
@@ -191,6 +169,64 @@ class DialogueController extends Controller
         $this->action->retirer($request->user(), $id);
 
         return to_route('dialogue.lire', $id)->with('status', 'Question retirée de la boîte de la direction.');
+    }
+
+    /**
+     * Une conversation par école : toutes les questions posées au même lieu, la plus récente d'abord.
+     *
+     * @return Collection<int, Collection<int, SchoolEnquiry>>
+     */
+    private function conversations(User $compte): Collection
+    {
+        return SchoolEnquiry::query()->parAuteur($compte)->with('messages')
+            ->orderByDesc('updated_at')->orderByDesc('id')->get()
+            ->groupBy('campus_id')->values()->toBase()
+            ->map(fn ($questions) => $questions->toBase());
+    }
+
+    /**
+     * La conversation qui contient cette question, lue à l'instant où on l'ouvre.
+     *
+     * @return array{Collection<int, Collection<int, SchoolEnquiry>>, Collection<int, SchoolEnquiry>}
+     */
+    private function ouvrir(User $compte, string $id): array
+    {
+        $campus = SchoolEnquiry::query()->parAuteur($compte)->findOrFail($id)->campus_id;
+        $conversations = $this->conversations($compte);
+        $fil = $conversations->first(fn (Collection $questions) => $questions->first()?->campus_id === $campus) ?? abort(404);
+
+        foreach ($fil as $message) {
+            if ($message->estNonLuPourVisiteur()) {
+                $message->timestamps = false;
+                $message->visitor_read_at = now();
+                $message->save();
+                $message->timestamps = true;
+            }
+        }
+
+        // La liste garde la plus récente en tête ; le fil se lit de haut en bas, dans l'ordre des envois.
+        return [$conversations, $fil->sortBy('consented_at')->values()];
+    }
+
+    /**
+     * @param  Collection<int, Collection<int, SchoolEnquiry>>  $conversations
+     * @param  Collection<int, SchoolEnquiry>|null  $fil
+     * @param  array<string,string>  $saisie
+     */
+    private function messagerie(Request $request, Collection $conversations, ?Collection $fil = null, array $saisie = []): View
+    {
+        $site = $fil ? Campus::query()->publiques()->with('institution:id,name')->find($fil->first()?->campus_id) : null;
+
+        return view('dialogue.messagerie', $saisie + [
+            'conversations' => $conversations,
+            'fil' => $fil,
+            'retours' => $fil?->mapWithKeys(fn (SchoolEnquiry $message) => [$message->id => $this->contexte->verifierRetour($message)])->all() ?? [],
+            'ecrire' => $site && $this->direction->handle($site, $request->user()) ? route('dialogue.ecrire', $site->public_number) : null,
+            'bloqueDialogue' => $request->user()->estBloqueDialogue(),
+            'erreurSur' => null,
+            'erreurPrecision' => null,
+            'precision' => '',
+        ]);
     }
 
     /** L’école n’est plus joignable, ou sa page a changé : rien ne part, et le texte revient dans la page, jamais en session. */

@@ -117,6 +117,19 @@ class SchoolEnquiry extends Model
             $site->city, 'nº '.$site->public_number])));
     }
 
+    /** @return array{string, string} Le nom de l'école, puis le reste de la destination, sans son numéro. */
+    public static function nomEtLieu(string $destination): array
+    {
+        $parties = array_values(array_filter(explode(' · ', $destination), fn (string $partie) => ! str_starts_with($partie, 'nº ')));
+
+        return [$parties[0] ?? $destination, implode(' · ', array_slice($parties, 1))];
+    }
+
+    public function dateDernierMessage(): Carbon
+    {
+        return $this->messages->last()->created_at ?? $this->answered_at ?? $this->consented_at;
+    }
+
     /** @param Builder<SchoolEnquiry> $query */
     #[Scope]
     protected function parAuteur(Builder $query, User $auteur): void

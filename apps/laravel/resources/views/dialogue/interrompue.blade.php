@@ -1,4 +1,4 @@
-<x-mise-en-page titre="Votre question n’est pas partie" :retour="['adresse' => route('dialogue.index'), 'libelle' => 'Mes messages aux écoles']">
+<x-mise-en-page titre="Votre question n’est pas partie" :retour="['adresse' => route('dialogue.index'), 'libelle' => 'Messages']">
     <p role="alert">
         @if (! $site)
             La page de cette école n’est plus publiée. Rien n’a été envoyé.

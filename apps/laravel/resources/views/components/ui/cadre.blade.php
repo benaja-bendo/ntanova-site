@@ -15,7 +15,7 @@
             <ul>
                 @foreach ($entrees as $entree)
                     <li @class([$entree->largeur => $entree->largeur])>
-                        <a href="{{ $entree->url }}" @if ($entree->courant) aria-current="{{ $entree->courant }}" @endif><x-public.icone :nom="$entree->icone"/><span>{{ $entree->libelle }}</span></a>
+                        <a href="{{ $entree->url }}" @if ($entree->courant) aria-current="{{ $entree->courant }}" @endif @if ($entree->nouveaux) aria-label="{{ $entree->libelle }}, {{ $entree->nouveaux }} non {{ $entree->nouveaux > 1 ? 'lus' : 'lu' }}" @endif><x-public.icone :nom="$entree->icone"/><span>{{ $entree->libelle }}</span>@if ($entree->nouveaux)<b class="menu-nouveaux" data-n="{{ $entree->nouveaux }}" aria-hidden="true"></b>@endif</a>
                     </li>
                 @endforeach
             </ul>

@@ -265,7 +265,8 @@ test('le menu ne coûte pas une requête par entrée', function () {
     };
     expect($compter($admin, route('admin'), 'admin', null))->toBeLessThanOrEqual(2)
         ->and($compter($mandat->user, route('ecole.page.espace', 710207), 'ecole.page.espace', $mandat))->toBeLessThanOrEqual(4)
-        ->and($compter($mandat->user, route('mon-compte'), 'mon-compte', null))->toBe(0);
+        // Une seule : le nombre de conversations à lire, sur « Messages ».
+        ->and($compter($mandat->user, route('mon-compte'), 'mon-compte', null))->toBe(1);
 });
 
 test('les pages de connexion et les pages publiques gardent leur en-tête', function () {

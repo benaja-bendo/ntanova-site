@@ -5,6 +5,7 @@ namespace App\Support\Navigation;
 use App\Enums\PermissionEcole;
 use App\Models\AcademicGroup;
 use App\Models\Campus;
+use App\Models\SchoolEnquiry;
 use App\Models\SchoolMembership;
 use App\Models\TeachingAssignment;
 use App\Support\AdressesEcole;
@@ -74,6 +75,8 @@ final class MenuCompte
     public static function entrees(Request $request): array
     {
         $entrees = [];
+        $nouveaux = $request->user() === null ? 0
+            : SchoolEnquiry::query()->parAuteur($request->user())->nonLusPourVisiteur()->distinct()->count('campus_id');
         foreach ([
             ['accueil', 'Accueil', 'mon-compte', 'accueil', ['mon-compte'], null],
             ['messages', 'Messages', 'dialogue.index', 'message', self::MESSAGES, null],
@@ -85,7 +88,7 @@ final class MenuCompte
             ['plus', 'Plus', 'mon-compte.plus', 'menu', ['mon-compte.plus', ...self::PROFIL, ...self::AIDE], 'etroit'],
         ] as [$cle, $libelle, $route, $icone, $routes, $largeur]) {
             $url = route($route);
-            $entrees[] = new Entree($cle, $libelle, $url, $icone, Cadre::courant($request, $url, $request->routeIs($routes)), $largeur);
+            $entrees[] = new Entree($cle, $libelle, $url, $icone, Cadre::courant($request, $url, $request->routeIs($routes)), $largeur, $cle === 'messages' ? $nouveaux : 0);
         }
 
         return $entrees;

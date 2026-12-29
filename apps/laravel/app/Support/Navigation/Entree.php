@@ -12,10 +12,11 @@ final readonly class Entree
         public string $icone,
         public ?string $courant = null,
         public ?string $largeur = null,
+        public int $nouveaux = 0,
     ) {}
 
     public function avec(?string $courant, ?string $largeur = null): self
     {
-        return new self($this->cle, $this->libelle, $this->url, $this->icone, $courant, $largeur ?? $this->largeur);
+        return new self($this->cle, $this->libelle, $this->url, $this->icone, $courant, $largeur ?? $this->largeur, $this->nouveaux);
     }
 }

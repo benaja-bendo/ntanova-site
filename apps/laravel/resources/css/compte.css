@@ -82,7 +82,65 @@
     .compte-perso.app .droite { padding-inline: 1rem; }
     .co-tete img { display: none; }
 }
+/* Les messages : la liste des écoles à gauche, la conversation à droite ; l'une après l'autre au téléphone. */
+.compte-perso.app main:has(.messagerie) { max-width: none; }
+.messagerie { display: grid; grid-template-columns: minmax(0, 19rem) minmax(0, 1fr); border: 1px solid var(--trait); border-radius: 1.0625rem; overflow: hidden; }
+.conv-liste { border-right: 1px solid var(--trait); min-width: 0; }
+.conv-liste ul { margin: 0; padding: 0; list-style: none; }
+.conv-liste li { margin: 0; padding: 0; border: 0; border-bottom: 1px solid var(--trait); }
+.compte-perso main a.conv { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: .1rem .75rem; padding: .85rem 1rem; color: var(--texte); text-decoration: none; }
+.compte-perso main a.conv[aria-current] { background: #edf2e8; box-shadow: inset 3px 0 var(--marque); }
+.conv-rond { grid-row: 1 / 4; display: grid; place-items: center; width: 2.75rem; height: 2.75rem; border-radius: 50%; background: #f8dc95; font: 700 1.1rem/1 var(--police-titre); }
+.conv-haut { display: flex; gap: .5rem; align-items: baseline; justify-content: space-between; min-width: 0; }
+.conv-haut strong { font: 700 1rem/1.3 var(--police-titre); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.conv-haut time { flex: none; font-size: .8rem; color: #3e5a50; }
+.conv-apercu { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: .92rem; color: #3e5a50; }
+.conv-etat { display: flex; flex-wrap: wrap; gap: .5rem; font-size: .8rem; color: #3e5a50; }
+.conv-neuf { color: #a93313; }
+.conv-non-lue .conv-haut strong, .conv-non-lue .conv-apercu { font-weight: 700; color: var(--texte); }
+.compte-perso main a.conv-nouvelle { display: flex; gap: .6rem; align-items: center; min-height: 3rem; padding: .5rem 1rem; font-weight: 700; text-decoration: none; color: var(--marque); }
+.conv-fil { min-width: 0; padding: 0 1.25rem 1.25rem; }
+.conv-tete { padding: .85rem 0; border-bottom: 1px solid var(--trait); }
+.compte-perso .conv-tete h2 { margin: 0; font-size: 1.25rem; overflow-wrap: anywhere; }
+.conv-tete p { margin: .15rem 0 0; font-size: .92rem; color: #3e5a50; }
+.conv-question + .conv-question { border-top: 1px solid var(--trait); }
+.conv-motif { display: flex; flex-wrap: wrap; justify-content: center; gap: .25rem .75rem; margin: 1.1rem 0 0; font-size: .88rem; text-align: center; }
+.conv-motif > strong { padding: .15rem .7rem; border-radius: 999px; background: #fbf3df; }
+.conv-statut { margin: 0 0 .5rem; text-align: center; font-size: .9rem; color: #3e5a50; }
+.conv-saisie { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: .35rem .6rem; align-items: end; margin: 0; }
+.conv-saisie > :is(label, .indication, div) { grid-column: 1 / -1; margin: 0; }
+.conv-saisie textarea { width: 100%; margin: 0; border-radius: 1.125rem; }
+.conv-saisie button { margin: 0; }
+.conv-gestes { display: flex; flex-wrap: wrap; gap: .25rem 1.25rem; align-items: center; margin: .5rem 0 1rem; font-size: .9rem; }
+.conv-gestes :is(form, details) { margin: 0; }
+.compte-perso .conv-gestes .conv-geste { min-height: 2.75rem; margin: 0; padding: 0; border: 0; background: none; color: var(--marque); font: inherit; text-decoration: underline; text-underline-offset: .2em; }
+.conv-autre { margin: 0; padding-top: 1rem; border-top: 1px solid var(--trait); text-align: center; }
+.conv-autre a { display: inline-flex; gap: .5rem; align-items: center; }
+.conv-aucune { display: grid; place-content: center; justify-items: center; min-height: 18rem; color: #3e5a50; }
+.messagerie-vide { display: grid; justify-items: center; gap: .5rem; padding: 3rem 1rem; text-align: center; }
+.messagerie-vide p { max-width: 26rem; margin: 0 0 .75rem; color: #3e5a50; }
+.messagerie-vide h2 { margin: .5rem 0 0; }
+.messagerie-vide-image { display: grid; place-items: center; width: 6rem; height: 6rem; border-radius: 50%; background: #fbf3df; color: var(--marque); }
+.messagerie-vide-image svg { width: 3rem; height: 3rem; }
+.messagerie-vide .bouton { display: inline-flex; gap: .55rem; align-items: center; padding: .7rem 1.2rem; color: var(--texte-sur-marque); background: var(--marque); text-decoration: none; }
+.compte-perso .menu-local a { position: relative; }
+.menu-nouveaux::after { content: attr(data-n); display: grid; place-items: center; min-width: 1.35rem; height: 1.35rem; padding-inline: .3rem; border-radius: 999px; background: #c63d17; color: #fff; font: 700 .75rem/1 var(--police-interface); }
+.compte-perso .menu-local .menu-nouveaux { margin-left: auto; align-self: center; }
+@media (min-width: 64rem) {
+    /* La liste reste à côté : le retour ne sert qu'au téléphone. */
+    .compte-perso.app main:has(.messagerie) .retour-a-traiter { display: none; }
+}
+@media (max-width: 63.99rem) {
+    .messagerie { grid-template-columns: minmax(0, 1fr); border: 0; border-radius: 0; }
+    .conv-liste { border: 0; }
+    .compte-perso main a.conv { padding-inline: 0; }
+    .messagerie-ouverte .conv-liste, .conv-aucune { display: none; }
+    .conv-fil { padding: 0; }
+    .compte-perso main .messagerie-titre-repli { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+    .compte-perso .menu-local .menu-nouveaux { position: absolute; top: .3rem; left: calc(50% + .35rem); margin: 0; }
+}
 @media (hover: hover) {
+    .compte-perso main a.conv:hover { background: #edf2e8; }
     .compte-perso .or-ligne:hover strong { text-decoration: underline; text-underline-offset: .2em; }
     .compte-perso .menu-local a:not([aria-current]):hover { background: #edf2e8; }
 }

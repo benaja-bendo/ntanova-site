@@ -89,9 +89,10 @@ test('la messagerie visiteur garde « Messages » actif, affiche un fil d’Aria
     $listeHtml = $this->actingAs($visiteur)->get(route('dialogue.index'))->assertOk()
         ->assertSee(route('mon-compte'))
         ->assertSee('pastille-etat', false)
-        ->assertSeeText('Clos')
-        ->assertSeeText('Question retirée')
         ->getContent();
+    // Les deux questions à la même école forment une seule conversation, qui les montre toutes deux.
+    expect(HTMLDocument::createFromString($listeHtml, LIBXML_NOERROR)->querySelectorAll('.conv-liste li')->length)->toBe(1);
+    $this->get(route('dialogue.lire', $filClos))->assertOk()->assertSeeText('Échange clos le')->assertSeeText('Question retirée le');
     $docListe = HTMLDocument::createFromString($listeHtml, LIBXML_NOERROR);
     expect($docListe->querySelectorAll('nav.menu-local [aria-current]')->length)->toBe(1)
         ->and(trim($docListe->querySelector('nav.menu-local [aria-current=page]')->textContent))->toBe('Messages');

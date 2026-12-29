@@ -1,4 +1,4 @@
-<x-mise-en-page titre="Poser une question à l’école" :retour="['adresse' => route('dialogue.index'), 'libelle' => 'Mes messages aux écoles']">
+<x-mise-en-page titre="Poser une question à l’école" :retour="['adresse' => route('dialogue.index'), 'libelle' => 'Messages']">
     <p class="contexte"><strong>{{ \App\Models\SchoolEnquiry::destination($site) }}</strong></p>
     @if (! empty($contexteSelection['label']))
         <p class="contexte">
