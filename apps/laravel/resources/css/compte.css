@@ -157,7 +157,7 @@
 .conv-rouvrir > summary::-webkit-details-marker { display: none; }
 .conv-rouvrir > summary svg { width: 1.1rem; height: 1.1rem; }
 .conv-rouvrir[open] > summary { display: none; }
-.conv-close .conv-rond { background: #e4e2da; }
+.conv-close .conv-rond, .conv-fil-clos .conv-tete .conv-rond { background: #e4e2da; }
 .conv-close .conv-haut strong, .conv-close .conv-apercu { color: #5f716a; }
 .conv-etat .pastille-etat svg { width: .85rem; height: .85rem; margin-right: .3rem; vertical-align: -.1rem; }
 .conv-aucune { display: grid; place-content: center; justify-items: center; background: #fbf8ef; color: #3e5a50; }
