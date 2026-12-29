@@ -37,5 +37,5 @@ test('rien ne survit au jour, à une autre connexion, ni à la déconnexion', ()
 test('le nombre d’élèves oubliés se lit avant d’enregistrer', () => {
     assert.equal(direRestent(29), '29 élèves restent à pointer.');
     assert.equal(direRestent(1), '1 élève reste à pointer.');
-    assert.equal(direRestent(0), 'Tous les élèves sont pointés.');
+    assert.equal(direRestent(0), 'Tous les choix sont faits. Enregistrez l’appel.');
 });

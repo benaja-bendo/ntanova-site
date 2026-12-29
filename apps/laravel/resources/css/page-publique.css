@@ -197,6 +197,10 @@
             linear-gradient(125deg, #073f33 0%, #0b5d4a 58%, #156d55 100%);
         overflow: hidden;
     }
+    .pp-couverture:has(.pp-couverture-vide) {
+        height: 8rem;
+        background: var(--pp-marque);
+    }
     .pp-couverture img {
         display: block;
         width: 100%;
@@ -497,6 +501,16 @@
         background: var(--pp-surface);
         color: var(--pp-encre);
         box-shadow: 0 12px 32px rgb(17 47 41 / 16%);
+        transform-origin: top right;
+    }
+    @media (prefers-reduced-motion: no-preference) {
+        .pp-menu-popover:is(:popover-open, .\:popover-open) {
+            animation: pp-popover-ouvrir .18s cubic-bezier(.22, 1, .36, 1) both;
+        }
+        @keyframes pp-popover-ouvrir {
+            from { opacity: 0; transform: translateY(-4px) scale(.97); }
+            to { opacity: 1; transform: none; }
+        }
     }
     @supports (position-anchor: --pp-menu-plus-btn) {
         #pp-menu-plus {
@@ -552,7 +566,7 @@
     }
 
     /* -----------------------------------------------------------------------
-     * 3. Barre d'onglets horizontale sticky (Modern Web Guidance `tabs`)
+     * 3. Barre d'onglets horizontale sticky (soulignement glissant & transitions directionnelles)
      * ----------------------------------------------------------------------- */
     .pp-onglets-barre {
         position: sticky;
@@ -560,16 +574,23 @@
         z-index: 10;
         max-width: 100%;
         overflow: hidden;
-        background: var(--pp-surface);
+        background: rgb(255 254 250 / 95%);
+        backdrop-filter: blur(8px);
         border: 1px solid var(--pp-trait);
         border-radius: 1rem;
         padding-inline: .45rem;
         box-shadow: 0 2px 10px rgb(17 47 41 / 4%);
+        transition: box-shadow .2s ease, border-color .2s ease;
+    }
+    .pp-onglets-barre.est-collee {
+        box-shadow: 0 8px 24px rgb(17 47 41 / 9%);
+        border-color: color-mix(in srgb, var(--pp-trait) 85%, var(--pp-marque));
     }
     .bandeau-intervention ~ main .pp-onglets-barre {
         top: 3.75rem;
     }
     .pp-tablist {
+        position: relative;
         display: flex;
         gap: .15rem;
         overflow-x: auto;
@@ -602,13 +623,14 @@
         margin: 0;
         padding: .5rem .72rem;
         border: 0;
-        border-radius: 0;
+        border-radius: .55rem .55rem 0 0;
         background: transparent;
         color: var(--pp-doux);
         font: 700 .895rem/1.2 var(--police-interface);
         white-space: nowrap;
         scroll-snap-align: start;
         cursor: pointer;
+        transition: color .16s ease, background-color .16s ease;
     }
     .pp-tab svg {
         width: 1.05rem;
@@ -618,13 +640,37 @@
     .pp-tab[aria-selected="true"] {
         color: var(--pp-marque);
         background: transparent;
+        anchor-name: --pp-tab-actif;
     }
-    /* Indicateur non-couleur uniquement : trait bas en border (WCAG 1.4.1 & forced colors) */
-    .pp-tab[aria-selected="true"]::after {
+    /* Indicateur glissant ancré à l'onglet actif (WCAG 1.4.1 & forced colors) */
+    .pp-tablist:has(.pp-tab[aria-selected="true"])::before {
         content: '';
         position: absolute;
-        inset: auto .5rem 0;
-        border-block-end: 3px solid var(--pp-or);
+        position-anchor: --pp-tab-actif;
+        inset-block-end: 0;
+        inset-inline-start: calc(anchor(self-start) + .5rem);
+        inset-inline-end: calc(anchor(self-end) + .5rem);
+        block-size: 3px;
+        border-radius: 3px 3px 0 0;
+        background: var(--pp-or);
+        pointer-events: none;
+    }
+    @media (forced-colors: active) {
+        .pp-tablist:has(.pp-tab[aria-selected="true"])::before { background: CanvasText; }
+    }
+    @media (prefers-reduced-motion: no-preference) {
+        .pp-tablist:has(.pp-tab[aria-selected="true"])::before {
+            transition: inset .26s cubic-bezier(.22, 1, .36, 1);
+        }
+    }
+    @supports not (position-anchor: --pp-tab-actif) {
+        .pp-tablist:has(.pp-tab[aria-selected="true"])::before { content: none; }
+        .pp-tab[aria-selected="true"]::after {
+            content: '';
+            position: absolute;
+            inset: auto .5rem 0;
+            border-block-end: 3px solid var(--pp-or);
+        }
     }
     .pp-tab-compteur {
         display: inline-grid;
@@ -637,24 +683,68 @@
         color: var(--pp-doux);
         font-size: .78rem;
         font-variant-numeric: tabular-nums;
+        transition: background-color .18s ease, color .18s ease;
     }
     .pp-tab[aria-selected="true"] .pp-tab-compteur {
         background: var(--pp-sauge);
         color: var(--pp-marque);
     }
     @media (hover: hover) {
-        .pp-tab:hover {
+        .pp-tab:not([aria-selected="true"]):hover {
+            background: color-mix(in srgb, var(--pp-papier) 75%, transparent);
+            color: var(--pp-marque);
+        }
+        .pp-tab[aria-selected="true"]:hover {
             background: transparent;
             color: var(--pp-marque);
         }
     }
 
-    /* Panneaux d'onglets : jamais de padding/bord sur le conteneur hidden=until-found */
+    /* Panneaux d'onglets : jamais de gap sur un conteneur contenant hidden="until-found" */
+    .pp-panneaux {
+        display: block;
+        min-width: 0;
+    }
+    .pp-panneaux > [role="tabpanel"]:not([hidden]) + [role="tabpanel"]:not([hidden]) {
+        margin-top: 1.75rem;
+    }
     [role="tabpanel"][hidden="until-found"] {
         content-visibility: hidden;
     }
     [role="tabpanel"][hidden]:not([hidden="until-found"]) {
         display: none;
+    }
+    @media (prefers-reduced-motion: no-preference) {
+        .pp-panneaux [role="tabpanel"][data-entree="avant"] > .pp-col {
+            animation: pp-entree-avant .26s cubic-bezier(.22, 1, .36, 1) both;
+        }
+        .pp-panneaux [role="tabpanel"][data-entree="arriere"] > .pp-col {
+            animation: pp-entree-arriere .26s cubic-bezier(.22, 1, .36, 1) both;
+        }
+        .pp-panneaux [role="tabpanel"][data-entree="tout"] > .pp-col {
+            animation: pp-entree-tout .24s cubic-bezier(.22, 1, .36, 1) both;
+        }
+        @keyframes pp-entree-avant {
+            from { opacity: 0; transform: translateX(14px); }
+            to { opacity: 1; transform: none; }
+        }
+        @keyframes pp-entree-arriere {
+            from { opacity: 0; transform: translateX(-14px); }
+            to { opacity: 1; transform: none; }
+        }
+        @keyframes pp-entree-tout {
+            from { opacity: 0; transform: translateY(8px); }
+            to { opacity: 1; transform: none; }
+        }
+    }
+    @media (prefers-reduced-motion: reduce) {
+        .pp-panneaux [role="tabpanel"][data-entree] > .pp-col {
+            animation: pp-entree-douce .12s ease-out both;
+        }
+        @keyframes pp-entree-douce {
+            from { opacity: 0; }
+            to { opacity: 1; }
+        }
     }
 
     /* -----------------------------------------------------------------------
@@ -1427,6 +1517,7 @@
 
     /* Responsive mobile */
     @media (max-width: 63.99rem) {
+        .pp-couverture:has(.pp-couverture-vide) { height: 6rem; }
         .pp-couverture {
             height: clamp(9.5rem, 28vw, 12.5rem);
         }
@@ -1481,6 +1572,9 @@
         .pp-grille-large {
             grid-template-columns: 1fr;
         }
+        .pp-hero-actions .pp-btn { padding-inline: .75rem; }
+        .pp-hero-actions .pp-btn-icone { margin-left: auto; }
+        .pp-hero-actions .pp-btn-icone + .pp-menu-popover { max-width: calc(100vw - 2rem); }
         .tete-dossier {
             grid-template-columns: auto minmax(0, 1fr);
             padding: 1rem;
@@ -1495,5 +1589,21 @@
         .bandeau-intervention ~ main .pp-onglets-barre {
             top: 0;
         }
+    }
+
+    /* Le nom et le lieu disposent de toute la largeur, y compris au zoom. */
+    @media (max-width: 34rem) {
+        .pp-hero-ligne .pp-identite { grid-column: 1 / -1; padding-top: 0; }
+        .pp-hero-ligne .pp-logo-bloc { width: 4rem; height: 4rem; }
+        .pp-hero .pp-couverture-btn {
+            max-width: calc(100% - 6.5rem);
+            white-space: normal;
+            line-height: 1.2;
+        }
+        .pp-hero .pp-sur-titre { font-size: .75rem; }
+        .pp-hero .pp-identite h1 { font-size: 1.375rem; overflow-wrap: anywhere; }
+        .pp-hero .pp-meta { font-size: .9rem; }
+        .pp-hero .pp-hero-actions .pp-btn { font-size: .875rem; padding-inline: .65rem; }
+        .pp-hero .pp-hero-actions .pp-btn > svg { display: none; }
     }
 }

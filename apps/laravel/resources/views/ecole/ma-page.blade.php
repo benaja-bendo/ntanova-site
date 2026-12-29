@@ -62,7 +62,7 @@
                         alt="{{ $couverture->alt_text ?: 'Photo de couverture de '.$ecole->name }}">
                 @else
                     <div class="pp-couverture-vide">
-                        <span>{{ $mandat ? 'Ajoutez une photo de façade ou de cour pour aider les familles à reconnaître votre établissement.' : 'Aucune photo de couverture pour cet établissement.' }}</span>
+                        @if ($mandat && ! $peutPhotos)<span>Aucune photo de couverture.</span>@endif
                     </div>
                 @endif
 
@@ -104,7 +104,7 @@
                     {{-- Identité & statuts --}}
                     <div class="pp-identite">
                         <p class="pp-sur-titre">
-                            {{ $mandat ? 'Gestion de la page publique' : 'Corriger la page · '.$ecole->name }}
+                            {{ $mandat ? 'Gestion de la page publique' : 'Corriger la page' }}
                         </p>
                         <h1 id="pp-titre-page">{{ $ecole->name }}</h1>
                         <p class="pp-meta">
@@ -114,13 +114,6 @@
                             @else
                                 <span class="pp-pill pp-pill-neutre">Pas encore en ligne</span>
                             @endif
-                            @if ($mandat)
-                                @if ($modeDirect)
-                                    <span class="pp-pill pp-pill-direct">Mise à jour directe</span>
-                                @else
-                                    <span class="pp-pill pp-pill-relecture"><x-public.icone nom="horloge"/>Relecture NTanova</span>
-                                @endif
-                            @endif
                         </p>
                     </div>
 
@@ -129,10 +122,10 @@
                         @if ($estPubliee)
                             <a class="pp-btn" href="{{ $site->adressePublique() }}/">
                                 <x-public.icone nom="oeil"/>
-                                <span>Voir la page en ligne</span>
+                                <span>Voir<span class="sr-only"> la page</span> en ligne</span>
                             </a>
                             <a class="pp-btn pp-btn-second" href="{{ $apercuUrl }}">
-                                <span>Aperçu famille</span>
+                                <span>Aperçu<span class="max-[23rem]:sr-only"> famille</span></span>
                             </a>
                         @elseif (! $mandat)
                             <a class="pp-btn" href="{{ Place::garder(route('admin.catalogue.publier.voir', $site)) }}">
@@ -149,7 +142,7 @@
                             @if ($peutIdentite)
                                 <button type="button" data-ouvrir-dialog="dialog-identite">
                                     <x-public.icone nom="crayon"/>
-                                    <span>Modifier l’identité rapidement</span>
+                                    <span>Modifier l’identité</span>
                                 </button>
                             @endif
                             @if ($mandat && $site->public_number)
@@ -193,8 +186,8 @@
                 <div class="pp-completude">
                     <div class="pp-jauge-bloc">
                         <div class="pp-jauge-tete">
-                            <span>Complétude de la page publique</span>
-                            <strong>{{ $completude['remplies'] }} sur {{ $completude['total'] }} rubriques · {{ $completude['pourcent'] }}&nbsp;%</strong>
+                            <span><span class="sr-only">Complétude de la page publique · </span>{{ $completude['remplies'] }} sur {{ $completude['total'] }} rubriques</span>
+                            <strong>{{ $completude['pourcent'] }}&nbsp;%</strong>
                         </div>
                         <div class="pp-jauge-piste" role="progressbar"
                             aria-valuenow="{{ $completude['pourcent'] }}" aria-valuemin="0" aria-valuemax="100"
@@ -205,13 +198,11 @@
 
                     @if ($mandat)
                         <p class="indication m-0">
-                            @if ($etatPage && $etatPage['ton'] === 'publie')
-                                <strong>{{ $etatPage['titre'] }}.</strong>
-                            @endif
                             @if ($modeDirect)
-                                Chaque modification enregistrée ici paraît tout de suite sur le site public.
+                                <strong>Mise à jour directe</strong> · Enregistrer publie vos modifications.
                             @else
-                                Chaque modification envoyée ici est relue par NTanova avant de paraître.
+                                @if (($etatPage['ton'] ?? null) === 'publie')<strong>{{ $etatPage['titre'] }}.</strong>@endif
+                                NTanova relit les changements avant publication.
                             @endif
                         </p>
                     @elseif ($blocageRepresentation)
@@ -219,7 +210,7 @@
                     @elseif ($ecoleConfirme)
                         <p class="indication m-0">L’école confirme chaque correction avant qu’elle paraisse.</p>
                     @else
-                        <p class="indication m-0">Choisis ce que tu veux corriger. Rien ne paraît sans une décision de NTanova.</p>
+                        <p class="indication m-0">NTanova décide de la publication des corrections.</p>
                     @endif
                 </div>
 
@@ -297,7 +288,7 @@
             <div class="pp-onglets-barre">
                 <div class="pp-tablist" role="tablist" aria-label="Rubriques de la page publique">
                     <button type="button" class="pp-tab" role="tab" id="tab-tout"
-                        aria-selected="true" aria-controls="panel-identite-et-lieu"
+                        aria-selected="true"
                         data-panel="tout" tabindex="0">
                         <x-public.icone nom="liste"/>
                         <span>Vue d’ensemble</span>
@@ -309,7 +300,7 @@
                             $rempliesGroupe = count(array_filter($lignesGroupe, fn (array $l): bool => $l['valeur'] !== null));
                         @endphp
                         <button type="button" class="pp-tab" role="tab" id="tab-{{ $slug }}"
-                            aria-selected="false" aria-controls="panel-{{ $slug }}"
+                            aria-selected="false"
                             data-panel="panel-{{ $slug }}" tabindex="-1">
                             <x-public.icone :nom="LignesDeMaPage::ICONES[$titreGroupe]"/>
                             <span>{{ $titresOnglets[$titreGroupe] ?? $titreGroupe }}</span>
@@ -320,7 +311,7 @@
             </div>
 
             {{-- Groupes de cartes de rubriques (zéro duplication DOM, filtrés par les onglets) --}}
-            <div class="pp-col mt-4">
+            <div class="pp-panneaux mt-4">
                 @foreach ($groupes as $titreGroupe => $lignes)
                     @php
                         $slug = Str::slug($titreGroupe);
@@ -430,7 +421,7 @@
         @if ($retirable)
             <section class="pp-carte retrait-urgent" aria-labelledby="titre-retrait-urgent">
                 <h2 id="titre-retrait-urgent" class="m-0">Demander un retrait urgent</h2>
-                <p class="m-0">Un visage reconnaissable, un numéro qui n’est plus à l’école : les familles ne le voient plus dès l’envoi.</p>
+                <p class="m-0">La photo ou le numéro disparaît de la page dès l’envoi.</p>
                 @if (filled($telephoneRetirable))
                     <details id="retrait-numero" @if ($retraitOuvert === 'telephone') open @endif>
                         <summary>Retirer le numéro {{ TelephoneCongo::lisible($telephoneRetirable) ?? $telephoneRetirable }}</summary>

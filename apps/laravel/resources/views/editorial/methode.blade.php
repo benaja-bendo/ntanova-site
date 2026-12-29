@@ -7,18 +7,18 @@
             <div>
                 <p class="ed-kicker">Notre méthode</p>
                 <h1 id="titre-methode">D’où viennent les informations d’une fiche&nbsp;?</h1>
-                <p>Un passage devant une école indique qu’elle y était visible ce jour-là. Pour connaître les places disponibles aujourd’hui, il faut joindre sa direction.</p>
+                <p>Une visite confirme une adresse à une date donnée. Pour les places disponibles, contactez l’école.</p>
                 <div class="actions">
-                    <a class="bouton" href="#m-mentions">Comprendre les pastilles</a>
+                    <a class="bouton" href="#m-mentions">Comprendre les mentions</a>
                     <a class="lien-icone" href="#m-corriger">Faire corriger une fiche</a>
                 </div>
             </div>
-            <img src="/dessins/methode-relais.svg" alt="" width="370" height="270">
+            <img class="papier-mention" src="/build/assets/papillon.webp" alt="" width="390" height="260">
         </header>
         <nav class="ed-liens" aria-label="Dans cette page">
             <div class="cadre">
                 <a href="#m-entrees">Les sources</a>
-                <a href="#m-mentions">Les pastilles</a>
+                <a href="#m-mentions">Les mentions</a>
                 <a href="#m-champs">Les informations</a>
                 <a href="#m-photos">Les photos</a>
                 <a href="#m-frais">Les frais</a>
@@ -28,27 +28,31 @@
 
         <div class="ed-bande">
             <section id="m-entrees" class="cadre ed-section">
-                <h2 id="titre-entrees">Trois points d’entrée, une relecture</h2>
-                <p>Un relais passe sur place, l’école se déclare ou l’équipe réunit des renseignements, parfois à la suite d’un signalement. Ces démarches peuvent commencer partout au Congo-Brazzaville.</p>
-                <p>NTanova cherche les doublons, vérifie les sources et distingue les sites d’un même établissement. L’équipe décide ensuite de ce qui peut paraître. Certaines fiches restent en attente.</p>
+                <h2 id="titre-entrees">Qui fournit les informations ?</h2>
+                <p>Les informations viennent des relais, des établissements et des recherches de NTanova au Congo-Brazzaville.</p>
+                <p>Chaque adresse a sa propre page. NTanova vérifie les sources et recherche les doublons.</p>
             </section>
         </div>
 
         <section id="m-mentions" class="cadre ed-section">
-            <h2 id="mentions">Les quatre niveaux d’une page</h2>
-            <p>Chaque page porte une seule pastille : le niveau le plus haut que l’école a atteint.</p>
-            <div class="ed-domaines">
-                @foreach(['ajoutee' => NiveauPage::Ajoutee, 'terrain' => NiveauPage::Vue, 'ecole' => NiveauPage::Verifiee, 'direction' => NiveauPage::Tenue] as $dessin => $niveau)
-                    <article class="panneau">
-                        <img src="/dessins/mention-{{ $dessin }}.svg" alt="" width="68" height="68" loading="lazy">
-                        <h3>Niveau {{ $niveau->rang() }} <x-niveau :niveau="$niveau"/></h3>
-                        <p>{{ $niveau->explication() }}</p>
+            <h2 id="mentions">Qui tient la page ?</h2>
+            <div class="mentions-illustrees">
+                @foreach(NiveauPage::cases() as $niveau)
+                    <article>
+                        <span class="gravure gravure-{{ $niveau->value }}" aria-hidden="true"></span>
+                        <div>
+                            <h3><x-niveau :niveau="$niveau"/></h3>
+                            <p>{{ $niveau->explication() }}</p>
+                        </div>
                     </article>
                 @endforeach
             </div>
-            <p>Il existe une autre pastille de niveau 1, « {{ NiveauPage::Declaree->libelle() }} ». {{ NiveauPage::Declaree->explication() }}</p>
-            <p>Quand l’école change elle-même une information, sa pastille reste. Quand NTanova ajoute ou modifie quelque chose sans son accord, la pastille redescend jusqu’à ce que l’école confirme. Cacher un numéro ou retirer une photo ne la change pas.</p>
-            <p>La date d’une visite reste écrite à part : l’accord d’une école ne remplace jamais une visite. Une pastille ne juge pas la qualité des cours, ne s’achète pas et ne vaut pas un agrément. <a href="{{ route('donnees') }}/#mentions">Voir les chiffres de l’annuaire</a>.</p>
+            <p>La date de visite reste distincte de la confirmation. Aucune mention ne s’achète ni ne vaut un agrément ou une note.</p>
+            <details>
+                <summary>Quand la mention change-t-elle ?</summary>
+                <p>L’école conserve sa mention lorsqu’elle modifie sa page. Si NTanova change une information sans son accord, elle doit confirmer de nouveau. Un retrait de photo ou de numéro ne change pas la mention.</p>
+                <a href="{{ route('donnees') }}/#mentions">Voir les chiffres de l’annuaire</a>
+            </details>
         </section>
 
         <div class="cadre ed-article">

@@ -7,11 +7,11 @@
         @if ($candidat)
             <p class="mt-0">
                 <strong>Prévisualisation {{ $candidat->assistee() ? 'de la correction préparée par NTanova' : 'de votre modification' }} (brouillon privé, non partageable)</strong> —
-                Simulation de « {{ ContenuRubrique::resume($candidat) }} » avant diffusion. La page publique reste inchangée tant que NTanova n’a pas validé et publié.
+                « {{ ContenuRubrique::resume($candidat) }} ». La page publique reste inchangée avant validation et publication par NTanova.
             </p>
         @else
             <p class="mt-0">
-                <strong>Aperçu famille</strong> — Rendu fidèle de la page publique (nº {{ $numero ?: 'brouillon' }}, révision v{{ $site->page_version }}), incluant les formations, groupes, créneaux, états complets et frais publiés.
+                {{ $estPubliee ? 'Page en ligne' : 'Brouillon' }} @if($numero) nº {{ $numero }} @endif · révision v{{ $site->page_version }}
             </p>
         @endif
         <p class="mb-0">

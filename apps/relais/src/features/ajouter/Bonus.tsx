@@ -76,10 +76,7 @@ export function Bonus({ fiche, modifier }: { fiche: FicheLocale; modifier: Modif
             titre="Ce que vous avez vu"
             libelleAide="Aide : ce que vous avez vu"
             aide={
-              <p>
-                Touchez ce que vous avez vu de vos yeux. Ce que vous n’avez pas vu,
-                laissez-le&nbsp;: ce n’est pas «&nbsp;absent&nbsp;».
-              </p>
+              <p>Cochez uniquement ce que vous voyez. Une case vide signifie « non observé ».</p>
             }
           />
           <Choix

@@ -30,8 +30,8 @@
         @endif
         <h2>Corriger la liste</h2>
     @else
-        <p>Collez les adresses de votre personnel. Chaque personne reçoit une invitation à son nom et a {{ SchoolInvitation::VALIDITE_EN_JOURS }} jours pour l’accepter, avec cette adresse.</p>
-        <p>Au début, chacune pourra seulement lire la page et ses demandes en cours, sans rien changer. Pour confier davantage à quelqu’un, <a href="{{ AdressesEcole::invitations($mandat) }}">invitez cette personne seule</a> et choisissez ce que vous lui confiez.</p>
+        <p>Chaque invitation vaut {{ SchoolInvitation::VALIDITE_EN_JOURS }} jours, uniquement pour l’adresse indiquée.</p>
+        <p>Chacun pourra lire la page et ses demandes en cours, sans rien changer. Pour accorder d’autres droits, <a href="{{ AdressesEcole::invitations($mandat) }}">invitez cette personne seule</a>.</p>
     @endif
     <form method="POST" action="{{ AdressesEcole::invitationsPlusieurs($mandat, 'verifier') }}">
         @csrf

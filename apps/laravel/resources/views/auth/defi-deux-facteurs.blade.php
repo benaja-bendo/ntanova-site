@@ -1,4 +1,4 @@
-<x-acces titre="Double vérification" intro="Votre mot de passe est bon. Il reste un code à donner." :saisie="false">
+<x-acces titre="Double vérification" intro="Ouvrez votre application d’authentification et saisissez le code affiché." :saisie="false">
     <form method="POST" action="{{ route('two-factor.login.store') }}" data-sans-garde>
         @csrf
         <x-acces.champ nom="code" libelle="Code de l’application d’authentification" :required="false" inputmode="numeric" autocomplete="one-time-code" autofocus/>
@@ -7,7 +7,7 @@
         <button type="submit" class="bouton">Valider</button>
     </form>
     <details @if($errors->has('recovery_code')) open @endif>
-        <summary>Je n’ai plus mon téléphone</summary>
+        <summary>Utiliser un code de secours</summary>
         <form method="POST" action="{{ route('two-factor.login.store') }}" data-sans-garde>
             @csrf
             <x-acces.champ nom="recovery_code" libelle="Code de secours" :required="false" autocomplete="off" autocapitalize="none" spellcheck="false"/>

@@ -21,6 +21,9 @@
         4 => ['Vous ouvrez la page de l’école', 'Votre accès commence à ce moment-là, pas avant.'],
     ];
 @endphp
+@if (! $ouvert && $invitation?->isPending())
+    <x-ui.bouton href="{{ route('mon-compte') }}#invitations">Voir mon invitation</x-ui.bouton>
+@endif
 @if ($etape)
     <p><strong>Étape {{ $etape }} sur 4</strong></p>
     <ol class="etapes-demande">
@@ -34,13 +37,11 @@
 @endif
 @if ($ouvert)
     <x-ui.bouton href="{{ AdressesEcole::espace($acces) }}">Ouvrir mon école</x-ui.bouton>
-@elseif ($invitation?->isPending())
-    <x-ui.bouton href="{{ route('mon-compte') }}#invitations">Voir mon invitation</x-ui.bouton>
 @elseif ($actif)
     <p>L’espace de cette école est fermé pour le moment. Votre rôle est gardé. <a href="{{ route('aide.index') }}">Demander de l’aide</a></p>
 @elseif ($acces)
     <p>Accès · {{ $acces->etatLisible() }}. Cette demande ne vous ouvre plus cette école.</p>
-@elseif ($invitation)
+@elseif ($invitation && ! $invitation->isPending())
     <p>Invitation · {{ $invitation->effectiveStatus()->libelle() }}. Aucun accès n’a été ouvert par cette demande.</p>
 @endif
 @if (! $etape && ! $actif && ! $acces?->starts_at?->isFuture() && $item->campus->publication === Publication::Publiee && $item->campus->public_number && $item->campus->institution && ! $item->campus->trashed())

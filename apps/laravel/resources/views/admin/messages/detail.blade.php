@@ -61,7 +61,7 @@
                     @include('admin.ecoles-proches', ['ecole' => null, 'corriger' => true])
                     <button>Continuer</button>
                 @else
-                    <p>Aucune école connue ne ressemble à celle-ci. La création s’ouvre déjà remplie : rien ne paraît sans ta relecture.</p>
+                    <p>Aucune école similaire. Vérifie le formulaire prérempli avant publication.</p>
                     <button>Créer cette école</button>
                 @endif
             </form>

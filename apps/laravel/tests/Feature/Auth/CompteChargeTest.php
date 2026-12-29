@@ -46,7 +46,7 @@ test('trois réponses, trois écoles et trois démarches au plus, avec le chemin
     }
     $page = $this->actingAs($this->personne)->get(route('mon-compte'))->assertOk()
         // La seule non lue passe devant, même plus ancienne.
-        ->assertSeeTextInOrder(['Nouvelle réponse · École réponse 5', 'Réponse · École réponse 1', 'Réponse · École réponse 2', 'Voir les 5 réponses', 'Signalement d’école à compléter', 'Mes informations'])
+        ->assertSeeTextInOrder(['Nouvelle réponse · École réponse 5', 'Réponse · École réponse 1', 'Réponse · École réponse 2', 'Voir les 5 réponses', 'Signalement d’école à compléter', 'Mes espaces'])
         ->assertDontSeeText('École réponse 3')->assertSeeText('Voir mes 5 écoles')->assertSeeText('Voir toutes mes demandes');
     $doc = HTMLDocument::createFromString($page->getContent(), LIBXML_NOERROR);
     expect($doc->querySelectorAll('#espaces .choix')->length)->toBe(3)

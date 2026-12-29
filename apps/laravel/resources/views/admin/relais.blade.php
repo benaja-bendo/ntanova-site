@@ -2,6 +2,9 @@
 @use('App\Support\Demandes\Place')
 @use('App\Support\Enseignement')
 <x-mise-en-page titre="Relais" :retour="Place::versATraiter()">
+    @if ($decider && $acces && $du['relais'] > 0)
+        <p><a class="lien-compte" href="#a-payer">À payer · {{ FraisPublics::argent($du['reste']) }}</a></p>
+    @endif
     @if ($acces)
         <h2 id="candidatures">Candidatures à décider</h2>
         @forelse ($candidatures as $demande)
@@ -31,7 +34,7 @@
                 @endif
             </article>
         @empty
-            <x-ui.vide>Aucune candidature à décider.</x-ui.vide>
+            <x-ui.vide>Aucune candidature en attente.</x-ui.vide>
         @endforelse
         {{ $candidatures->links() }}
     @endif
@@ -40,7 +43,7 @@
     @if ($decider)
         <h2 id="a-payer">À payer</h2>
         @if ($du['relais'] === 0)
-            <x-ui.vide>Rien à verser : chaque relais a reçu ce qu’il a gagné.</x-ui.vide>
+            <x-ui.vide>Aucun paiement en attente.</x-ui.vide>
         @else
             <p>Il reste <strong>{{ FraisPublics::argent($du['reste']) }}</strong> à verser à {{ Enseignement::nombre($du['relais'], 'relais', 'relais') }}. L’argent part de ton téléphone, jamais de NTanova.</p>
             @include('admin.relais-lignes', ['lignes' => $aPayer])

@@ -69,12 +69,15 @@ function reglageOuvert(TestResponse $page): array
     return array_values(array_map(fn ($bloc) => $bloc->id, array_filter($blocs, fn ($bloc) => $bloc->hasAttribute('open'))));
 }
 
-test('la sécurité montre trois réglages fermés, avec les règles du mot de passe avant toute erreur', function () {
+test('le profil sépare identité et sécurité, sans formulaire ouvert et avec la règle du mot de passe avant toute erreur', function () {
     $page = $this->actingAs(User::factory()->create())->get(route('mon-compte.profil'));
 
     expect(reglageOuvert($page))->toBe([]);
-    $page->assertSeeText('Changer mon nom')->assertSeeText('Changer mon adresse e-mail')
-        ->assertSeeText('Changer mon mot de passe')->assertSeeText('Au moins 8 caractères.');
+    $page->assertSeeTextInOrder(['Informations générales', 'Nom', 'Adresse e-mail', 'Sécurité', 'Mot de passe', 'Double vérification', 'Désactivée', 'Autres appareils', 'Fermer mon compte'])
+        ->assertSeeText('Au moins 8 caractères.');
+    $doc = HTMLDocument::createFromString($page->getContent(), LIBXML_NOERROR);
+    expect($doc->querySelectorAll('main details[open]'))->toHaveCount(0)
+        ->and($doc->querySelector('#reglage-sessions summary')->textContent)->toContain('Autres appareils');
 });
 
 test('le nom change partout, sans mot de passe', function () {
@@ -336,4 +339,28 @@ test('le journal garde chaque geste sans nom, adresse ni mot de passe', function
     expect($lignes->pluck('event')->all())->toBe(['nom_change', 'adresse_demandee', 'adresse_changee', 'mot_de_passe_change'])
         ->and($lignes->pluck('causer_id')->unique()->all())->toBe([$compte->id])
         ->and($lignes->toJson())->not->toContain('example.test', 'Nom Nouveau', 'une-autre-phrase');
+});
+
+test('une double vérification active indique son état et ouvre les codes uniquement au retour de leur création', function () {
+    $compte = User::factory()->withTwoFactor()->create();
+    $code = $compte->recoveryCodes()[0];
+    $url = route('mon-compte.profil');
+    $page = $this->actingAs($compte)->get($url)->assertOk()->assertDontSee($code);
+    $doc = HTMLDocument::createFromString($page->getContent(), LIBXML_NOERROR);
+    expect($doc->querySelector('#reglage-double summary')->textContent)->toContain('Activée')
+        ->and($doc->querySelector('#reglage-double[open]'))->toBeNull();
+
+    $creation = $this->withSession(['status' => 'recovery-codes-generated'])->get($url)->assertOk()->assertSee($code);
+    $doc = HTMLDocument::createFromString($creation->getContent(), LIBXML_NOERROR);
+    expect($doc->querySelector('#reglage-double[open] .co-codes'))->not->toBeNull();
+});
+
+test('la fermeture des autres sessions garde son erreur visible sans réafficher le mot de passe', function () {
+    $url = route('mon-compte.profil');
+    $page = $this->actingAs(User::factory()->create())->from($url)->followingRedirects()
+        ->post(route('mon-compte.sessions.fermer'), ['mot_de_passe_sessions' => 'secret-fictif-incorrect'])
+        ->assertOk()->assertDontSee('secret-fictif-incorrect');
+    $doc = HTMLDocument::createFromString($page->getContent(), LIBXML_NOERROR);
+    expect($doc->querySelectorAll('main [role="alert"]'))->toHaveCount(1)
+        ->and($doc->querySelector('#reglage-sessions[open] .erreur[autofocus]'))->not->toBeNull();
 });

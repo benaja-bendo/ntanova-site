@@ -1,5 +1,5 @@
 <x-mise-en-page titre="Devenir relais">
-    <p>Un relais relève des écoles au Congo-Brazzaville. NTanova examine chaque relevé avant toute publication.</p>
+    <p>Recensez les écoles au Congo-Brazzaville. NTanova vérifie chaque relevé avant publication.</p>
     @if ($actif)
         <x-ui.ligne href="{{ route('relais') }}">Espace relais</x-ui.ligne>
     @else
@@ -8,7 +8,7 @@
                 <h2>{{ \App\Models\RelayApplication::ETATS[$demande->status] }}</h2>
                 @if ($demande->answer)<p>{{ $demande->answer }}</p>@endif
                 @if ($demande->status === 'attente')
-                    <p>NTanova doit encore examiner votre demande. Vous pouvez la retirer ici.</p>
+                    <p>NTanova doit examiner votre demande.</p>
                     <form method="post" action="{{ route('candidature.retirer',$demande) }}">
                         @csrf
                         <input type="hidden" name="revision" value="{{ $demande->revision }}">

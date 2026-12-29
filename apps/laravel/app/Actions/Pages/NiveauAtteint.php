@@ -27,7 +27,7 @@ final readonly class NiveauAtteint
     {
         return match ($this->niveau) {
             NiveauPage::Tenue => 'page confirmée le '.Enseignement::date($this->oui?->confirmed_at),
-            NiveauPage::Verifiee => 'l’école a dit oui à sa page le '.Enseignement::date($this->oui?->confirmed_at),
+            NiveauPage::Verifiee => 'page confirmée le '.Enseignement::date($this->oui?->confirmed_at),
             NiveauPage::Vue => 'le '.Enseignement::date($this->visite),
             NiveauPage::Ajoutee, NiveauPage::Declaree => 'sans visite sur place',
         };

@@ -3,9 +3,7 @@
 
     @if ($ecoles->isNotEmpty())
         @if ($ecoles->count() > 1)
-            <p class="indication">Vous avez accès à {{ $ecoles->count() }} écoles. Choisissez celle que vous souhaitez ouvrir.</p>
-        @else
-            <p class="indication">Sélectionnez l’établissement que vous souhaitez ouvrir.</p>
+            <p class="indication">Vous avez accès à {{ $ecoles->count() }} écoles.</p>
         @endif
         <div class="places">
             @foreach($ecoles as $ecole)
@@ -27,15 +25,17 @@
     @else
         <section class="dossier" aria-labelledby="titre-aucun-etab">
             <h2 id="titre-aucun-etab" class="mt-0">Aucun établissement rattaché à ce compte</h2>
-            <p class="indication">Pour gérer une école sur NTanova, acceptez une invitation de votre direction ou demandez l’accès officiel pour votre établissement.</p>
             <div class="places">
-                <x-ui.place :href="route('mon-compte').'#invitations'" nom="J’ai reçu une invitation" detail="Consulter et accepter mes invitations en attente" icone="message"/>
-                <x-ui.place :href="route('representation.index')" nom="Revendiquer mon établissement" detail="Demander un accès officiel de direction ou de promotion" icone="ecole"/>
+                <x-ui.place :href="route('mon-compte').'#invitations'" nom="J’ai reçu une invitation" detail="Retrouver l’invitation dans mon compte" icone="message"/>
+                <x-ui.place :href="route('representation.index')" nom="Représenter une école" detail="Pour la direction ou le promoteur" icone="ecole"/>
                 @if(\App\Support\ServicesScolaires::actif())
-                    <x-ui.place :href="route('scolarite.demandes')" nom="Rejoindre une école" detail="Demander un rattachement scolaire" icone="equipe"/>
+                    <x-ui.place :href="route('scolarite.demandes')" nom="Rejoindre une école" detail="Retrouver mon inscription en tant qu’élève ou étudiant" icone="equipe"/>
+                @endif
+                @if (\App\Support\ServicesScolaires::actif('famille'))
+                    <x-ui.place :href="route('famille.demandes')" nom="Suivre la scolarité de mon enfant" icone="livre"/>
                 @endif
             </div>
-            <p class="mb-0"><a class="lien-compte" href="{{ route('annuaire') }}/">Consulter l’annuaire public →</a></p>
+            <p class="mb-0"><a class="lien-compte" href="{{ route('annuaire') }}/">Annuaire public →</a></p>
         </section>
     @endif
 </x-mise-en-page>

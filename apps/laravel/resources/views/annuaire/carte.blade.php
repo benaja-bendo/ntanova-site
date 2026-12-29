@@ -3,7 +3,7 @@
 @php($tuiles = CarteController::urlTuiles())
 <section class="exploration" data-exploration data-source="/carte/ecoles.geojson?{{ Arr::query(Arr::except($criteres->valeurs,['page','ecole'])) }}" data-ecole="{{ $criteres->valeur('ecole') }}" aria-label="Explorer les résultats">
     <noscript>Activez JavaScript pour la carte et les distances. Toutes les fiches sont accessibles dans la liste.</noscript>
-    @foreach(NiveauPage::cases() as $niveau)<template data-pastille="{{ $niveau->value }}"><x-niveau :niveau="$niveau"/></template>@endforeach
+    @foreach(NiveauPage::cases() as $niveau)<template data-pastille="{{ $niveau->value }}"><x-niveau :niveau="$niveau" compact/></template>@endforeach
     @foreach(['ecole','superieur','metier','neutre'] as $type)<template data-embleme="{{ $type }}"><x-public.embleme :type="$type"/></template>@endforeach
     @foreach(['fermer','liste','fleche'] as $picto)<template data-trace="{{ $picto }}"><x-public.icone :nom="$picto"/></template>@endforeach
     <p role="status" class="an-bilan" data-info></p>
@@ -23,7 +23,7 @@
             <a class="bouton secondaire" data-zone href="{{ $criteres->affiner(['cadre'=>null]) }}" hidden><x-public.icone nom="recherche"/>Chercher ici</a>
             <button type="button" class="lien-icone" data-recentrer hidden>Recentrer</button>
         </div>
-        <p class="note">Vert · relevé sur place. Ocre · repère approximatif, entrée à confirmer. Jaune · plusieurs sites. <a href="https://www.openstreetmap.org/copyright" rel="noreferrer">© les contributeurs d’OpenStreetMap</a></p>
+        <p class="note legende-carte">Vert · relevé sur place. Ocre · entrée à confirmer. Jaune · plusieurs sites. <a href="https://www.openstreetmap.org/copyright" rel="noreferrer">© les contributeurs d’OpenStreetMap</a></p>
     @endif
     <div class="actions" data-localisation hidden>
         <button type="button" class="bouton secondaire" data-gps><x-public.icone nom="position"/>Utiliser ma position</button>

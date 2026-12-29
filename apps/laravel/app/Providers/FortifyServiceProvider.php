@@ -73,7 +73,9 @@ class FortifyServiceProvider extends ServiceProvider
         // Ces pages rappellent la question en cours, quand c'est elle qui demande un compte.
         Fortify::loginView(fn (Request $request) => view('auth.connexion', $this->reprise($request)));
         Fortify::registerView(fn (Request $request) => view('auth.inscription', $this->reprise($request)));
-        Fortify::requestPasswordResetLinkView('auth.mot-de-passe-oublie');
+        Fortify::requestPasswordResetLinkView(fn (Request $request) => view('auth.mot-de-passe-oublie', [
+            'espaceEcole' => $this->vientDeLEspaceEcole($request),
+        ]));
         Fortify::resetPasswordView('auth.reinitialisation');
         Fortify::verifyEmailView(function (Request $request) {
             $questions = app(QuestionEnAttente::class);

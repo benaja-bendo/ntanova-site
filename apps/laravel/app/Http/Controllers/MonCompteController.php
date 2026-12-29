@@ -29,7 +29,7 @@ class MonCompteController extends Controller
     {
         $compte = $request->user();
         $reponses = SchoolEnquiry::query()->parAuteur($compte)->avecReponseEnAttente();
-        $ecoles = $acces->etablissements($acces->fonctions($compte, adresses: false));
+        $fonctions = $acces->fonctions($compte, adresses: false);
 
         return view('mon-compte', [
             'personne' => PersonneConnectee::de($compte),
@@ -39,7 +39,8 @@ class MonCompteController extends Controller
             // Les non lues d'abord, puis la plus récente ; les autres se lisent dans « Mes messages aux écoles ».
             'reponses' => $reponses->with('messages')->nonLuesParVisiteurDAbord()->orderByDesc('updated_at')->orderByDesc('id')->limit(self::APERCU)->get(),
             'attentes' => SchoolEnquiry::query()->parAuteur($compte)->aTraiterParEcole()->count(),
-            'ecoles' => $ecoles,
+            'ecoles' => $acces->etablissements($fonctions),
+            'fonctions' => $fonctions,
             'fermees' => $acces->fermees($compte),
             'titresEnAttente' => SchoolOwnership::query()->where('user_id', $compte->id)->whereNull('accepted_at')->whereNull('revoked_at')
                 ->whereHas('institution')->with(['institution', 'campus'])->get(),

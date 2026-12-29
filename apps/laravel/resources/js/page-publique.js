@@ -6,15 +6,53 @@
  */
 
 const initTabs = () => {
+    const preferenceReduite = window.matchMedia('(prefers-reduced-motion: reduce)');
+
     for (const root of document.querySelectorAll('[data-pp-tabs]')) {
+        const barre = root.querySelector('.pp-onglets-barre');
         const tablist = root.querySelector('[role="tablist"]');
         const tabs = [...root.querySelectorAll('[role="tab"]')];
         const panels = [...root.querySelectorAll('[role="tabpanel"]')];
         if (!tablist || tabs.length === 0) continue;
 
-        const select = (tab, { focus = false, updateHash = false } = {}) => {
+        let activeIndex = Math.max(0, tabs.findIndex((t) => t.getAttribute('aria-selected') === 'true'));
+
+        const centrerOnglet = (tab) => {
+            if (tablist.scrollWidth <= tablist.clientWidth + 1) return;
+            const rListe = tablist.getBoundingClientRect();
+            const rTab = tab.getBoundingClientRect();
+            const marge = 36;
+            let cible = null;
+            if (rTab.left < rListe.left + marge) {
+                cible = tablist.scrollLeft - (rListe.left + marge - rTab.left);
+            } else if (rTab.right > rListe.right - marge) {
+                cible = tablist.scrollLeft + (rTab.right - (rListe.right - marge));
+            }
+            if (cible !== null) {
+                tablist.scrollTo({
+                    left: Math.max(0, cible),
+                    behavior: preferenceReduite.matches ? 'auto' : 'smooth',
+                });
+            }
+        };
+
+        const animerPanneau = (panel, direction) => {
+            panel.removeAttribute('data-entree');
+            void panel.offsetWidth;
+            panel.setAttribute('data-entree', direction);
+            const cible = panel.querySelector(':scope > .pp-col') ?? panel;
+            cible.addEventListener('animationend', () => panel.removeAttribute('data-entree'), { once: true });
+        };
+
+        const select = (tab, { focus = false, updateHash = false, animate = true, alignScroll = false } = {}) => {
+            const nextIndex = tabs.indexOf(tab);
+            if (nextIndex === -1) return;
             const targetId = tab.dataset.panel;
             const showAll = targetId === 'tout';
+            const sameTab = nextIndex === activeIndex;
+            const direction = showAll ? 'tout' : (nextIndex >= activeIndex ? 'avant' : 'arriere');
+            activeIndex = nextIndex;
+
             for (const t of tabs) {
                 const active = t === tab;
                 t.setAttribute('aria-selected', active ? 'true' : 'false');
@@ -24,14 +62,32 @@ const initTabs = () => {
                 const active = showAll || p.id === targetId;
                 if (active) {
                     p.removeAttribute('hidden');
+                    if (animate && !sameTab) {
+                        animerPanneau(p, direction);
+                    }
                 } else {
+                    p.removeAttribute('data-entree');
                     p.setAttribute('hidden', 'until-found');
                 }
             }
             if (focus) {
                 tab.focus();
             }
-            tab.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+            centrerOnglet(tab);
+
+            // Si la barre d'onglets était épinglée en haut, ramener doucement le contenu sous la barre.
+            if (alignScroll && !sameTab && barre) {
+                const decalageSticky = parseFloat(getComputedStyle(barre).top) || 0;
+                const hautRacine = root.getBoundingClientRect().top;
+                if (hautRacine < decalageSticky - 6) {
+                    const cibleY = Math.max(0, window.scrollY + hautRacine - decalageSticky - 8);
+                    window.scrollTo({
+                        top: cibleY,
+                        behavior: preferenceReduite.matches ? 'auto' : 'smooth',
+                    });
+                }
+            }
+
             if (updateHash && targetId) {
                 if (showAll) {
                     history.replaceState(null, '', window.location.pathname + window.location.search);
@@ -42,7 +98,7 @@ const initTabs = () => {
         };
 
         for (const tab of tabs) {
-            tab.addEventListener('click', () => select(tab, { updateHash: true }));
+            tab.addEventListener('click', () => select(tab, { updateHash: true, animate: true, alignScroll: true }));
         }
 
         tablist.addEventListener('keydown', (e) => {
@@ -56,22 +112,37 @@ const initTabs = () => {
             else return;
 
             e.preventDefault();
-            select(tabs[next], { focus: true, updateHash: true });
+            select(tabs[next], { focus: true, updateHash: true, animate: true, alignScroll: true });
         });
 
         // Synchroniser la sélection quand la recherche native du navigateur (Ctrl+F) révèle un panneau caché.
         for (const panel of panels) {
             panel.addEventListener('beforematch', () => {
                 const owner = tabs.find((t) => t.dataset.panel === panel.id);
-                if (owner) select(owner);
+                if (owner) select(owner, { animate: false });
             });
+        }
+
+        // Ombre discrète quand la barre d'onglets s'épingle au défilement.
+        if (barre) {
+            let frame = 0;
+            const majOmbre = () => {
+                frame = 0;
+                const topSticky = parseFloat(getComputedStyle(barre).top) || 0;
+                barre.classList.toggle('est-collee', barre.getBoundingClientRect().top <= topSticky + 1);
+            };
+            const planifier = () => {
+                if (!frame) frame = window.requestAnimationFrame(majOmbre);
+            };
+            window.addEventListener('scroll', planifier, { passive: true });
+            majOmbre();
         }
 
         // Restaurer l'onglet ciblé dans l'URL si présent.
         const hash = window.location.hash.slice(1);
         if (hash) {
             const matching = tabs.find((t) => t.dataset.panel === hash);
-            if (matching) select(matching);
+            if (matching) select(matching, { animate: false });
         }
     }
 };

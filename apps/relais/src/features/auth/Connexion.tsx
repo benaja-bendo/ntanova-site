@@ -357,10 +357,7 @@ export function PremiereConnexionHorsLigne() {
     <div className="ecran">
       <main className="flex flex-1 flex-col justify-center gap-5 px-6 py-10 [&_h1]:m-0 [&_h1]:font-serif [&_h1]:text-[28px] [&_h1]:leading-tight [&_p]:m-0">
         <h1>Pas de réseau</h1>
-        <p>
-          La première ouverture demande du réseau, pour charger votre secteur et les écoles déjà
-          connues. Ensuite, le relevé marche hors ligne.
-        </p>
+        <p>Connectez-vous une première fois en ligne. Ensuite, la saisie fonctionne hors ligne.</p>
         <button
           type="button"
           className={classeBouton({ size: 'lg', className: 'w-full' })}

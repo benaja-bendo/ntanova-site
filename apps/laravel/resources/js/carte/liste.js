@@ -23,18 +23,22 @@ function logo(adresse) {
 export function ligneEcole({ properties: p, distance }, gestes = []) {
     const nom = element('a', p.nom);
     nom.href = p.lien;
-    const corps = element('div', [element('h3', nom)], 'ligne-corps');
+    const titre = element('div', element('h3', nom), 'nom-resultat');
+    const corps = element('div', titre, 'ligne-corps');
     if (distance !== undefined) {
         const valeur = distance < 1000 ? Math.round(distance) + ' m' : (distance / 1000).toLocaleString('fr', { maximumFractionDigits: 1 }) + ' km';
         corps.append(element('strong', valeur + ' à vol d’oiseau'));
     }
-    for (const texte of [p.lieu, [p.cours, p.groupe].filter(Boolean).join(' · ') || p.niveaux.join(' · '), p.repere]) {
+    if (p.lieu) corps.append(element('p', p.lieu, 'ligne-lieu'));
+    for (const texte of [[p.cours, p.groupe].filter(Boolean).join(' · ') || p.niveaux.join(' · '), p.repere]) {
         if (texte) corps.append(element('p', texte));
     }
     // La même pastille et le même emblème que dans la liste : leurs modèles viennent de la page.
     const modele = (motif) => document.querySelector('template' + motif)?.content.cloneNode(true);
     const pastille = modele('[data-pastille="' + p.niveau + '"]');
-    corps.append(element('p', [pastille, element('span', p.preuveTexte), element('span', 'nº ' + p.id)], 'ligne-mentions'));
+    if (pastille) titre.append(pastille);
+    corps.append(element('span', 'nº ' + p.id, 'hors-ecran'));
+    corps.append(element('p', p.preuveTexte, p.approximatif ? 'ligne-mentions a-preciser' : 'hors-ecran'));
     if (gestes.length) corps.append(element('div', gestes, 'actions'));
     const ligne = element('article', [p.logo ? logo(p.logo) : modele('[data-embleme="' + p.embleme + '"]'), corps], 'ligne-ecole');
     ligne.dataset.resultat = p.id;

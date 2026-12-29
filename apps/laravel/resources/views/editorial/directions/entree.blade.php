@@ -3,8 +3,8 @@
     <header class="cadre di-entree">
         <div class="di-promesse">
             <p class="ed-kicker">Pour les écoles et centres de formation</p>
-            <h1 id="titre-ecoles">Les familles vous posent souvent les mêmes questions&nbsp;?</h1>
-            <p>Partagez une seule page avec vos formations, vos horaires et vos frais.</p>
+            <h1 id="titre-ecoles">Votre école sur NTanova</h1>
+            <p>Partagez vos formations, vos horaires et vos frais avec les familles.</p>
         </div>
         <div class="di-recherche">
             <form action="{{ route('annuaire') }}/" method="get" role="search" aria-label="Retrouver la page de mon école">
@@ -21,7 +21,7 @@
             <p class="di-voir"><a class="lien-icone" href="/demo/fiche-ecole/"><x-public.icone nom="oeil"/>Voir un exemple de fiche</a></p>
             <p class="di-invite">
                 <a class="lien-icone" href="{{ $espace }}"><x-public.icone nom="acces"/>Accéder à mon espace</a>
-                <small>Réservé aux personnes déjà invitées par une école</small>
+                <small>Déjà invité ? Utilisez l’adresse de l’invitation.</small>
             </p>
         </div>
         @include('editorial.directions.exemple')

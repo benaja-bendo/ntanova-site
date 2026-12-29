@@ -25,8 +25,7 @@
 
             @if ($manques)
                 <section aria-labelledby="titre-manques">
-                    <h2 id="titre-manques">Ce qui manque aux familles</h2>
-                    <p class="manques-ecole">Pas encore sur votre page.</p>
+                    <h2 id="titre-manques">À compléter sur la page</h2>
                     <div class="lignes-courtes">
                         @foreach ($manques as $manque)
                             <x-ui.ligne href="{{ $manque['adresse'] }}" data-manque="{{ $manque['cle'] }}">

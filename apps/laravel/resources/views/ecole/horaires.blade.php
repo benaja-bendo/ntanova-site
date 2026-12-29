@@ -14,7 +14,7 @@
             <h2>Relisez, puis envoyez</h2>
             <p class="prix-dit">{{ PageProposal::phrase($apercu) }}</p>
             @if (PageProposal::demiJournees($apercu))
-                <p>« Toute la journée » comprend déjà le matin et l’après-midi. Si aucun cours ne se limite à une demi-journée, touchez « Modifier » et gardez « Toute la journée ».</p>
+                <p>« Toute la journée » comprend déjà le matin et l’après-midi. Si aucun cours ne se limite à une demi-journée, gardez ce seul choix.</p>
             @endif
             <div class="dossier"><x-comparaison :comparaison="$comparaison" :niveau="3"/></div>
             <p>L’équipe NTanova vérifiera cette demande avant publication.</p>
@@ -34,7 +34,7 @@
                     @endforeach
                 </fieldset>
                 <x-erreur champ="horaires" viser/>
-                <p class="indication">Touchez tous les moments qui conviennent. Les jours et les heures exactes se donnent pour chaque groupe, dans « Formations ».</p>
+                <p class="indication">Plusieurs choix possibles. Précisez les horaires de chaque groupe dans « Formations ».</p>
                 <input type="hidden" name="version" value="{{ $site->page_version }}">
                 <input type="hidden" name="envoi" value="{{ $envoi }}">
                 <button name="geste" value="apercu" data-patience="Un instant…">Voir le résumé</button>

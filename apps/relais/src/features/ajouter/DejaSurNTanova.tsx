@@ -98,10 +98,7 @@ export function DejaSurNTanova({ fiche, modifier }: { fiche: FicheLocale; modifi
           titre={<span id="deja-sur-ntanova">Déjà sur NTanova&nbsp;?</span>}
           libelleAide="Aide : les écoles déjà connues"
           aide={
-            <p>
-              Les écoles que NTanova connaît déjà, près d’ici ou du même nom. Touchez-en une si vous
-              la reconnaissez&nbsp;: rien n’est fusionné, NTanova vérifie.
-            </p>
+            <p>Vous reconnaissez l’école ? Sélectionnez-la. NTanova vérifie avant toute fusion.</p>
           }
         />
       </div>

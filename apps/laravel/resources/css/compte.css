@@ -1,7 +1,7 @@
 /* « Mon compte » dans le cadre du site : le menu personnel à gauche, puis ce qui attend, avant le reste. */
 .compte-perso { --fond-releve: #fffefa; }
 .compte-perso .bandeau, .compte-perso .pied-accueil { width: 100%; }
-.compte-perso main a:not(.bouton, .action, .action-secondaire, .choix, .place, .or-ligne) { text-decoration: underline; text-underline-offset: .2em; }
+.compte-perso main a:not(.bouton, .action, .action-secondaire, .choix, .place, .or-ligne, .co-fermer, .co-profil) { text-decoration: underline; text-underline-offset: .2em; }
 .compte-perso h1 { font: 650 clamp(1.75rem,3.4vw,2.9rem)/1.1 var(--police-titre); letter-spacing: -.045em; text-wrap: balance; overflow-wrap: anywhere; }
 .compte-perso:not(.app) main { width: min(46rem, 100% - 2.5rem); margin-inline: auto; padding-block: clamp(1.5rem,4vw,3.5rem) 3rem; }
 .sortie-page { width: min(46rem, 100% - 2.5rem); margin: -1.5rem auto 2.5rem; }
@@ -14,30 +14,61 @@
 .compte-perso .or-ligne small { display: block; margin-top: .15rem; font: 400 .95rem/1.4 var(--police-texte); color: #3e5a50; overflow-wrap: anywhere; }
 
 /* app.css met chaque `nav` en ligne et donne des marges aux titres : le pied du site n’en veut pas. */
-.compte-perso .pied-accueil nav { display: block; }
+.compte-perso .pied-accueil .pied-colonnes nav { display: flex; flex-direction: column; align-items: flex-start; gap: 0; }
+.compte-perso .pied-accueil .mentions nav { display: flex; }
 .compte-perso .pied-accueil h2 { margin-top: 0; }
+.compte-perso .pied-accueil .pied-pro h2 { margin-top: .35rem; }
+.compte-perso .pied-accueil .pied-pro > p { margin: .45rem 0 0; }
+.compte-perso .pied-accueil .pied-pro-lien { text-decoration: underline; }
 .compte-perso .marque { white-space: nowrap; }
 .compte-perso main h2 { font-size: clamp(1.375rem,1.9vw,1.625rem); }
 .gestes-invitation { display: flex; flex-wrap: wrap; gap: .25rem .75rem; }
 
-.co-tete { display: flex; justify-content: space-between; align-items: center; gap: 1.5rem; margin-bottom: 1.5rem; }
-.co-tete h1 { margin: 0; }
-.co-tete p { margin: .4rem 0 0; color: #3e5a50; }
-.co-tete img { width: 12.8rem; height: auto; border-radius: .35rem; }
+/* Le récapitulatif garde les réponses au-dessus des accès, y compris au téléphone. */
+.co-tete {
+    display: grid; grid-template-columns: minmax(0,1fr) 34%; gap: 1.25rem; align-items: center;
+    margin-bottom: 1.5rem; background: var(--papier); border-radius: 1.2rem;
+    padding: clamp(1.25rem,2vw,1.65rem) clamp(1.25rem,2.4vw,2rem);
+}
+.compte-perso .co-tete h1 { margin: 0; font-size: clamp(1.75rem,2.85vw,2.4rem); }
+.co-tete p { margin: .35rem 0 0; color: #3e5a50; }
+.co-tete img { width: 100%; height: auto; mix-blend-mode: multiply; }
+.co-profil {
+    display: inline-flex; gap: .45rem; align-items: center; min-height: 2.75rem; margin-top: .5rem;
+    font-weight: 700; font-size: .94rem; color: var(--marque);
+}
+.co-profil svg { width: 1.125rem; }
+.co-profil svg:last-child { width: 1rem; }
+.co-sans-invitation:not(:target) { display: none; }
+.co-sans-invitation:target { background: #edf2e8; border-radius: .75rem; padding: 1rem; }
 .co-suivre { background: #edf2e8; border: 1px solid var(--trait); border-radius: 1.0625rem; padding: 1.1rem clamp(1.1rem,2.6vw,2rem) .5rem; }
 .compte-perso .co-suivre h2 { font: 700 1rem/1.35 var(--police-texte); letter-spacing: 0; margin: 0; color: var(--marque); }
 .co-suivre > :last-child { border-bottom: 0; }
 /* Deux lignes suffisent pour reconnaître une réponse : elle se lit dans la conversation. */
 .compte-perso .co-suivre small { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .co-suivre .co-nouveau strong { color: #a93313; }
-.co-chercher { background: #fbf3df; border: 1px solid var(--trait); border-radius: 1.0625rem; padding: clamp(1.25rem,2.6vw,2rem); }
+.co-chercher { background: #edf2e8; border: 1px solid var(--trait); border-radius: 1.0625rem; padding: clamp(1.25rem,2.6vw,2rem); }
 .co-chercher h2 { margin-top: 0; }
 .co-chercher .bouton { display: inline-flex; align-items: center; gap: .55rem; padding: .7rem 1.2rem; color: var(--texte-sur-marque); background: var(--marque); text-decoration: none; }
-.co-deux { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%,20rem),1fr)); gap: 0 2rem; margin-block: 1.75rem; }
-.co-deux > section { border-top: 1px solid var(--trait); padding-top: 1.1rem; min-width: 0; }
-.co-deux h2 { margin-top: 0; }
-.co-qui { display: grid; gap: .1rem; overflow-wrap: anywhere; }
-.co-qui span { color: #3e5a50; }
+.co-deux { display: grid; gap: 1.5rem 2rem; margin-block: 1.75rem 0; }
+.co-deux > section { min-width: 0; }
+.co-deux h2 { margin: 0 0 .7rem; }
+.co-deux .choix {
+    min-height: 3.75rem; margin: 0; padding: .95rem 0;
+    border: 0; border-top: 1px solid var(--trait); border-radius: 0;
+}
+.co-deux .co-outil { grid-template-columns: 3rem minmax(0,1fr) auto; gap: .75rem; }
+.co-deux .co-outil::after { grid-area: 1/3; margin: 0; }
+.co-outil .co-picto { justify-self: center; }
+.co-deux .choix:last-child { border-bottom: 1px solid var(--trait); }
+.co-deux .choix strong { color: var(--texte); font: 700 1rem/1.38 var(--police-interface); }
+.co-deux .choix div span { margin-top: .2rem; color: #3e5a50; }
+.co-deux .lien-compte { margin-right: 1rem; font-size: .94rem; }
+.co-deux .or-ligne:first-of-type { border-top: 1px solid var(--trait); }
+.compte-perso .co-deux .or-ligne strong { font: 700 1rem/1.4 var(--police-interface); letter-spacing: 0; }
+@media (min-width: 43rem) and (max-width: 63.99rem), (min-width: 69rem) {
+    .co-avec-espaces { grid-template-columns: minmax(0,1.5fr) minmax(0,1fr); }
+}
 .co-demarches { margin: 0; padding: 0; list-style: none; }
 .compte-perso .co-demarches li { margin: 0; padding: .85rem 0; border: 0; border-bottom: 1px solid var(--trait); }
 
@@ -58,7 +89,7 @@
 .compte-perso .droite { grid-area: 2 / 3; padding-left: clamp(1.5rem,5vw,5.5rem); }
 .compte-perso.app main { width: 100%; max-width: 50.625rem; padding: 3rem 0 4rem; }
 .compte-perso.app .simulation { margin: 1rem 0 -1.5rem; }
-.compte-perso.app main > :is(.co-tete,.co-suivre,.co-chercher,.co-deux,#demandes) { max-width: none; }
+.compte-perso.app main > :is(.co-tete,.co-suivre,.co-chercher,.co-deux,.co-groupe,.co-fermer,#invitations) { max-width: none; }
 
 @media (max-width: 63.99rem) {
     .compte-perso.app { grid-template: auto auto minmax(0,1fr) auto / minmax(0,1fr); padding-inline: 0; }
@@ -73,13 +104,17 @@
     .compte-perso.app > .pied-accueil { grid-row: 4; }
 }
 @media (max-width: 46.25rem) {
-    .co-tete { margin-bottom: 1.1rem; gap: 1rem; }
-    .co-tete img { width: 5.75rem; }
-    .co-deux { margin-block: 1.5rem .5rem; }
-    .compte-perso .pied-accueil :is(.signature,nav:last-of-type) { display: grid; }
+    .co-tete { padding: .35rem 0 0; margin-bottom: 1.15rem; background: transparent; gap: .35rem; grid-template-columns: minmax(0,1fr) 30%; }
+    .co-tete img { align-self: start; margin-top: .5rem; }
+    .co-tete p { font-size: .94rem; }
+    .co-tete .co-profil { margin-top: .15rem; }
+    .co-deux .choix:is(.choix-ecole,.co-outil) { grid-template-columns: 2.5rem minmax(0,1fr) auto; gap: .65rem; }
+    .co-deux :is(.rond-ecole,.co-picto) { width: 2.5rem; height: 2.5rem; }
+    .co-deux { margin-block: 1.1rem .5rem; }
 }
 @media (max-width: 23.45rem) {
     .compte-perso.app .droite { padding-inline: 1rem; }
+    .co-tete { grid-template-columns: minmax(0,1fr); }
     .co-tete img { display: none; }
 }
 @media (hover: hover) {
@@ -87,3 +122,61 @@
     .compte-perso .menu-local a:not([aria-current]):hover { background: #edf2e8; }
 }
 @media print { .compte-perso > :is(.bandeau,.pied-accueil) { display: none; } }
+
+/* Le profil se lit comme une liste. Une action déploie les champs juste sous sa valeur. */
+.co-groupe { margin-block: 1.7rem 0; }
+.compte-perso .co-groupe h2 { font-size: clamp(1.25rem,1.65vw,1.45rem); margin: 0 0 .75rem; }
+.co-reglages { border: 1px solid var(--trait); border-radius: 1rem; background: #fff; }
+.co-reglage { margin: 0; }
+.co-reglage + .co-reglage { border-top: 1px solid var(--trait); }
+.co-reglage:first-child, .co-reglage:first-child summary { border-radius: 1rem 1rem 0 0; }
+.co-reglage:last-child, .co-reglage:last-child:not([open]) summary { border-radius: 0 0 1rem 1rem; }
+.co-reglage summary {
+    display: grid; grid-template-columns: 2.75rem minmax(0,1fr) auto; align-items: center; gap: 1rem;
+    min-height: 4.875rem; padding: .9rem 1.25rem; list-style: none; line-height: 1.35;
+    text-decoration: none; color: var(--texte);
+}
+.co-reglage summary::-webkit-details-marker { display: none; }
+.co-reglage summary:focus-visible { outline-offset: -3px; }
+.co-picto, .compte-perso .co-reglage .rond-personne {
+    display: grid; place-items: center; color: var(--marque); width: 2.75rem; height: 2.75rem; border-radius: 50%;
+}
+.co-picto { background: #edf2e8; }
+.co-picto svg { width: 1.35rem; height: 1.35rem; }
+.co-valeur, .co-fermer > span { display: grid; gap: .22rem; }
+.co-valeur > span, .co-fermer span span { color: #3e5a50; font-size: .96rem; font-weight: 400; }
+.co-action { display: flex; align-items: center; gap: .5rem; color: var(--marque); font-size: .93rem; }
+.co-action svg { width: 1rem; height: 1rem; }
+.co-reglage:not([open]) .co-action span:nth-child(2), .co-reglage[open] .co-action span:first-child { display: none; }
+.co-reglage[open] .co-action svg { transform: rotate(90deg); }
+.co-reglage[open] summary { background: #f0f5ee; }
+.co-etat { display: inline-flex; align-items: center; gap: .2rem; background: #f3efe3; color: #564a2e; border-radius: .4rem; font-size: .875rem; padding: .1rem .5rem; font-weight: 600; }
+.co-active { color: #095441; background: #e1f4e3; }
+.co-etat svg { width: 1rem; height: 1rem; }
+.co-formulaire { padding: .4rem 1.25rem 1.4rem 5rem; max-width: 41rem; }
+.co-formulaire button { margin-right: 0; }
+.co-formulaire h3 { margin-top: 1.1rem; }
+.co-qr svg { max-width: 100%; height: auto; }
+.co-codes { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(13rem,100%),1fr)); gap: .5rem; list-style: none; padding: 0; }
+.co-codes li { margin: 0; border: 0; padding: .45rem .7rem; background: var(--papier); }
+.co-fermer { display: flex; align-items: center; justify-content: space-between; gap: 1rem; margin-top: 1.5rem; padding: .8rem 1.25rem; color: #9e3013; }
+.co-fermer svg { flex: none; }
+@media (hover: hover) {
+    .co-reglage:not([open]) summary:hover { background: var(--papier); }
+    .co-action:hover span, .co-reglage summary:hover .co-action span, .co-fermer:hover strong, .co-profil:hover, .co-deux .choix:hover strong { text-decoration: underline; text-underline-offset: .2em; }
+}
+@media (max-width: 34rem) {
+    .co-groupe { margin-top: 1.35rem; }
+    .co-reglage summary { grid-template-columns: 2.25rem minmax(0,1fr) auto; padding: .9rem .75rem; gap: .625rem; }
+    .co-picto, .compte-perso .co-reglage .rond-personne { width: 2.25rem; height: 2.25rem; }
+    .co-picto svg { width: 1.15rem; height: 1.15rem; }
+    .co-action { font-size: .875rem; gap: 0; max-width: 5.2rem; text-align: right; justify-content: flex-end; }
+    .co-action svg { display: none; }
+    .co-formulaire { padding: .25rem .9rem 1rem; }
+    .co-fermer { padding-inline: .5rem; }
+    .co-valeur > span, .co-fermer span span { font-size: .9rem; }
+}
+@media (max-width: 23.45rem) {
+    .co-reglage summary { grid-template-columns: minmax(0,1fr) auto; }
+    .co-reglage .co-picto, .compte-perso .co-reglage .rond-personne { display: none; }
+}

@@ -21,10 +21,11 @@
 .vitrine h2 { font-size: clamp(1.5rem,2.2vw,2.06rem); letter-spacing: -.035em; text-wrap: pretty; }
 .vitrine .bouton { border-radius: .68rem; min-height: 2.875rem; padding-inline: 1.2rem; }
 .vitrine .bouton svg { width: 1.125rem; }
-.vitrine .bandeau { background: var(--papier); border-bottom: 1px solid var(--trait); }
-.vitrine .bandeau { color: var(--texte); --focus: #ca510e; }
-.vitrine .bandeau nav { min-height: 5.125rem; gap: 1.5rem; }
-.vitrine .portails { margin-inline: auto; gap: clamp(1rem,3vw,2.85rem); }
+.vitrine .bandeau { background: var(--papier); border-bottom: 1px solid var(--trait); color: var(--texte); --focus: #ca510e; }
+.vitrine .bandeau nav { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; min-height: 5.125rem; gap: 1.5rem; }
+.vitrine .bandeau .marque { justify-self: start; }
+.vitrine .portails { justify-self: center; margin-inline: 0; gap: clamp(1rem,3vw,2.85rem); }
+.vitrine .bandeau .compte { justify-self: end; min-height: 2.75rem; }
 .vitrine .marque { font-weight: 750; display: inline-flex; align-items: center; gap: .45rem; color: var(--marque); font-size: 1.8125rem; letter-spacing: -.05em; }
 .vitrine .symbole path { stroke: none; }
 .vitrine .barre-creme { fill: var(--marque); }
@@ -59,16 +60,149 @@
 .pistes a:focus-visible strong { color: var(--teinte); }
 .pistes a:focus-visible > svg:not(.dessin) { transform: translateX(4px); }
 
-.pied-accueil { background: #f1eee4; border-top: 1px solid var(--trait); }
-.pied-accueil .cadre { display: grid; grid-template-columns: 1.5fr 1fr 1fr auto; gap: 2.5rem 6%; padding-block: 2.5rem 1rem; }
-.pied-accueil a { display: flex; align-items: center; color: #354e45; font-weight: 400; font-size: .94rem; min-height: 2.75rem; }
-.pied-accueil h2 { font-size: 1.2rem; margin-bottom: .6rem; }
-.signature p { max-width: 30ch; margin-block: 1rem; color: #354e45; }
-.signature strong { display: flex; gap: .5rem; font-size: .875rem; align-items: center; }
-.signature strong::before { content: ''; width: 1.45rem; height: .95rem; background: linear-gradient(135deg,#13895c 38%,#ffcf40 38% 62%,#de4932 62%); }
-.mentions { grid-column: 1/-1; display: flex; flex-wrap: wrap; align-items: center; border-top: 1px solid #c9d1c3; gap: 0 1.5rem; padding-top: 1rem; }
-.mentions span { margin-right: auto; }
-.mentions, .mentions a { font-size: .88rem; }
+.pied-accueil {
+    background: #073d31;
+    color: #f9f4ec;
+    border-top: 1px solid #052e25;
+    --focus: #ffbf3f;
+}
+.pied-accueil .cadre { padding-block: clamp(2.25rem, 4vw, 3.25rem) 1.25rem; }
+.vitrine .pied-accueil .marque { color: #f9f4ec; font-size: 1.7rem; min-height: 2.75rem; }
+.vitrine .pied-accueil .barre-creme { fill: #f9f4ec; }
+.pied-haut {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.08fr);
+    gap: 1.75rem clamp(1.5rem, 4vw, 3.5rem);
+    align-items: center;
+    padding-bottom: 2rem;
+    border-bottom: 1px solid rgb(249 244 236 / 14%);
+}
+.signature p { max-width: 38ch; margin-block: .45rem 1.1rem; color: rgb(249 244 236 / 82%); font-size: .96rem; line-height: 1.55; }
+.signature strong {
+    display: inline-flex;
+    gap: .55rem;
+    font-size: .85rem;
+    align-items: center;
+    padding: .35rem .8rem;
+    border-radius: 999px;
+    background: rgb(255 254 250 / 8%);
+    border: 1px solid rgb(249 244 236 / 14%);
+    color: #f9f4ec;
+}
+.signature strong::before { content: ''; width: 1.35rem; height: .9rem; border-radius: 2px; background: linear-gradient(135deg,#13895c 38%,#ffcf40 38% 62%,#de4932 62%); }
+.pied-pro {
+    padding: 1.35rem 1.5rem;
+    border-radius: 1rem;
+    background:
+        radial-gradient(circle at 96% 12%, rgb(255 191 63 / 15%), transparent 52%),
+        rgb(255 254 250 / 6%);
+    border: 1px solid rgb(249 244 236 / 15%);
+}
+.pied-pro h2 {
+    margin: 0;
+    font: 700 clamp(1.2rem, 1.8vw, 1.45rem)/1.2 var(--police-titre);
+    letter-spacing: -.025em;
+    color: #fffefa;
+}
+.pied-pro > p {
+    margin: .45rem 0 0;
+    max-width: 44ch;
+    font-size: .94rem;
+    line-height: 1.48;
+    color: rgb(249 244 236 / 82%);
+}
+.pied-pro-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: .5rem 1.25rem;
+    margin-top: 1rem;
+}
+.pied-pro-cta {
+    display: inline-flex;
+    align-items: center;
+    gap: .45rem;
+    min-height: 2.75rem;
+    padding: .55rem 1.1rem;
+    border: 1px solid transparent;
+    border-radius: .6rem;
+    background: #ffbf3f;
+    color: #112f29;
+    font: 700 .94rem/1.2 var(--police-interface);
+    text-decoration: none;
+}
+.pied-pro-cta svg { width: 1rem; height: 1rem; }
+.vitrine .pied-accueil .pied-pro-lien {
+    display: inline-flex;
+    align-items: center;
+    min-height: 2.75rem;
+    color: #f9f4ec;
+    font: 700 .92rem/1.2 var(--police-interface);
+    text-decoration: underline;
+    text-underline-offset: .25em;
+}
+.pied-colonnes {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 1.75rem clamp(1.25rem, 3vw, 2.5rem);
+    padding-block: 2rem 1.75rem;
+}
+.pied-colonnes nav {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+}
+.pied-colonnes h2 {
+    margin: 0 0 .6rem;
+    font: 700 .78rem/1.3 var(--police-interface);
+    letter-spacing: .07em;
+    text-transform: uppercase;
+    color: #ffbf3f;
+}
+.pied-colonnes a {
+    display: inline-flex;
+    align-items: center;
+    min-height: 2.75rem;
+    color: rgb(249 244 236 / 86%);
+    font-weight: 400;
+    font-size: .94rem;
+    line-height: 1.3;
+}
+.mentions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: .35rem 1.5rem;
+    padding-top: 1rem;
+    border-top: 1px solid rgb(249 244 236 / 14%);
+    font-size: .86rem;
+    color: rgb(249 244 236 / 74%);
+}
+.mentions nav {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0 1.35rem;
+}
+.mentions a {
+    display: inline-flex;
+    align-items: center;
+    min-height: 2.75rem;
+    color: rgb(249 244 236 / 84%);
+    font-weight: 400;
+    font-size: .86rem;
+}
+.pied-demo {
+    display: inline-flex;
+    align-items: center;
+    padding: .22rem .7rem;
+    border-radius: 999px;
+    background: rgb(255 191 63 / 16%);
+    color: #ffe094;
+    font-weight: 700;
+    font-size: .82rem;
+}
 
 @media (max-width: 68.75rem) {
     .pistes a { padding-inline: .8rem; }
@@ -79,19 +213,20 @@
 }
 @media (max-width: 61rem) {
     /* Avec un texte agrandi, l’en-tête passe à la ligne au lieu de déborder. */
-    .vitrine .bandeau nav { min-height: 4rem; flex-wrap: wrap; }
+    .vitrine .bandeau nav { display: flex; min-height: 4rem; flex-wrap: wrap; position: static; }
+    .vitrine .bandeau .marque { margin-right: auto; }
     .vitrine .portails { display: none; }
-    .vitrine .compte { margin-left: auto; }
+    .vitrine .compte { margin-left: 0; }
     .vitrine .menu { display: block; }
     .vitrine .bandeau { position: relative; }
-    .vitrine .bandeau nav { position: static; }
     .vitrine .menu:not([open]) summary svg:nth-of-type(2), .vitrine .menu[open] summary svg:nth-of-type(1) { display: none; }
     .vitrine .menu > div {
         position: absolute; z-index: 30; left: 0; right: 0; top: 100%; width: auto; display: grid; grid-template-columns: 1fr 1fr; column-gap: 1.3rem;
         padding: 0 clamp(1.25rem,5.6vw,5.375rem) .9rem; border-radius: 0; border-bottom: 1px solid var(--trait); box-shadow: 0 10px 24px #112f2922;
     }
     .vitrine .menu > div a { border-top: 1px solid var(--trait); padding-block: .75rem; color: var(--marque); font-size: 1.0625rem; }
-    .pied-accueil .cadre { gap: 1.5rem 3%; }
+    .pied-haut { grid-template-columns: minmax(0, 1fr); gap: 1.5rem; }
+    .pied-colonnes { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1.75rem 1.5rem; }
 }
 @media (max-width: 46.25rem) {
     .vitrine .cadre { width: calc(100% - 2.5rem); }
@@ -105,21 +240,19 @@
     .pistes a:nth-child(n+3) { border-top: 1px solid var(--trait); }
     .pistes .dessin { width: 2.875rem; height: 2.75rem; margin-bottom: .125rem; }
     .pistes strong { font-size: clamp(1.0625rem,4.76vw,1.375rem); }
-    .pied-accueil .cadre { grid-template-columns: 1fr 1fr; gap: 1.375rem 1.125rem; padding-top: 1.25rem; }
-    .signature, .pied-accueil nav:last-of-type { grid-column: 1/-1; display: grid; grid-template-columns: inherit; column-gap: 1.125rem; }
-    .pied-accueil nav h2, .signature p { grid-column: 1/-1; }
-    .signature strong { grid-column: 2; grid-row: 1; font-size: .81rem; }
-    .signature p { margin: .25rem 0 1rem; }
-    .mentions span { width: 100%; }
+    .pied-pro { padding: 1.15rem 1.2rem; }
+    .pied-colonnes { gap: 1.5rem 1.1rem; padding-block: 1.6rem 1.35rem; }
+    .pied-colonnes a { font-size: .9rem; }
 }
 @media (max-width: 23.45rem) {
     .vitrine .cadre { width: calc(100% - 2rem); }
     .vitrine .menu > div { padding-inline: 1rem; }
     .vitrine .bandeau nav { gap: .25rem; }
-    .pied-accueil .marque { font-size: 1.28rem; }
+    .vitrine .pied-accueil .marque { font-size: 1.35rem; }
     .vitrine .bandeau .marque { font-size: 1.3rem; }
     .pistes { column-gap: .75rem; }
     .pistes small, .signature strong { font-size: .81rem; }
+    .pied-colonnes { grid-template-columns: minmax(0, 1fr); }
 }
 
 /* Survols : seulement avec une souris, pour qu’au doigt le premier appui suive le lien sans état collé. */
@@ -128,8 +261,13 @@
     .vitrine .bandeau :is(.compte,.menu > div a):hover { color: var(--survol); text-decoration: none; }
     .vitrine .pistes a:hover strong { color: var(--teinte); }
     .pistes a:hover > svg:not(.dessin) { transform: translateX(4px); }
-    .vitrine .pied-accueil a:not(.marque):hover { color: #354e45; text-decoration: underline; text-underline-offset: .25em; }
+    .vitrine .pied-accueil :is(.pied-colonnes,.mentions) a:hover { color: #ffbf3f; text-decoration: underline; text-underline-offset: .25em; }
+    .vitrine .pied-accueil .pied-pro-cta:hover { background: #ffd06a; color: #112f29; }
+    .vitrine .pied-accueil .pied-pro-lien:hover { color: #ffbf3f; }
 }
 @media (prefers-reduced-motion: no-preference) {
-    .vitrine .portails a::after, .pistes a > svg { transition: transform .18s; }
+    .vitrine .portails a::after, .pistes a > svg, .pied-pro-cta svg { transition: transform .18s; }
+    @media (hover: hover) {
+        .pied-pro-cta:hover svg { transform: translateX(3px); }
+    }
 }

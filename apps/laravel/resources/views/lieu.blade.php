@@ -20,6 +20,7 @@
         @if($sites->total())
             <div class="an-compte">
                 <h2 id="resultats">{{ $sites->total() }} {{ $sites->total()>1 ? 'fiches' : 'fiche' }}</h2>
+                @include('annuaire.legende')
                 <a class="lien-icone" href="{{ $criteres->lien() }}"><x-public.icone nom="filtre"/>Filtrer</a>
                 @if($lieu['situes'])<a class="bouton secondaire" href="{{ $criteres->lien(['vue'=>'carte']) }}"><x-public.icone nom="carte"/>Voir la carte</a>@endif
             </div>

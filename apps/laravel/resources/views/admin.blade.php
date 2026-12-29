@@ -1,15 +1,15 @@
 @use('App\Actions\Pilotage\DemandesATraiter')
 @php($enErreur = $errors->any())
-<x-mise-en-page titre="À traiter">
+<x-mise-en-page titre="À traiter" :alerte-en-tete="(bool) $ouverte">
     @if (session('suite'))
         @php([$geste, $adresse] = session('suite'))
         <p><a class="lien-compte" href="{{ $adresse }}">{{ $geste }}</a></p>
     @endif
     @if ($dejaTraitee)
-        <x-ui.message role="status">Cette demande n’attend plus ta décision : elle est déjà traitée, ou elle attend l’école.</x-ui.message>
+        <x-ui.message role="status">Cette demande n’attend plus ta décision.</x-ui.message>
     @endif
     @if ($filtre === DemandesATraiter::RETARD)
-        <p>Seulement ce qui attend NTanova depuis plus de {{ DemandesATraiter::JOURS_DE_RETARD }} jours. <a href="{{ route('admin') }}">Voir toute la liste</a></p>
+        <p>En attente depuis plus de {{ DemandesATraiter::JOURS_DE_RETARD }} jours. <a href="{{ route('admin') }}">Voir toute la liste</a></p>
     @endif
     @if ($ouverte)
         <div class="a-traiter" @if ($choisie) data-choisie @elseif ($reprise) data-reprise @endif>
@@ -45,10 +45,10 @@
         <x-ui.filtres :choix="DemandesATraiter::FILTRES" :nombres="$nombres" :actif="$filtre"/>
         @if ($nombres['tout'] === 0)
             <x-ui.bloc :titre="$nombreGardees ? 'Rien à traiter pour l’instant' : 'Tout est à jour'" class="tout-fait">
-                <p>{{ $nombreGardees ? 'Ce qui reste attend la fin d’un désaccord.' : 'Aucune demande n’attend ta réponse.' }}</p>
+                @if ($nombreGardees)<p>Ce qui reste attend la fin d’un désaccord.</p>@endif
                 @if ($mesures)
                     @if ($mesures['a_completer'])
-                        <p>Si tu as un moment : {{ $mesures['a_completer'] === 1 ? '1 page en ligne n’a pas d’horaires ou pas de prix' : $mesures['a_completer'].' pages en ligne n’ont pas d’horaires ou pas de prix' }}.</p>
+                        <p>{{ $mesures['a_completer'] }} {{ $mesures['a_completer'] === 1 ? 'page' : 'pages' }} sans horaires ou sans prix.</p>
                         <p><x-ui.bouton :href="route('admin.catalogue.index', ['liste' => 'a_completer'])">Compléter une page</x-ui.bouton></p>
                     @else
                         <p><x-ui.bouton :href="route('admin.catalogue.index')">Voir les écoles</x-ui.bouton></p>

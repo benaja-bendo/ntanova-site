@@ -98,8 +98,8 @@ export function Etape2({ fiche, modifier }: { fiche: FicheLocale; modifier: Modi
             libelleAide="Aide : le type"
             aide={
               <p>
-                Notez seulement ce qui se voit de la rue. <b>Pas indiqué</b>&nbsp;: rien d'écrit.{' '}
-                <b>Autre</b>&nbsp;: c'est écrit mais ça ne rentre pas&nbsp;; dites-le plus bas.
+                Si rien n’est écrit, choisissez <b>Pas indiqué</b>. Si le type affiché manque dans
+                la liste, choisissez <b>Autre</b> et précisez-le.
               </p>
             }
           />

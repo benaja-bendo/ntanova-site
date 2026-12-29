@@ -22,9 +22,9 @@ use Illuminate\Validation\ValidationException;
 final class InviterSelonModele
 {
     public const MODELES = [
-        'page' => ['nom' => 'Tenir la page', 'peut' => 'Proposer des changements : photos, horaires, formations. NTanova les vérifie avant de les publier.', 'limite' => 'Ne voit pas les questions des parents.'],
-        'questions' => ['nom' => 'Répondre aux parents', 'peut' => 'Lire les questions reçues et y répondre au nom de l’école.', 'limite' => 'Ne change rien sur la page.'],
-        'page_questions' => ['nom' => 'Tenir la page et répondre aux parents', 'peut' => 'Les deux à la fois.', 'limite' => null],
+        'page' => ['nom' => 'Tenir la page', 'peut' => 'Proposer des changements aux photos, horaires et formations. Publication directe ou après relecture selon le site.', 'limite' => 'Ne voit pas les questions des parents.'],
+        'questions' => ['nom' => 'Répondre aux parents', 'peut' => 'Lire et répondre au nom de l’école.', 'limite' => 'Ne change rien sur la page.'],
+        'page_questions' => ['nom' => 'Tenir la page et répondre aux parents', 'peut' => 'Page et messagerie.', 'limite' => null],
     ];
 
     /** L'accès d'une invitation en liste : lire, rien d'autre. La direction élargit ensuite, personne par personne. */

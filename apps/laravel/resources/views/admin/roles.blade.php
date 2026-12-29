@@ -1,7 +1,7 @@
 @use('App\Support\Demandes\Place')
 @use('App\Enums\Role')
 <x-mise-en-page titre="Équipe NTanova" :retour="Place::versATraiter()">
-    <p class="indication">Qui entre dans l’administration, et pour quoi faire. Tes propres accès se changent par un autre membre de l’équipe.</p>
+    <p class="indication">Seul un autre membre de l’équipe peut modifier tes accès.</p>
     <ul class="lignes-relais">
         @foreach ($equipe as $un)
             <li><a href="{{ route('admin.utilisateurs.voir', $un) }}#equipe"><span><strong>{{ $un->name }}{{ $un->id === auth()->id() ? ' (toi)' : '' }}</strong>

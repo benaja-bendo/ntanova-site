@@ -2,11 +2,11 @@
     <h2 id="titre-questions">Questions des directions</h2>
     <details>
         <summary>Qui peut répondre aux questions envoyées depuis notre page&nbsp;?</summary>
-        <p>Si le bouton «&nbsp;Poser une question à l’école&nbsp;» est proposé, une direction habilitée pour le site reçoit la demande dans son espace. Sa réponse revient dans le compte de l’auteur. Aucune coordonnée du compte n’est jointe automatiquement.</p>
+        <p>Quand la messagerie est ouverte, la direction habilitée reçoit les questions et répond dans NTanova. Le compte de l’auteur ne transmet pas automatiquement ses coordonnées.</p>
     </details>
     <details>
         <summary>Une inscription au site donne-t-elle accès à mon école&nbsp;?</summary>
-        <p>Votre compte personnel et les droits sur l’établissement sont distincts. Un accès se donne par invitation, après vérification. Pour le demander, <a href="{{ $contact('maj') }}">écrivez à NTanova</a>.</p>
+        <p>Non. Après vérification, vous pourrez recevoir une invitation. Pour demander l’accès, <a href="{{ $contact('maj') }}">écrivez à NTanova</a>.</p>
     </details>
     <details>
         <summary>Faut-il un outil de secrétariat pour avoir une page&nbsp;?</summary>

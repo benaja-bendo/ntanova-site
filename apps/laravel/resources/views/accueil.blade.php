@@ -3,14 +3,17 @@
     :donnees="$donnees" :assets="['resources/css/recherche.css', 'resources/css/accueil.css', 'resources/js/recherche.js', 'resources/js/accueil.js']">
     <section class="accueil-intro">
         <div class="cadre ouverture">
-            <h1>Trouvez une école<br> ou une <em>formation.</em></h1>
+            <div class="titre-accueil">
+                <span class="pays-accueil">Congo-Brazzaville</span>
+                <h1>Trouvez une école<br> ou une <em>formation.</em></h1>
+            </div>
             {{-- Ces fichiers restent un an dans le cache des navigateurs : un dessin retouché prend un nouveau nom. --}}
             <picture>
                 <source type="image/webp" srcset="/build/assets/livre-transparent-480.webp 480w, /build/assets/livre-transparent-850.webp 850w"
                     sizes="(max-width:740px) 48vw, (max-width:1220px) 42vw, 555px">
                 <img width="1080" height="720" alt="" fetchpriority="high" src="/build/assets/livre-transparent-850.webp">
             </picture>
-            <p>Pour vous ou un proche, comparez les lieux d’études <span class="pays-accueil">au Congo-Brazzaville.</span></p>
+            <p>Pas de nom d’école en tête&nbsp;? Un quartier ou un niveau suffit pour commencer.</p>
             <form role="search" method="get" action="/ecoles/" data-recherche>
                 <x-public.champs>
                     @foreach(array_slice($suggestions, 0, 40) as $lieu)<option value="{{ $lieu }}"></option>@endforeach
@@ -51,30 +54,30 @@
     @endif
     <section class="cadre demarche manque">
         <img width="220" height="148" src="/build/assets/signalement.svg" alt="" loading="lazy">
-        <h2>Il manque une école dans l’annuaire ?</h2>
-        <p>Indiquez son nom, sa ville et un repère pour nous aider à la retrouver.</p>
+        <h2>Une école manque ?</h2>
+        <p>Indiquez son nom, sa ville et un repère.</p>
         <a class="bouton" href="/contribuer/?type=manque&amp;depuis=accueil">Signaler une école <x-public.icone nom="fleche"/></a>
     </section>
     <section class="sources-accueil">
         <div class="cadre">
             <div>
-                <h2>D’où viennent les informations ?</h2>
-                <a class="lien-icone" href="/methode/">Voir notre méthode <x-public.icone nom="fleche"/></a>
+                <h2>Qui tient la page ?</h2>
+                <a class="lien-icone" href="/methode/#mentions">Voir notre méthode <x-public.icone nom="fleche"/></a>
             </div>
             <div>
-                <h3><x-public.icone nom="lieu"/>Vue sur place</h3>
-                <p>Un membre du réseau NTanova a vu l’école à cette adresse.</p>
+                <h3><img src="/build/assets/livre.svg" alt="" width="31" height="24" loading="lazy">Vérifiée avec l’école</h3>
+                <p>L’école a confirmé les informations.</p>
             </div>
             <div>
-                <h3><x-public.icone nom="batiment"/>Vérifiée avec l’école</h3>
-                <p>L’établissement a relu et approuvé sa fiche.</p>
+                <h3><img src="/build/assets/papillon.svg" alt="" width="31" height="24" loading="lazy">Tenue par l’école</h3>
+                <p>Son équipe peut aussi les mettre à jour.</p>
             </div>
         </div>
     </section>
     <section class="cadre demarche direction">
         <img width="246" height="172" src="/build/assets/direction.svg" alt="" loading="lazy">
         <h2>Vous représentez une école ?</h2>
-        <p>Vérifiez les informations que les familles consultent et proposez vos corrections.</p>
+        <p>Vérifiez votre page et proposez vos corrections.</p>
         <a class="bouton secondaire" href="/pour-les-ecoles/">Retrouver ma fiche <x-public.icone nom="fleche"/></a>
     </section>
 </x-public.page>

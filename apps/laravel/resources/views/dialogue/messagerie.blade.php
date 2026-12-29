@@ -18,8 +18,8 @@
         <div class="messagerie-vide">
             <span class="messagerie-vide-image"><x-public.icone nom="message"/></span>
             <h2>Aucun message pour le moment</h2>
-            <p>Posez une question à une école depuis sa page, avec le bouton « Poser une question à l’école ».</p>
-            <a class="bouton" href="{{ route('annuaire') }}/"><x-public.icone nom="recherche"/>Démarrer une conversation</a>
+            <p>Pour écrire à une école, ouvrez sa page et choisissez « Poser une question à l’école ».</p>
+            <a class="bouton" href="{{ route('annuaire') }}/"><x-public.icone nom="recherche"/>Chercher une école</a>
         </div>
     @else
         <div @class(['messagerie', 'messagerie-ouverte' => $ouverte])>

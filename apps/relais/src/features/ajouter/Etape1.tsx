@@ -306,8 +306,8 @@ export function Etape1({ fiche, modifier }: { fiche: FicheLocale; modifier: Modi
             libelleAide="Aide : la photo"
             aide={
               <p>
-                Cadrez l’enseigne et l’entrée, sans enfant. Le plus sûr&nbsp;: photographiez avec
-                l’appareil du téléphone, puis choisissez la photo dans la galerie.
+                Photographiez l’enseigne et l’entrée, sans enfant. Choisissez la photo dans la
+                galerie.
               </p>
             }
           />
@@ -602,12 +602,7 @@ export function Etape1({ fiche, modifier }: { fiche: FicheLocale; modifier: Modi
           <TitreAvecAide
             titre="Comment la trouver&nbsp;?"
             libelleAide="Aide : le repère"
-            aide={
-              <p>
-                Un repère que tout le quartier connaît, pour trouver l’entrée sans adresse. Touchez
-                un mot, puis complétez.
-              </p>
-            }
+            aide={<p>Choisissez un repère connu du quartier et précisez où se trouve l’entrée.</p>}
           />
           <Choix
             legende="Repères rapides"

@@ -1,5 +1,5 @@
 <x-mise-en-page titre="Espace relais">
-    <p>Signalez une école où que vous soyez au Congo-Brazzaville. Ne saisissez aucun nom de personne ni numéro privé.</p>
+    <p>Signalez une école partout au Congo-Brazzaville. Aucun nom de personne ni numéro privé.</p>
     <form method="post" action="{{ route('relais.relever') }}">
         @csrf
         <input type="hidden" name="proprietaire" value="{{ auth()->id() }}">

@@ -1,7 +1,7 @@
 {{-- Le choix direct se lit sans script ; les six questions sont une autre lecture des mêmes correspondances. --}}
 <section class="cadre or-bloc" id="o-activites" aria-labelledby="titre-activites" data-orientation tabindex="-1">
     <h2 id="titre-activites">Qu’aimez-vous faire&nbsp;?</h2>
-    <p class="or-chapo">Choisissez une activité pour voir où elle peut mener. Essayez-en autant que vous voulez.</p>
+    <p class="or-chapo">Choisissez une activité pour découvrir les formations.</p>
 
     <div data-direct>
         <button class="bouton secondaire or-guider" type="button" data-guider hidden>Répondre à six questions</button>

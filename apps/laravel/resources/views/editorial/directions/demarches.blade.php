@@ -1,27 +1,27 @@
 {{-- Deux gestes à ne pas confondre : tenir sa page demande un accès vérifié, la signaler ne demande rien. --}}
 <section class="cadre ed-section" id="e-fiche" aria-labelledby="titre-fiche">
     <h2 id="titre-fiche">Votre école a déjà une page&nbsp;?</h2>
-    <p>Corriger une information ne demande aucun compte. Tenir la page vous-même demande un accès, ouvert après vérification.</p>
+    <p>NTanova vérifie votre rôle avant de vous confier la page.</p>
     <div class="di-demarches">
         <div>
-            <h3>Je dirige cette école</h3>
-            <x-orientation.ligne href="#ecoles-q" icone="batiment" titre="Je représente cette école" detail="Retrouvez sa page, puis demandez l’accès tout en bas"/>
-            <x-orientation.ligne :href="route('representation.index')" icone="liste" titre="Suivre ma demande d’accès" detail="NTanova vérifie qui vous êtes avant d’ouvrir un accès"/>
-            <x-orientation.ligne :href="route('mon-compte').'#invitations'" icone="message" titre="Répondre à une invitation" detail="Avec le compte de l’adresse invitée"/>
-            <x-orientation.ligne :href="route('contact.liaison').'/'" icone="acces" titre="J’ai un code de liaison" detail="Pour relire votre page avec NTanova. Il n’ouvre aucun accès"/>
+            <h3>Gérer la page</h3>
+            <x-orientation.ligne href="#ecoles-q" icone="batiment" titre="Je représente cette école" detail="Demandez l’accès au bas de la page"/>
+            <x-orientation.ligne :href="route('representation.index')" icone="liste" titre="Suivre ma demande d’accès" detail="Voir la réponse de NTanova"/>
+            <x-orientation.ligne :href="route('mon-compte').'#invitations'" icone="message" titre="Répondre à une invitation" detail="Avec l’adresse invitée"/>
+            <x-orientation.ligne :href="route('contact.liaison').'/'" icone="acces" titre="J’ai un code de liaison" detail="Pour relire la page, sans accès de gestion"/>
         </div>
         <div id="referencer">
-            <h3 id="titre-referencer">Je signale, sans compte</h3>
+            <h3 id="titre-referencer">Signaler sans compte</h3>
             <x-orientation.ligne :href="$contribuer('erreur')" icone="crayon" titre="Proposer une correction" detail="Adresse, frais, formation ou numéro"/>
-            <x-orientation.ligne :href="$contribuer('manque')" icone="alerte" titre="Mon école est absente" detail="Son nom, sa ville et un repère. NTanova décide après relecture"/>
+            <x-orientation.ligne :href="$contribuer('manque')" icone="alerte" titre="Mon école est absente" detail="Nom, ville et repère"/>
             <x-orientation.ligne :href="$contribuer('retrait')" icone="fermer" titre="Demander un retrait" detail="Une photo, un numéro ou une page"/>
         </div>
     </div>
 
     <details id="titre-change">
         <summary>Ce que votre accord change</summary>
-        <p>Une page peut déjà indiquer ce qui est visible depuis la rue, y compris le numéro de l’enseigne. Pour ajouter un autre contact, un tarif ou un mot de la direction, NTanova vérifie qui parle au nom de l’école et note l’accord daté pour l’information concernée.</p>
-        <p>Un message permet d’engager la démarche. Il ne vaut ni accord de publication ni confirmation de la page. Une ligne modifiée demande un nouvel accord.</p>
+        <p>Le numéro visible sur l’enseigne peut déjà figurer sur la page. Pour un autre contact, un tarif ou un mot de la direction, NTanova vérifie votre rôle et recueille un accord daté par information.</p>
+        <p>Un message ne vaut ni accord de publication ni confirmation de la page. Chaque modification exige un nouvel accord.</p>
         <ul class="ed-raccourcis">
             @foreach(['completer' => 'Compléter ma page', 'confirmer' => 'Confirmer ma page', 'frais' => 'Indiquer mes frais', 'photos' => 'Proposer des photos', 'mot' => 'Ajouter un mot de la direction'] as $motif => $titre)
                 <li><a href="{{ $contact($motif) }}">{{ $titre }}</a></li>

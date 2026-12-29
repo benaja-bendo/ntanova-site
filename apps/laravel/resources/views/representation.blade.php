@@ -6,7 +6,7 @@
         @if ($site->private_status !== 'ouvert')
             <x-ui.message>L’espace de cette école est fermé pour le moment : aucune demande ne peut partir. Sa page publique ne change pas. <a href="{{ route('aide.index') }}">Demander de l’aide</a></x-ui.message>
         @else
-            <p>Une demande ne donne aucun accès. NTanova vérifie chacune auprès de l’école, même quand plusieurs personnes en font une.</p>
+            <p>Une demande ne donne aucun accès. NTanova vérifie votre fonction auprès de l’école.</p>
             <form class="dossier" method="post" action="{{ route('representation.envoyer') }}">
                 @csrf
                 @if ($declaration)
@@ -19,9 +19,9 @@
                     <option value="gestionnaire_de_page">Je tiens la page de l’école</option>
                     <option value="directeur" @selected(old('role')==='directeur')>Je dirige ce site</option>
                 </select>
-                <p>La gestion de page permet de proposer des corrections. Elle ne donne aucun pouvoir sur l’équipe.</p>
+                <p>La gestion de page ne donne aucun droit sur l’équipe.</p>
                 <label for="message">Précisez votre fonction et la démarche de l’école</label>
-                <p class="indication">N’ajoutez ni pièce d’identité, ni dossier d’élève. NTanova vérifiera votre fonction directement auprès de l’école.</p>
+                <p class="indication">N’ajoutez ni pièce d’identité, ni dossier d’élève.</p>
                 <textarea name="message" minlength="8" maxlength="500" required id="message">{{ old('formulaire') ? '' : old('message') }}</textarea>
                 <button>Demander la vérification</button>
             </form>

@@ -7,6 +7,7 @@ import { Link, useLocation } from 'react-router';
 import type { ReactNode } from 'react';
 import { cn } from '@/lib/utils';
 import {
+  IconeAide,
   IconeCompte,
   IconeFiche,
   IconeHorsLigne,
@@ -33,6 +34,33 @@ export function HorsLigne({ className }: { className?: string }) {
       <IconeHorsLigne className="size-3.5" aria-hidden />
       Hors ligne
     </span>
+  );
+}
+
+/** Le nom du relais reste visible sur les téléphones partagés. */
+export function EnteteRelais({ prenom, aide }: { prenom: string; aide: string }) {
+  return (
+    <header className="sticky top-0 z-10 flex items-center gap-2 bg-primary-strong py-2 pr-2 pl-4 text-primary-foreground">
+      <img src="/favicon.svg" alt="" width={28} height={22} />
+      <h1
+        className="m-0 min-w-0 flex-1 wrap-anywhere font-serif text-lg leading-tight font-bold text-primary-foreground"
+        tabIndex={-1}
+        data-retour-liste
+      >
+        NTanova
+        <span className="block font-sans text-sm font-medium">
+          Relais{prenom && ' · ' + prenom}
+        </span>
+      </h1>
+      <PastilleEnLigne />
+      <Link
+        to={aide}
+        aria-label="Aide"
+        className="flex size-11 items-center justify-center rounded-md text-primary-foreground outline-none focus-visible:ring-[3px] focus-visible:ring-primary-foreground"
+      >
+        <IconeAide className="size-6" />
+      </Link>
+    </header>
   );
 }
 

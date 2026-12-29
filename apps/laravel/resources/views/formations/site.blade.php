@@ -38,7 +38,7 @@
         @if ($aPublier)
             <x-ui.message>Cette page n’est pas encore en ligne. <a href="{{ $garder(route('admin.catalogue.publier.voir', $site)) }}">Publie-la d’abord</a>, puis ajoute ses formations.</x-ui.message>
         @endif
-        <p>Choisis ce qui manque ou ce qui a changé. La demande restera dans ton espace jusqu’à ce que tu aies contacté l’établissement.</p>
+        <p>Indique ce qui manque ou a changé. La demande reste ici jusqu’au contact avec l’établissement.</p>
     @endif
     @if ($cycles)
         <x-ui.ligne href="{{ $lienPreparer('creer') }}">

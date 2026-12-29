@@ -185,8 +185,7 @@ export function PremiersPas() {
       <Entete titre="Tester mon téléphone" principal />
       <main className="flex flex-1 flex-col gap-4 px-4 py-3.5">
         <p>
-          Deux minutes, avant votre première fiche. <b>Rien n’est envoyé</b> : ni photo, ni
-          position. Et rien n’est obligatoire.
+          Test facultatif. <b>Rien n’est envoyé</b>, ni photo ni position.
         </p>
 
         <section
@@ -215,8 +214,8 @@ export function PremiersPas() {
         >
           <h2 className="m-0 font-serif text-lg font-bold">2. La photo</h2>
           <p className="text-muted-foreground">
-            Prenez n’importe quelle photo. Elle est allégée, rangée dans le téléphone puis relue,
-            comme pour une vraie fiche, et effacée aussitôt.
+            Prenez une photo sans personne. Le téléphone la compresse, la relit, puis l’efface
+            aussitôt.
           </p>
           <label
             className={classeBouton({ variant: 'outline', size: 'lg', className: 'w-full' })}
@@ -273,14 +272,11 @@ export function PremiersPas() {
           {env.installee ? (
             <p>L’application est sur l’écran d’accueil de votre téléphone. C’est le plus sûr.</p>
           ) : env.systeme === 'ios' ? (
-            <p>
-              Pour l’avoir toujours sous la main : touchez le bouton « Partager » du navigateur,
-              puis « Sur l’écran d’accueil ». C’est facultatif.
-            </p>
+            <p>Dans le navigateur, touchez « Partager », puis « Sur l’écran d’accueil ».</p>
           ) : env.systeme === 'android' ? (
             <p>
-              Pour l’avoir toujours sous la main : ouvrez le menu du navigateur, puis « Installer
-              l’application » ou « Ajouter à l’écran d’accueil ». C’est facultatif.
+              Dans le menu du navigateur, choisissez « Installer l’application » ou « Ajouter à
+              l’écran d’accueil ».
             </p>
           ) : (
             <p>Cette application s’utilise surtout sur un téléphone.</p>

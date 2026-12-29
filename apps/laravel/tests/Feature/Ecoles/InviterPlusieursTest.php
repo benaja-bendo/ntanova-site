@@ -148,7 +148,10 @@ test('une école n’invite pas pour une autre, ni par l’adresse, ni par le li
 test('au-delà de cent invitations, l’écran dit qu’il montre seulement les plus récentes', function () {
     $lire = fn () => $this->actingAs($this->direction->user)->get(route('ecole.page.invitations.index', 610310))->assertOk();
     SchoolInvitation::factory()->count(100)->gestionnaire($this->site)->expiree()->create();
-    $lire()->assertSeeText('100 expirées')->assertDontSeeText('les 100 invitations les plus récentes');
+    $cent = $lire()->assertSeeText('100 expirées')->assertDontSeeText('les 100 invitations les plus récentes');
+    $document = HTMLDocument::createFromString($cent->getContent(), LIBXML_NOERROR);
+    expect($document->querySelectorAll('details.ligne-invitation:not([open]) > summary'))->toHaveCount(100)
+        ->and($document->querySelector('a[href="#envoyees"]'))->not->toBeNull();
     SchoolInvitation::factory()->gestionnaire($this->site)->expiree()->create();
     $lire()->assertSeeText('Cette page montre les 100 invitations les plus récentes.');
 });

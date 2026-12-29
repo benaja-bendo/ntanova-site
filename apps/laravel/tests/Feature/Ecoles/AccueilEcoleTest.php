@@ -89,7 +89,7 @@ test('une fois la réponse donnée, le geste suivant prend la place', function (
     $question->delete();
     expect(($this->texte)(($this->premier)($this->direction)))->toContain('Une question attend votre réponse');
     SchoolEnquiry::query()->update(['closed_at' => now()]);
-    expect(($this->texte)(($this->premier)($this->direction)))->toContain('Tout est à jour', 'Rien n’attend votre réponse', 'Gérer la page publique');
+    expect(($this->texte)(($this->premier)($this->direction)))->toContain('Rien n’attend votre réponse', 'Gérer la page publique')->not->toContain('Tout est à jour');
 });
 
 test('la personne qui ne tient que la page ne voit ni question, ni accord, ni geste de direction', function () {

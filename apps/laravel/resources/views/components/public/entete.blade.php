@@ -30,7 +30,7 @@
                     <a href="{{ $url }}" @if($rubrique === $cle) aria-current="true" @endif>{{ $libelle }}</a>
                 @endforeach
                 <a href="{{ $racine }}/villes/">Villes et quartiers</a>
-                <a href="{{ Illuminate\Support\Facades\Route::has('ecole.entree') ? route('ecole.entree') : route('mon-compte') }}">Espace école</a>
+                <a href="{{ Illuminate\Support\Facades\Route::has('ecole.entree') ? route('ecole.entree') : route('mon-compte') }}">Espace écoles</a>
                 <a href="{{ $racine }}/contact/">Contacter NTanova</a>
             </div>
         </details>

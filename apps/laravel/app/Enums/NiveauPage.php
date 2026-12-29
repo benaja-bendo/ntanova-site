@@ -48,11 +48,11 @@ enum NiveauPage: string
     public function explication(): string
     {
         return match ($this) {
-            self::Ajoutee => 'NTanova a préparé cette page à distance, sans aller devant l’école. L’école ne l’a pas encore relue. Vérifiez l’adresse avant de vous déplacer.',
-            self::Declaree => 'L’école nous a envoyé elle-même ses renseignements. Elle reste au niveau 1 tant que nous ne sommes pas allés la voir et qu’elle n’a pas relu sa page.',
-            self::Vue => 'Une personne de NTanova est allée devant l’école, à la date écrite. Cela ne dit rien des cours ni des places.',
-            self::Verifiee => 'L’école a relu sa page et nous a dit oui, au téléphone, sur WhatsApp, sur place ou par le formulaire.',
-            self::Tenue => 'La direction a son compte. Elle a relu sa page et la met à jour elle-même.',
+            self::Ajoutee => 'NTanova a préparé la page à distance. Vérifiez l’adresse avant de partir.',
+            self::Declaree => 'L’école a transmis ses informations à NTanova. Elle n’a pas encore confirmé la page.',
+            self::Vue => 'Un relais est passé devant l’école à la date indiquée. Les places restent à vérifier.',
+            self::Verifiee => 'L’école a confirmé le contenu de cette page. Elle peut le faire sans compte.',
+            self::Tenue => 'La direction a confirmé cette page et peut la mettre à jour depuis son compte.',
         };
     }
 }

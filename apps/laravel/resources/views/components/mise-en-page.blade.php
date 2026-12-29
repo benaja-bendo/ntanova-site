@@ -1,4 +1,4 @@
-@props(['titre', 'public' => false, 'ecole' => null, 'mandat' => null, 'retour' => null])
+@props(['titre', 'public' => false, 'ecole' => null, 'mandat' => null, 'retour' => null, 'alerteEnTete' => false])
 {{-- « entete » remplace le titre quand la page montre d'abord qui et où ; « retour » : ['adresse', 'libelle'], quand la page connaît son chemin. --}}
 @php
     // Une page connectée porte le menu de son espace ; les autres gardent l'en-tête du site.

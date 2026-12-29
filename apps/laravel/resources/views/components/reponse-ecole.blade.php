@@ -1,9 +1,9 @@
 @props(['item', 'action', 'autorise' => true])
 {{-- L'école répond à une correction préparée par NTanova. Refuser demande une raison, et se tient loin de Confirmer. --}}
 @if ($item->author_id === auth()->id())
-    <x-ui.message>Vous avez préparé cette correction : une autre personne de l’école doit y répondre.</x-ui.message>
+    <x-ui.message>Une autre personne de l’école doit répondre à votre correction.</x-ui.message>
 @elseif (! $autorise)
-    <x-ui.message>Ce renseignement est commun à tous les sites de votre école : la direction de l’établissement doit y répondre.</x-ui.message>
+    <x-ui.message>Cette information concerne tous les sites, la direction de l’établissement doit y répondre.</x-ui.message>
 @else
     <details class="reponse-refus" @if (old('demande') === $item->id && old('geste') === 'refuser') open @endif>
         <summary>Refuser</summary>

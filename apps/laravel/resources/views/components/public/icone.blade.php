@@ -21,6 +21,9 @@
         @case('oeil') <path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/> @break
         @case('accueil') <path d="m3 11 9-8 9 8v9a1 1 0 0 1-1 1h-5v-7H9v7H4a1 1 0 0 1-1-1z"/> @break
         @case('message') <rect x="2" y="5" width="20" height="14" rx="3"/><path d="m3 7 9 6 9-6"/> @break
+        @case('cle') <circle cx="16" cy="8" r="5.5"/><path d="m12 12-9 9m2-2 2 2m1-5 2 2"/> @break
+        @case('bouclier') <path d="M12 2c2.5 2 5 3 9 3v6c0 5-4 9-9 11-5-2-9-6-9-11V5c4 0 6-1 9-3Z"/><path d="m8 11 3 3 5-5"/> @break
+        @case('appareils') <rect x="15" y="9" width="7" height="13" rx="1.5"/><path d="M12 16H4q-2 0-2-2V5q0-2 2-2h14q2 0 2 2v1M5 20h6m-3 0v-4"/> @break
         @case('acces') <rect x="4" y="10" width="16" height="12" rx="2"/><path d="M8 10V6a4 4 0 0 1 8 0v4"/> @break
         @case('trafic') <path d="M4 20V9m8 11V3m8 17v-6"/> @break
         @case('equipe') <circle cx="9" cy="8" r="4"/><path d="M2 21v-1a5 5 0 0 1 5-5h4a5 5 0 0 1 5 5v1M16 4.2a4 4 0 0 1 0 7.6M22 21v-1a5 5 0 0 0-3.5-4.7"/> @break

@@ -11,13 +11,13 @@
     <p><a class="lien-compte" href="{{ $site->adressePublique() }}/">Consulter la page publique</a></p>
     <p><x-niveau :niveau="$niveau->niveau"/></p>
     @if ($niveau->tenue())
-        <p>Page confirmée le {{ \App\Support\Enseignement::date($niveau->oui->confirmed_at) }}. Vos propres changements gardent cette mention. Si NTanova modifie la page sans votre accord, elle attendra une nouvelle confirmation.</p>
+        <p>Page confirmée le {{ \App\Support\Enseignement::date($niveau->oui->confirmed_at) }}. Vos modifications gardent cette mention. Un changement de NTanova sans votre accord exige une nouvelle confirmation.</p>
         <x-affiche-ecole :etat="$affiche" :site="$site"/>
     @elseif (DesaccordOuvert::sur($site))
         <x-ui.message>{{ DesaccordOuvert::PAS_ENCORE }}</x-ui.message>
     @else
         <p>Après votre confirmation, la page dira « Tenue par l’école ».</p>
-        <p>Consultez la page publique avant de confirmer l’ensemble de son contenu. Chaque numéro ou tarif exige son propre accord.</p>
+        <p>Relisez toute la page. Chaque numéro ou tarif exige son propre accord.</p>
         <form method="post">
             @csrf
             <input type="hidden" name="preuve" value="{{ $empreinte }}">

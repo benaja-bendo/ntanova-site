@@ -2,13 +2,15 @@
 @use('App\Enums\StatutInvitation')
 @use('App\Support\DatesScolaires')
 <x-mise-en-page titre="Invitations d’école" :retour="Place::versATraiter()">
-    <h2 id="inviter">Inviter</h2>
-    <p>Vérifie d’abord la désignation auprès de l’école. Quand une direction existe, elle seule invite son équipe. En son absence, vérifie le premier gestionnaire par appel indépendant ou sur place. Ne joins aucun justificatif.</p>
-
+    <nav class="actions" aria-label="Invitations d’école">
+        <a class="lien-compte" href="#inviter">Inviter</a>
+        <a class="lien-compte" href="#liste-invitations">Suivre les invitations ({{ $invitations->total() }})</a>
+    </nav>
+    <h2 id="inviter" tabindex="-1">Choisir l’école</h2>
     <form method="get" action="{{ route('admin.invitations.index') }}#inviter" aria-label="Rechercher un établissement pour inviter">
         @if ($liste)<input type="hidden" name="liste" value="{{ $liste }}">@endif
         @if ($statutInv !== '')<input type="hidden" name="statut_inv" value="{{ $statutInv }}">@endif
-        <label for="inv-q-ecole">Rechercher un établissement ou un site ({{ $etablissements->total() }} au total)</label>
+        <label for="inv-q-ecole">Établissement ou site ({{ $etablissements->total() }})</label>
         <input id="inv-q-ecole" type="search" name="recherche_ecole" value="{{ $rechercheEcole }}" placeholder="Nom d’établissement ou ville">
         <button type="submit" class="secondaire">Filtrer les établissements</button>
     </form>
@@ -17,11 +19,7 @@
         @csrf
         <input type="hidden" name="formulaire" value="inviter">
         @if (old('formulaire') === 'inviter')<x-erreur champ="invitation"/>@endif
-        <label for="email">Adresse e-mail de la personne</label>
-        <input id="email" type="email" name="email" value="{{ old('email') }}" required maxlength="254">
-        <x-erreur champ="email" />
-
-        <label for="institution_id">Établissement (page {{ $etablissements->currentPage() }}/{{ $etablissements->lastPage() }})</label>
+        <label for="institution_id">Établissement @if ($etablissements->hasPages())(page {{ $etablissements->currentPage() }}/{{ $etablissements->lastPage() }})@endif</label>
         <select id="institution_id" name="institution_id" required>
             <option value="">Choisir l’école</option>
             @if ($ecoleSelectionnee && ! $etablissements->getCollection()->contains('id', $ecoleSelectionnee->id))
@@ -34,9 +32,9 @@
         {{ $etablissements->fragment('inviter')->links() }}
         <x-erreur champ="institution_id" />
 
-        <label for="campus_id">Site (vide : tout l’établissement, pour un directeur)</label>
+        <label for="campus_id">Site</label>
         <select id="campus_id" name="campus_id">
-            <option value="">—</option>
+            <option value="">Tous les sites (direction uniquement)</option>
             @if ($ecoleSelectionnee && ! $etablissements->getCollection()->contains('id', $ecoleSelectionnee->id))
                 <optgroup label="{{ $ecoleSelectionnee->name }} (sélection conservée)">
                     @foreach ($ecoleSelectionnee->campuses as $site)
@@ -54,6 +52,11 @@
         </select>
         <x-erreur champ="campus_id" />
 
+        <h2>Personne à inviter</h2>
+        <label for="email">Adresse e-mail de la personne</label>
+        <input id="email" type="email" name="email" value="{{ old('email') }}" required maxlength="254">
+        <x-erreur champ="email" />
+
         <label for="role">Rôle</label>
         <select id="role" name="role" required>
             <option value="">Choisir le rôle</option>
@@ -63,6 +66,8 @@
         </select>
         <x-erreur champ="role" />
 
+        <h2>Vérification</h2>
+        <p>Vérifie la désignation auprès de l’école. Seule la direction invite son équipe. Sans direction, vérifie le premier gestionnaire par appel indépendant ou sur place. Ne joins aucun justificatif.</p>
         <label for="verification_channel">Comment as-tu vérifié la désignation ?</label>
         <select id="verification_channel" name="verification_channel" required>
             <option value="">—</option>
@@ -80,11 +85,10 @@
         <input id="verification_note" type="text" name="verification_note" required value="{{ old('verification_note') }}" maxlength="300">
         <x-erreur champ="verification_note" />
 
-        <p class="indication">Tu reliras la personne, l’école et le rôle avant l’envoi.</p>
         <button type="submit">Relire l’invitation</button>
     </form>
 
-    <h2 id="liste-invitations">Invitations ({{ $invitations->total() }})</h2>
+    <h2 id="liste-invitations" tabindex="-1">Invitations ({{ $invitations->total() }})</h2>
     <form method="post" action="{{ route('admin.invitations.chercher') }}" aria-label="Filtrer les invitations" data-sans-garde>
         @csrf
         @if ($rechercheEcole !== '')<input type="hidden" name="recherche_ecole" value="{{ $rechercheEcole }}">@endif
@@ -102,7 +106,7 @@
 
     @forelse ($invitations as $invitation)
         @if ($loop->first)<ul>@endif
-        <x-invitation :invitation="$invitation" :admin="true"
+        <x-invitation :invitation="$invitation" :admin="true" :replier="$invitations->count() > 4"
             :annuler="route('admin.invitations.annuler', $invitation)"
             :renvoyer="route('admin.invitations.renvoyer', $invitation)" />
         @if ($loop->last)</ul>@endif

@@ -33,7 +33,7 @@ it('regroupe les outils sur la page des écoles et propose de vraies démarches'
 it('fait retrouver son école avant toute démarche, dans le cadre de la vitrine', function () {
     $page = $this->get('/pour-les-ecoles/')->assertOk()->assertCookieMissing(config('session.cookie'))
         ->assertSee('class="vitrine"', false)->assertSee('class="pied-accueil"', false)
-        ->assertSeeInOrder(['Les familles vous posent souvent les mêmes questions', 'Nom de l’établissement ou numéro de fiche', 'Retrouver mon école', 'Voir un exemple de fiche', 'Accéder à mon espace', 'Réservé aux personnes déjà invitées'])
+        ->assertSeeInOrder(['Votre école sur NTanova', 'Nom de l’établissement ou numéro de fiche', 'Retrouver mon école', 'Voir un exemple de fiche', 'Accéder à mon espace', 'Déjà invité ? Utilisez l’adresse de l’invitation.'])
         ->assertSeeText(['J’ai un code de liaison', 'Je représente cette école', 'Proposer une correction', 'Mon école est absente', 'Demander un retrait', 'Répondre à une invitation', 'Suivre ma demande d’accès']);
     // Sans JavaScript : un formulaire ordinaire vers la liste, et des liens ordinaires vers chaque démarche.
     $page->assertSee('action="'.route('annuaire').'/" method="get"', false);

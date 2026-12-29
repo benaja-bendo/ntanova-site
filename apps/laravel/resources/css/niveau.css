@@ -7,6 +7,13 @@
     .niveau svg { flex: none; width: 1.1rem; height: 1.1rem; }
     .niveau-ajoutee, .niveau-declaree { background: var(--fond-bande); color: var(--texte-doux); }
     .niveau-vue { background: var(--fond-releve); border-color: var(--marque-appuyee); color: var(--marque-appuyee); }
-    .niveau-verifiee { background: var(--accent); color: var(--texte); }
-    .niveau-tenue { background: var(--marque-appuyee); color: var(--texte-sur-marque); }
 }
+
+/* Le livre et le papillon désignent le rôle de l’école, jamais la qualité d’un cours. */
+.niveau:is(.niveau-verifiee,.niveau-tenue) { color: var(--marque); background: transparent; padding-inline: 0; border: 0; gap: .5rem; }
+.niveau img, .signe-page img { flex: none; }
+.gravure { display: block; width: min(100%, 10rem); aspect-ratio: 3/2; background: url('/build/assets/mentions.webp') no-repeat 0 0 / 200% 200%; filter: brightness(1.115) contrast(1.035); mix-blend-mode: multiply; clip-path: inset(1.1%); }
+.gravure-declaree { background-position: 100% 0; }
+.gravure-vue { background-position: 0 100%; }
+.gravure-verifiee { background-position: 100% 100%; }
+.gravure-tenue { background: url('/build/assets/papillon.webp') center / contain no-repeat; }

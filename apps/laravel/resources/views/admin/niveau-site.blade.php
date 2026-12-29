@@ -30,7 +30,7 @@
         @if (DesaccordOuvert::estLaRaison($suite['obstacle']))
             <p><x-raison :phrase="$suite['obstacle']" :ecole="$site->institution_id" :place="$ici"/></p>
         @elseif ($aUnCompte)
-            <p>L’école a un compte : demande à la direction de confirmer sa page dans son espace, avec « Confirmer la page ». Son oui mène directement au niveau 4.</p>
+            <p>Pour cette école, demande à la direction de confirmer sa page dans son espace. La page passe directement au niveau 4.</p>
         @elseif ($niveau->niveau === NiveauPage::Verifiee)
             <p>Invite la direction à ouvrir son compte. Elle confirmera ensuite sa page elle-même.</p>
         @elseif ($suite['obstacle'])

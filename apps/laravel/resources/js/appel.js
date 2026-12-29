@@ -23,7 +23,7 @@ export const garder = (cours, { seance, jour }, choix) => {
 };
 export const rendre = (cours) => lire(PREFIXE + cours).choix ?? {};
 
-export const direRestent = (nombre) => (nombre ? `${nombre} ${nombre > 1 ? 'élèves restent' : 'élève reste'} à pointer.` : 'Tous les élèves sont pointés.');
+export const direRestent = (nombre) => (nombre ? `${nombre} ${nombre > 1 ? 'élèves restent' : 'élève reste'} à pointer.` : 'Tous les choix sont faits. Enregistrez l’appel.');
 
 const sortie = document.querySelector('.sortie-espace');
 if (sortie) {

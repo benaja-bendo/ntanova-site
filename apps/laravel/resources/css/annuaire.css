@@ -64,8 +64,6 @@
 .cours-public svg { width: 1rem; }
 .ligne-groupe { display: flex; flex-wrap: wrap; gap: 0 .75rem; }
 .ligne-corps .ligne-mentions { display: flex; flex-wrap: wrap; align-items: center; gap: .3rem .85rem; margin-top: .25rem; font-size: .88rem; }
-.ligne-mentions .niveau { font-size: .85rem; padding: .1rem .6rem; border-width: 1px; border-radius: .45rem; }
-.ligne-mentions .niveau svg { width: 1rem; height: 1rem; }
 .a-preciser { color: #a03314; }
 .vitrine .situer { display: inline-flex; align-items: center; justify-content: center; gap: .4rem; min-height: 2.75rem; min-width: 2.75rem; padding-inline: .5rem; font-size: .94rem; }
 .situer span:not(.hors-ecran) { text-decoration: underline; text-underline-offset: .25em; }
@@ -225,4 +223,28 @@
     @keyframes sortir { 40% { transform: translate(1px,-4px); } 75% { transform: translateY(.6px); } }
     .filtres-dialogue[open] { animation: panneau .22s ease-out; }
     @keyframes panneau { from { transform: translateY(2rem); opacity: 0; } }
+}
+
+/* Le nom reste une destination distincte du signe. */
+.nom-resultat { display: flex; align-items: center; max-width: 100%; min-width: 0; }
+.nom-resultat h3 { min-width: 0; }
+.nom-resultat .signe-page { display: grid; flex: none; place-items: center; width: 2.75rem; min-height: 2.75rem; border-radius: .55rem; }
+.ligne-corps .ligne-mentions.a-preciser { color: #983516; font-weight: 700; gap: .35rem; }
+.ligne-mentions > svg { width: 1rem; height: 1rem; }
+[data-sans-carte] .legende-carte, .legende-pages:empty { display: none; }
+.legende-pages { display: flex; flex-wrap: wrap; align-items: center; gap: .85rem; }
+.legende-pages > button { display: inline-flex; gap: .35rem; align-items: center; color: var(--marque); font-size: .88rem; }
+.detail-mention { margin: auto; padding: 1.4rem; width: min(26rem, 100% - 2rem); max-height: 90dvh; overflow-y: auto; border: 1px solid var(--trait); border-radius: 1rem; background: var(--papier); color: var(--texte); box-shadow: 0 1rem 3rem #112f291a; }
+.detail-mention::backdrop { background: #112f2966; }
+.detail-mention > button { position: absolute; top: .6rem; right: .6rem; width: 2.75rem; display: grid; place-items: center; border-radius: 50%; }
+.detail-mention .gravure { margin: 0 auto 1rem; width: min(65%, 11rem); }
+.detail-mention p { margin-block: .65rem; }
+@media (hover: hover) {
+    .nom-resultat .signe-page:hover, .detail-mention button:hover { background: #e4efdf; }
+    .legende-pages > button:hover { text-decoration: underline; }
+}
+@media (max-width: 36rem) {
+    .an-compte { column-gap: .6rem; }
+    .legende-pages { gap: .6rem; }
+    .detail-mention { width: 100%; margin-bottom: 0; border-radius: 1.25rem 1.25rem 0 0; padding-bottom: max(1.35rem,env(safe-area-inset-bottom)); }
 }

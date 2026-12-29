@@ -20,7 +20,7 @@
         <p><strong>{{ $page->accordRetire(true) ?? 'Vous avez refusé cette page le '.Enseignement::date($page->updated_at).'.' }}</strong> Rien n’est paru. NTanova la corrige, puis vous l’envoie de nouveau.</p>
         @if ($refus)<p>Votre raison : « {{ $refus }} »</p>@endif
     @elseif ($page->status === 'a_confirmer' && $page->confirmation_due_at->isFuture())
-        <p>NTanova a préparé la page de votre école. <strong>Les familles ne la voient pas encore.</strong> Lisez-la en entier : c’est ce qu’elles verront. Puis dites si elle peut paraître.</p>
+        <p>Relisez toute la page préparée par NTanova avant d’autoriser sa publication.</p>
         <p class="indication">Vous pouvez répondre jusqu’au {{ Enseignement::date($page->confirmation_due_at) }}.</p>
         @if ($aRepondre)<p class="ma-page-barre"><x-ui.bouton href="#repondre" second>Aller à la réponse</x-ui.bouton></p>@endif
     @elseif (in_array($page->status, ['a_confirmer', 'sans_reponse'], true))
@@ -70,7 +70,7 @@
             </details>
         </x-ui.bloc>
     @elseif ($page->status === 'a_confirmer' && ! $changee && ! $peutRepondre)
-        <x-ui.message>Vous pouvez lire cette page, mais pas la confirmer. La direction de l’école, ou la personne responsable de sa page, doit répondre.</x-ui.message>
+        <x-ui.message>La direction de l’école, ou la personne responsable de sa page, doit répondre.</x-ui.message>
     @elseif ($page->status === 'confirmee' && ! $changee && $page->confirmed_by === auth()->id())
         <details class="reponse-refus">
             <summary>Retirer mon accord</summary>

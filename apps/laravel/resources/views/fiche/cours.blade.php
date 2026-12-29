@@ -50,7 +50,7 @@
         @endif
         @if($mentionCommune)<p class="note">{{ $mentionCommune }}</p>@endif
     @elseif(!$cycles && !$site->curriculum_note)
-        <p>Les niveaux et les formations restent à préciser pour cette adresse.</p>
+        <p>Niveaux et formations à préciser.</p>
     @endif
     @if(!$niveaux && $classes)
         <p class="etiquette">Classes mentionnées sur cette page</p>
@@ -72,7 +72,9 @@
         </div>
     @endif
 </section>
-@if($avecFrais)
+@if(!$avecFrais)
+    <p class="note">Demandez les frais à l’école.</p>
+@else
     <section id="frais">
         <h2>Frais de scolarité</h2>
         @if(isset($rubriques['frais']))

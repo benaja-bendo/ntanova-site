@@ -1,5 +1,5 @@
 /**
- * « Près de vous, si vous passez devant » : cinq écoles en ligne à qui il manque une chose qu'on voit depuis la rue. Rien n'est
+ * « Près de vous » : cinq écoles en ligne à qui il manque une chose qu'on voit depuis la rue. Rien n'est
  * confié : ni délai, ni réservation, ni compteur. La position se demande sur un appui, reste dans le téléphone et n'est pas gardée.
  */
 import { useEffect, useRef, useState } from 'react';
@@ -86,19 +86,15 @@ export function PresDeVous({ surChoisir }: { surChoisir: (ecole: EcoleAVoir) => 
     >
       <div className="flex flex-col gap-1">
         <h2 id="titre-pres-de-vous" className="m-0 font-serif text-xl font-bold">
-          Près de vous, si vous passez devant
+          Près de vous
         </h2>
         {ecoles.length > 0 && (
-          <p className="m-0 text-muted-foreground">
-            Des pages à compléter depuis la rue. Sans obligation.
-          </p>
+          <p className="m-0 text-muted-foreground">À compléter depuis la rue. Sans obligation.</p>
         )}
       </div>
 
       {ecoles.length === 0 ? (
-        <p className="m-0">
-          Rien à compléter pour le moment. Vous connaissez une école qui manque&nbsp;? Ajoutez-la.
-        </p>
+        <p className="m-0">Rien à compléter pour le moment.</p>
       ) : (
         <>
           <div aria-live="polite" className="flex flex-col gap-3 empty:hidden">

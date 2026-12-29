@@ -1,4 +1,5 @@
-<x-acces titre="Créer un compte" :saisie="false" :intro="$question || $demande ? null : 'Un seul compte pour vos questions, vos demandes et vos écoles.'">
+@php($pro = (bool) ($espaceEcole ?? false))
+<x-acces :espace-ecole="$pro" titre="Créer un compte" :saisie="false" :intro="$question || $demande ? null : ($pro ? 'Vous avez une invitation ? Utilisez la même adresse e-mail.' : 'Retrouvez les réponses des écoles dans vos messages.')">
     @if ($question)
         <x-question-en-cours :question="$question"/>
     @elseif ($demande)
@@ -18,6 +19,6 @@
         <x-acces.champ nom="password_confirmation" libelle="Confirmer le mot de passe" type="password" autocomplete="new-password"/>
         <button type="submit" class="bouton" data-patience="Création en cours…">Créer mon compte</button>
     </form>
-    <p class="acces-suite"><a href="{{ route('login') }}">J’ai déjà un compte</a></p>
+    <p class="acces-suite"><a href="{{ $pro ? route('login', ['espace' => 'ecole']) : route('login') }}">J’ai déjà un compte</a></p>
     @if ($question)<p class="acces-suite"><a href="{{ $question['page'] }}">Revenir à la page de l’école</a></p>@endif
 </x-acces>

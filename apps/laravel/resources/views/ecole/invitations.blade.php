@@ -10,7 +10,10 @@
     @if (session('refusees'))
         <x-ui.message>Ces lignes ne sont pas parties&nbsp;:@foreach (session('refusees') as $ligne)<br><strong>{{ $ligne['adresse'] }}</strong> · {{ $ligne['etat'] }}@endforeach</x-ui.message>
     @endif
-    <p><a class="lien-compte" href="{{ AdressesEcole::invitationsPlusieurs($mandat) }}">Inviter plusieurs personnes d’un coup</a></p>
+    <nav class="actions" aria-label="Invitations">
+        @if ($invitations->isNotEmpty())<a class="lien-compte" href="#envoyees">Voir les invitations envoyées</a>@endif
+        <a class="lien-compte" href="{{ AdressesEcole::invitationsPlusieurs($mandat) }}">Inviter plusieurs personnes d’un coup</a>
+    </nav>
     <x-erreur champ="invitation" viser/>
     <x-erreur champ="fonction" viser/>
     <form method="POST" action="{{ AdressesEcole::invitationsStore($mandat) }}">
@@ -50,11 +53,11 @@
         <label for="email">Son adresse e-mail (obligatoire)</label>
         <input id="email" type="email" name="email" value="{{ old('email') }}" required maxlength="254" autocomplete="off" autocapitalize="none" spellcheck="false" aria-describedby="aide-email">
         <x-erreur champ="email" viser/>
-        <p class="indication" id="aide-email">Elle reçoit un message et a {{ SchoolInvitation::VALIDITE_EN_JOURS }} jours pour accepter, avec cette adresse.</p>
+        <p class="indication" id="aide-email">Invitation valable {{ SchoolInvitation::VALIDITE_EN_JOURS }} jours pour cette adresse.</p>
 
         <details @if ($errors->hasAny(['debut', 'fin']) || old('debut') || old('fin')) open @endif>
             <summary>Seulement pour un temps (facultatif)</summary>
-            <p>Sans date, l’accès commence quand elle accepte et dure jusqu’à ce que vous le retiriez. Heure de Brazzaville.</p>
+            <p>Sans date, l’accès va de l’acceptation au retrait. Heure de Brazzaville.</p>
             <label for="debut">Du</label>
             <input id="debut" name="debut" type="datetime-local" value="{{ old('debut') }}">
             <x-erreur champ="debut" viser/>
@@ -66,7 +69,7 @@
         <button type="submit">Envoyer l’invitation</button>
     </form>
 
-    <h2>Invitations envoyées</h2>
+    <h2 id="envoyees" tabindex="-1">Invitations envoyées</h2>
     @php
         // D'abord celles qui attendent quelque chose ; le reste se replie, compté.
         $parEtat = $invitations->groupBy(fn ($invitation) => $invitation->effectiveStatus()->value);

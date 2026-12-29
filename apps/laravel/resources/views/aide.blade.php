@@ -6,7 +6,7 @@
             @foreach ($impacts as $info)<p>{{ $info }}</p>@endforeach
             <p><a class="lien-compte" href="{{ route('mon-compte.fermer') }}">Fermer mon compte moi-même</a></p>
         </details>
-        <p>Si vous avez perdu un téléphone, utilisez votre appareil de secours puis renouvelez vos moyens de connexion depuis Mon compte.</p>
+        <p>Téléphone perdu ? Utilisez votre appareil de secours, puis renouvelez vos moyens de connexion dans Mon compte.</p>
     @else
         <p>Confirmez votre adresse avant de demander une aide liée à une école.</p>
     @endif

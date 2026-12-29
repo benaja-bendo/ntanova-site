@@ -35,7 +35,7 @@
             {{-- Ceux d'une autre page, dans un très grand groupe, restent aussi à pointer. --}}
             @php($ici = $liste->filter(fn ($inscription) => ! $appels->has($inscription->id))->count())
             <p role="status"><strong data-restent="{{ $restent - $ici }}">{{ CadreDuCours::direRestent($restent) }}</strong></p>
-            <p>Relisez vos choix. Une fois enregistré, un appel ne se change plus.</p>
+            <p>Une fois enregistré, un appel ne se change plus.</p>
             <button>Enregistrer l’appel</button>
         </form>
     @endif

@@ -444,20 +444,35 @@ test('session d’intervention en mode trois hôtes : liée à connexion.id sur 
 });
 
 test('porte d’entrée professionnelle espace écoles : habillage pro sur /login?espace=ecole et écran vide structuré', function () {
-    // 1. /login avec contexte espace école : habillage B2B sans menu annuaire grand public
+    // 1. /login avec contexte espace école : habillage B2B sans menu annuaire grand public, et liens pro cohérents
     $this->get(route('login', ['espace' => 'ecole']))
         ->assertOk()
         ->assertSeeText('Espace écoles')
-        ->assertSeeText('Connexion établissement')
-        ->assertSeeText('Demander l’accès')
+        ->assertSeeText('Mon compte NTanova')
+        ->assertSeeText('Je représente une école')
+        ->assertSee('href="'.e(route('register', ['espace' => 'ecole'])).'"', false)
+        ->assertSee('href="'.e(route('password.request', ['espace' => 'ecole'])).'"', false)
         ->assertDontSeeText('Écoles et formations')
         ->assertDontSeeText('S’orienter');
+
+    // 1b. Inscription et mot de passe oublié conservent l'habillage pro quand on vient de l'espace écoles
+    $this->get(route('register', ['espace' => 'ecole']))
+        ->assertOk()
+        ->assertSeeText('Espace écoles')
+        ->assertSee('href="'.e(route('login', ['espace' => 'ecole'])).'"', false)
+        ->assertDontSeeText('Écoles et formations');
+
+    $this->get(route('password.request', ['espace' => 'ecole']))
+        ->assertOk()
+        ->assertSeeText('Espace écoles')
+        ->assertSee('href="'.e(route('login', ['espace' => 'ecole'])).'"', false)
+        ->assertDontSeeText('Écoles et formations');
 
     // 2. /login avec url.intended visant /mon-ecole : bascule aussi en mode pro
     $this->withSession(['url.intended' => url('/mon-ecole/640007/page-publique')])
         ->get(route('login'))
         ->assertOk()
-        ->assertSeeText('Connexion établissement')
+        ->assertSeeText('Mon compte NTanova')
         ->assertDontSeeText('Écoles et formations');
 
     // 3. Vue portail ecole.portail : rendu B2B propre
@@ -468,5 +483,21 @@ test('porte d’entrée professionnelle espace écoles : habillage pro sur /logi
     expect($vueEntree)
         ->toContain('Aucun établissement rattaché à ce compte')
         ->toContain('J’ai reçu une invitation')
-        ->toContain('Revendiquer mon établissement');
+        ->toContain('Représenter une école');
+
+    // 4. Pied de page public : double entrée grand public et côté professionnel
+    $this->get('/')
+        ->assertOk()
+        ->assertSeeInOrder(['class="pied-accueil"', 'Votre école sur NTanova', 'Ouvrir l’espace écoles', 'Grand public', 'Établissements', 'Fiabilité', 'NTanova'], false);
+});
+
+test('le portail commun parle des services scolaires seulement quand ils sont ouverts', function () {
+    $url = route('login', ['espace' => 'ecole']);
+    config(['scolarite.fictif' => false]);
+    $this->get($url)->assertOk()->assertSeeText('votre compte personnel NTanova')
+        ->assertDontSeeText('le suivi de votre enfant')->assertDontSeeText('Gérez votre page');
+    config(['scolarite.fictif' => true, 'scolarite.etudiant' => true, 'scolarite.professeur' => true, 'scolarite.famille' => true]);
+    $this->get($url)->assertOk()->assertSeeText('vos cours, le suivi de votre enfant ou les outils de votre équipe')
+        ->assertSeeText('Je représente une école');
+    $this->get(route('login'))->assertDontSeeText('le suivi de votre enfant');
 });

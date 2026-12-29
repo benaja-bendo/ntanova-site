@@ -1,8 +1,8 @@
 @php($pro = (bool) ($espaceEcole ?? false))
 <x-acces
     :espace-ecole="$pro"
-    :titre="$question ? 'Poser votre question' : ($pro ? 'Connexion établissement' : 'Se connecter')"
-    :intro="$question || $demande ? null : ($pro ? 'Accédez au tableau de bord de votre établissement.' : 'Retrouvez vos messages et vos écoles.')">
+    :titre="$question ? 'Poser votre question' : ($pro ? 'Mon compte NTanova' : 'Se connecter')"
+    :intro="$question || $demande || $pro ? null : 'Retrouvez vos messages et vos écoles.'">
     @if ($question)
         <x-question-en-cours :question="$question"/>
     @elseif ($demande)
@@ -13,13 +13,15 @@
         @csrf
         <x-acces.champ nom="email" libelle="Adresse e-mail" type="email" :valeur="old('email')" :autofocus="$errors->has('email') || (! $question && ! $demande && ! App\Actions\Fortify\CompteGoogle::disponible())" autocomplete="username"/>
         <x-acces.champ nom="password" libelle="Mot de passe" type="password" autocomplete="current-password"/>
-        <p class="acces-oubli"><a href="{{ route('password.request') }}">Mot de passe oublié ?</a></p>
+        <p class="acces-oubli"><a href="{{ $pro ? route('password.request', ['espace' => 'ecole']) : route('password.request') }}">Mot de passe oublié ?</a></p>
         <label class="acces-case"><input type="checkbox" name="remember" value="1" @checked(old('remember'))> <span>Rester connecté</span></label>
         <button type="submit" class="bouton" data-patience="Connexion en cours…">Se connecter</button>
     </form>
     @if ($pro)
-        <p class="acces-suite">Votre école n’a pas encore d’accès ? <a href="{{ route('representation.index') }}">Demander l’accès</a></p>
-        <p class="acces-suite">Première visite ? <a href="{{ route('register') }}">Créer un compte</a></p>
+        <nav class="pro-liens" aria-label="Première connexion">
+            <a href="{{ route('register', ['espace' => 'ecole']) }}">Créer un compte</a>
+            <a href="{{ route('representation.index') }}">Je représente une école</a>
+        </nav>
     @else
         <p class="acces-suite">Première visite ? <a href="{{ route('register') }}">Créer un compte</a></p>
     @endif

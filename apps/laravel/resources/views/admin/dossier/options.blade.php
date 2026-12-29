@@ -30,7 +30,7 @@
 
         <fieldset class="mt-4 p-0 border-0">
             <legend class="mb-2"><strong>Rubriques et fonctionnalités autorisées pour l’école</strong></legend>
-            <p class="indication mt-0 mb-3">Désactiver une option empêche l’école de la modifier ou de la publier. En session d’intervention, tu gardes tous les droits.</p>
+            <p class="indication mt-0 mb-3">Option désactivée, l’école ne peut ni modifier ni publier cette rubrique. Tu gardes tes droits en intervention.</p>
             <div class="admin-switches-grille">
                 @foreach (Campus::OPTIONS_PAGE as $cle => $meta)
                     <label class="admin-switch-ligne">

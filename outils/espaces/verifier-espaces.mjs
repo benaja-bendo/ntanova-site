@@ -39,6 +39,8 @@ async function clavier(page) {
   await page.keyboard.press('Enter');
   assert.equal(await page.evaluate(() => document.activeElement.id), 'contenu');
   await page.goto(compte + '/profil');
+  await page.locator('#reglage-sessions summary').focus();
+  await page.keyboard.press('Enter');
   await page.locator('#mot_de_passe_sessions').fill('mauvais');
   await page.getByRole('button', { name: 'Fermer mes autres sessions' }).click();
   await page.locator('[role=alert]').first().waitFor();

@@ -49,7 +49,11 @@ final class ConsequencesInvitation
             'Confirmer le refus',
             array_values(array_filter([
                 'La personne lira : « '.$message.' »',
-                $autres ? 'Ses autres accès ne changent pas ('.$autres.').' : null,
+                match ($autres) {
+                    0 => null,
+                    1 => 'Son autre accès ne change pas.',
+                    default => 'Ses '.$autres.' autres accès ne changent pas.',
+                },
                 $personne->name.' pourra faire une nouvelle demande.',
             ])),
             retire: true,

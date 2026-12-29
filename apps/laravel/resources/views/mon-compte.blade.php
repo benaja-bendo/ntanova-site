@@ -1,19 +1,23 @@
 @use('App\Support\Enseignement')
 @use('App\Support\ServicesScolaires')
 @php
+    $salutation = $personne->salutation();
+    $aDesEchanges = $nombreReponses || $attentes || $demarches->isNotEmpty();
     $aCompleter = $demarches->where('attend', true);
     $aSuivre = $reponses->isNotEmpty() || $question || $aCompleter->isNotEmpty() || $invitations->isNotEmpty() || $titresEnAttente->isNotEmpty();
-    $aDesEspaces = $ecoles->isNotEmpty() || $titresEnAttente->isNotEmpty() || $invitations->isNotEmpty() || $enseigne || $accesEnCours || $fermees->isNotEmpty() || $administration || $relais;
-    $rienEnCours = ! $aSuivre && ! $aDesEspaces && ! $attentes && $demarches->isEmpty();
+    $aDesEspaces = $ecoles->isNotEmpty() || $titresEnAttente->isNotEmpty() || $enseigne || $accesEnCours || $fermees->isNotEmpty() || $administration || $relais;
+    $rienEnCours = ! $aSuivre && ! $aDesEspaces && ! $aDesEchanges;
 @endphp
 <x-mise-en-page titre="Mon compte">
     <x-slot:entete>
-        <header class="co-tete">
+        <header class="co-tete" id="securite">
             <div>
-                <h1>{{ $personne->salutation() }}</h1>
-                <p>Votre compte personnel NTanova</p>
+                <h1>{{ $salutation }}</h1>
+                @if ($salutation === 'Bonjour')<p>{{ $personne->nom }}</p>@endif
+                <p>{{ $personne->courriel }}</p>
+                <a class="co-profil" href="{{ route('mon-compte.profil') }}"><x-public.icone nom="compte"/>Profil et sécurité<x-public.icone nom="chevron"/></a>
             </div>
-            <img src="/dessins/ville-brazzaville.svg" width="340" height="220" alt="">
+            <img src="/build/assets/compte-fleuve.webp" width="550" height="275" alt="">
         </header>
     </x-slot:entete>
 
@@ -44,22 +48,26 @@
     @endif
     @if ($rienEnCours)
         <section class="co-chercher">
-            <h2>Où souhaitez-vous apprendre&nbsp;?</h2>
-            <p>Lisez la page d’une école, puis posez-lui votre question. Sa réponse arrivera ici.</p>
-            <p><a class="bouton" href="{{ route('annuaire') }}/">Chercher une école <x-public.icone nom="fleche"/></a></p>
+            <h2>Une question pour une école&nbsp;?</h2>
+            <p>Écrivez-lui depuis sa page. Vous retrouverez sa réponse dans vos messages.</p>
+            <a class="bouton" href="{{ route('annuaire') }}/">Chercher une école <x-public.icone nom="fleche"/></a>
         </section>
     @endif
-
-    <div class="co-deux">
-        <section id="securite">
-            <h2>Mes informations</h2>
-            <p class="co-qui"><strong>{{ $personne->nom }}</strong><span>{{ $personne->courriel }}</span></p>
-            <p><a class="lien-compte" href="{{ route('mon-compte.profil') }}">Profil et sécurité</a></p>
+    <x-erreur champ="invitation" viser/>
+    @if ($invitations->isNotEmpty())
+        <section id="invitations">
+            <h2>Mes invitations</h2>
+            @include('mon-compte.invitations')
         </section>
+    @else
+        {{-- Lien direct « Voir mes invitations » lorsque la liste est vide. --}}
+        <p id="invitations" class="co-sans-invitation" tabindex="-1">Aucune invitation en attente.</p>
+    @endif
 
+    <div @class(['co-deux', 'co-avec-espaces' => $aDesEspaces])>
         @if ($aDesEspaces)
             <section id="espaces">
-                <h2>{{ $ecoles->isNotEmpty() || $invitations->isNotEmpty() || $titresEnAttente->isNotEmpty() || $enseigne || $accesEnCours || $fermees->isNotEmpty() ? 'Mes écoles' : 'Mes espaces NTanova' }}</h2>
+                <h2>Mes espaces</h2>
                 @foreach ($titresEnAttente as $titre)
                     <form class="dossier" method="post" action="{{ route('promoteur.accepter',$titre) }}">
                         @csrf
@@ -67,45 +75,55 @@
                         <button>Confirmer ma fonction de promoteur</button>
                     </form>
                 @endforeach
-                @if ($invitations->isNotEmpty())<div id="invitations">@include('mon-compte.invitations')</div>@endif
-                @if ($enseigne)
-                    <x-ui.ligne href="{{ route('enseignement.index') }}"><strong>Mes cours</strong><span>Faire l’appel et suivre vos groupes</span></x-ui.ligne>
-                @endif
                 @foreach ($ecoles->take($apercu) as $ecole)
-                    <x-ui.ligne href="{{ route('ecole.choisir', $ecole) }}"><strong>{{ $ecole->name }}</strong><span>Accéder à mon école</span></x-ui.ligne>
+                    <x-ui.ligne class="choix-ecole" href="{{ route('ecole.choisir', $ecole) }}">
+                        <x-rond-ecole :ecole="$ecole"/>
+                        <div>
+                            <strong>{{ $ecole->name }}</strong>
+                            <span>{{ $fonctions->get($ecole->id)->pluck('nom')->unique()->implode(' · ') }}</span>
+                        </div>
+                    </x-ui.ligne>
                 @endforeach
+                @if ($enseigne)
+                    <x-ui.ligne class="co-outil" href="{{ route('enseignement.index') }}"><span class="co-picto"><x-public.icone nom="livre"/></span><div><strong>Mes cours</strong><span>Mes groupes et l’appel</span></div></x-ui.ligne>
+                @endif
                 <x-ecoles-fermees :sites="$fermees"/>
                 @if ($fonctionSuspendue)
-                    <p>Un ou plusieurs de vos accès sont en pause. Consultez le détail dans « Mes accès et mes départs ».</p>
+                    <p>Un ou plusieurs de vos accès sont en pause.</p>
                 @endif
-                @if ($administration)<x-ui.ligne href="{{ route('admin') }}"><strong>Administration</strong></x-ui.ligne>@endif
-                @if ($relais)<x-ui.ligne href="{{ route('relais') }}"><strong>Espace relais</strong></x-ui.ligne>@endif
-                @if ($ecoles->isNotEmpty())
-                    <p><a class="lien-compte" href="{{ route('mon-compte.espaces') }}">{{ $ecoles->count() > $apercu ? 'Voir mes '.$ecoles->count().' écoles' : 'Mes fonctions et les pages publiques' }}</a></p>
+                @if ($administration)<x-ui.ligne class="co-outil" href="{{ route('admin') }}"><span class="co-picto"><x-public.icone nom="liste"/></span><div><strong>Administration</strong></div></x-ui.ligne>@endif
+                @if ($relais)<x-ui.ligne class="co-outil" href="{{ route('relais') }}"><span class="co-picto"><x-public.icone nom="carte"/></span><div><strong>Espace relais</strong></div></x-ui.ligne>@endif
+                @if ($ecoles->count() > $apercu)
+                    <a class="lien-compte" href="{{ route('mon-compte.espaces') }}">Voir mes {{ $ecoles->count() }} écoles</a>
                 @endif
                 @if ($accesEnCours)
-                    <p><a class="lien-compte" href="{{ route('acces.index') }}">Mes accès et mes départs</a></p>
+                    <a class="lien-compte" href="{{ route('acces.index') }}">Mes accès et mes départs</a>
                 @endif
             </section>
         @endif
+        <section id="demandes">
+            <h2>{{ $aDesEchanges ? 'Mon activité' : 'Raccourcis' }}</h2>
+            <x-orientation.ligne :href="route('dialogue.index')" icone="message" titre="Mes messages"
+                :detail="collect([$nombreReponses ? Enseignement::nombre($nombreReponses, 'réponse', 'réponses') : null, $attentes ? Enseignement::nombre($attentes, 'question en attente', 'questions en attente') : null])->filter()->implode(' · ') ?: null"/>
+            <x-orientation.ligne :href="route('mon-compte.demandes')" icone="liste"
+                :titre="$demarches->isEmpty() ? 'Faire une demande' : ($demarches->count() > $apercu ? 'Voir toutes mes demandes' : 'Mes demandes')"/>
+            @if ($demarches->isNotEmpty())
+                <ul class="co-demarches">
+                    @foreach ($demarches->take($apercu) as $demarche)<x-demarche :$demarche/>@endforeach
+                </ul>
+            @endif
+            @if ($ecoles->isEmpty() && ServicesScolaires::actif())
+                <x-orientation.ligne :href="route('scolarite.demandes')" icone="ecole" titre="Rejoindre une école"/>
+                @if (ServicesScolaires::actif('famille'))
+                    <x-orientation.ligne :href="route('famille.demandes')" icone="equipe" titre="Suivre un enfant"/>
+                @endif
+            @endif
+            @unless ($rienEnCours)
+                <x-orientation.ligne :href="route('annuaire').'/'" icone="recherche" titre="Chercher une école"/>
+            @endunless
+            @if (! $relais && $rienEnCours)
+                <x-orientation.ligne :href="route('candidature.index')" icone="carte" titre="Devenir relais"/>
+            @endif
+        </section>
     </div>
-    <x-erreur champ="invitation" />
-
-    <section id="demandes">
-        <h2>Mes démarches</h2>
-        <x-orientation.ligne :href="route('dialogue.index')" icone="message" titre="Mes messages aux écoles"
-            :detail="collect([$nombreReponses ? Enseignement::nombre($nombreReponses, 'réponse', 'réponses') : null, $attentes ? Enseignement::nombre($attentes, 'question sans réponse', 'questions sans réponse').' pour le moment' : null])->filter()->implode(' · ') ?: null"/>
-        @if ($demarches->isNotEmpty())
-            <ul class="co-demarches">
-                @foreach ($demarches->take($apercu) as $demarche)<x-demarche :$demarche/>@endforeach
-            </ul>
-        @endif
-        <x-orientation.ligne :href="route('mon-compte.demandes')" icone="liste" :titre="$demarches->count() > $apercu ? 'Voir toutes mes demandes' : 'Suivre ou commencer une demande'"
-            :detail="collect([ServicesScolaires::actif() ? 'Rejoindre une école' : null, ServicesScolaires::actif('famille') ? 'Suivre un enfant' : null, 'Représenter une école', 'Signaler une école absente', $relais ? null : 'Devenir relais'])->filter()->implode(' · ')"/>
-        @unless ($rienEnCours)
-            <x-orientation.ligne :href="route('annuaire').'/'" icone="recherche" titre="Chercher une école ou une formation"/>
-        @endunless
-        {{-- « Voir mes invitations », ailleurs sur le site, arrive ici quand il n'y en a pas : il faut le dire. --}}
-        @if ($invitations->isEmpty())<p id="invitations" class="indication">Aucune invitation en attente.</p>@endif
-    </section>
 </x-mise-en-page>

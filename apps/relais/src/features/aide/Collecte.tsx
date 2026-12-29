@@ -10,18 +10,17 @@ export function AideCollecte() {
         <p>
           {demonstration
             ? 'Cette démonstration utilise des écoles fictives. Utilisez les coordonnées d’essai, une photo sans personne et un numéro fictif.'
-            : 'Placez-vous devant l’entrée. Notez ce que vous voyez : le nom écrit, le quartier, un repère que tout le monde connaît. N’inventez rien.'}
+            : 'Devant l’entrée, relevez le nom affiché, le quartier et un repère connu.'}
         </p>
         <h2>À l’école</h2>
         <p>
-          Présentez-vous et demandez l’accord de la direction avant de noter un contact. Cadrez
-          l’enseigne seule. Évitez les visages et les documents nominatifs.
+          Présentez-vous. Demandez l’accord de la direction avant de noter un contact. Photographiez
+          l’enseigne seule, sans visage ni document nominatif.
         </p>
         <h2>Sans réseau</h2>
         <p>
-          Une fois l’application chargée, vous pouvez saisir plusieurs fiches. Retrouvez-les dans «
-          Mes fiches ». Rouvrez l’application quand le réseau revient et vérifiez que chaque fiche
-          et sa photo sont reçues.
+          Après ouverture, la saisie fonctionne hors ligne. Au retour du réseau, rouvrez « Mes
+          fiches » et vérifiez la réception de chaque fiche et de sa photo.
         </p>
         <h2>Après l’envoi</h2>
         <p>
@@ -30,9 +29,8 @@ export function AideCollecte() {
         </p>
         <h2>Sur un téléphone partagé</h2>
         <p>
-          Déconnectez-vous dans « Compte » avant de prêter le téléphone. Hors ligne, l’application
-          se verrouille tout de suite. Rouvrez-la en ligne pour fermer les autres espaces dans ce
-          navigateur.
+          Avant de prêter le téléphone, déconnectez-vous dans « Compte ». Hors ligne, seul ce
+          verrouillage est immédiat. Rouvrez en ligne pour fermer les autres espaces du navigateur.
         </p>
       </main>
       <BarreDuBas />

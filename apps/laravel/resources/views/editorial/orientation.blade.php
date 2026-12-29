@@ -49,7 +49,7 @@
                     @endforeach
                 </ul>
             @else
-                <p>Les listes par étape se remplissent au fil des publications. Vous pouvez déjà <a href="{{ AdressesPubliques::annuaire() }}">parcourir l’annuaire</a>.</p>
+                <p>En attendant les premières listes, vous pouvez <a href="{{ AdressesPubliques::annuaire() }}">parcourir l’annuaire</a>.</p>
             @endif
         </section>
 

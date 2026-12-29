@@ -143,3 +143,9 @@ ol.ed-liste { list-style: decimal; }
 @media (min-width: 52rem) {
     .ed-colonnes { grid-template-columns: minmax(0, 1.7fr) minmax(15rem, 1fr); }
 }
+
+.papier-mention { filter: brightness(1.115); mix-blend-mode: multiply; }
+.mentions-illustrees { display: grid; gap: .5rem 2rem; grid-template-columns: repeat(auto-fit,minmax(min(100%,26rem),1fr)); margin-block: 1.5rem; }
+.mentions-illustrees article { display: grid; grid-template-columns: min(24%,7.5rem) 1fr; align-items: center; gap: 1rem; padding-block: 1rem; border-top: 1px solid var(--trait); }
+.mentions-illustrees article :is(h3,p) { margin: 0; }
+.mentions-illustrees article p { margin-top: .5rem; }

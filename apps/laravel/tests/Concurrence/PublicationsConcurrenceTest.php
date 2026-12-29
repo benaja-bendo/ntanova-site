@@ -31,7 +31,8 @@ use Illuminate\Validation\ValidationException;
 use Spatie\Activitylog\Models\Activity;
 
 beforeEach(function () {
-    $this->site = Campus::factory()->publiee()->create(['public_number' => 523482, 'public_slug' => 'test', 'city' => 'Brazzaville']);
+    // Ces scénarios font approuver la demande avant que deux agents tentent de la publier.
+    $this->site = Campus::factory()->publiee()->enRelecture()->create(['public_number' => 523482, 'public_slug' => 'test', 'city' => 'Brazzaville']);
     $this->mandat = SchoolMembership::factory()->directeurDuSite($this->site)->create();
     $relecteur = agentInterne();
     $this->publieurs = [agentInterne('publication'), agentInterne('publication')];

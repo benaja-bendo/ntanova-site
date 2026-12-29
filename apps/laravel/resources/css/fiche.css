@@ -1,3 +1,17 @@
+@property --fiche-fade-start {
+    syntax: '<length>';
+    inherits: false;
+    initial-value: 0px;
+}
+@property --fiche-fade-end {
+    syntax: '<length>';
+    inherits: false;
+    initial-value: 0px;
+}
+
+/* Une seule marge de défilement sur la fiche (ne pas cumuler avec public.css). */
+html:has(.fiche) { scroll-padding-block-start: 0; }
+
 /* Aperçu de l'école : le seul bloc que les familles ne voient pas. */
 .bandeau-apercu { background: var(--jaune-pale); border-bottom: 1px solid var(--trait-fort); }
 .bandeau-apercu > div { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem 1rem; padding-block: .6rem; }
@@ -63,24 +77,132 @@
 .places-du-choix .note { margin-top: .2rem; }
 .renvoi-frais a { display: flex; align-items: center; width: fit-content; min-height: 2.75rem; }
 
-/* Aller aux parties présentes. */
-.sections { position: sticky; top: 0; z-index: 4; background: #fffefa; border-bottom: 1px solid var(--trait); }
-.sections > .cadre { display: flex; gap: clamp(1.25rem,4vw,4.2rem); overflow-x: auto; scrollbar-width: none; }
-.sections a { flex: none; display: inline-flex; align-items: center; min-height: 3.5rem; border-block: 3px solid transparent; }
+/* Aller aux parties présentes : barre sticky, soulignement glissant et suivi de lecture. */
+.sections {
+    position: sticky;
+    top: 0;
+    z-index: 6;
+    background: rgb(255 254 250 / 95%);
+    backdrop-filter: blur(8px);
+    border-bottom: 1px solid var(--trait);
+    transition: box-shadow .2s ease, border-color .2s ease;
+}
+.sections.est-collee {
+    box-shadow: 0 6px 20px rgb(17 47 41 / 7%);
+    border-bottom-color: color-mix(in srgb, var(--trait) 85%, transparent);
+}
+.sections > .cadre {
+    position: relative;
+    display: flex;
+    gap: clamp(.35rem, 2.4vw, 2.25rem);
+    overflow-x: auto;
+    scrollbar-width: none;
+    scroll-snap-type: inline proximity;
+    scroll-padding-inline: 2.5rem;
+    --fiche-fade-size: 2.5rem;
+}
+.sections > .cadre::-webkit-scrollbar { display: none; }
+.sections a {
+    position: relative;
+    flex: none;
+    display: inline-flex;
+    align-items: center;
+    min-height: 3.5rem;
+    padding-inline: .65rem;
+    border-block: 3px solid transparent;
+    color: #3e5a50;
+    scroll-snap-align: start;
+    border-radius: .5rem .5rem 0 0;
+}
+.sections a:first-child { margin-inline-start: -.65rem; }
 .sections a:focus-visible { outline-offset: -4px; }
-.sections a[aria-current] { border-bottom-color: #e79c08; }
-/* Tant qu'une partie reste hors champ, la barre s'estompe à droite ; entière, elle ne change pas. */
+.sections a[aria-current] {
+    color: var(--marque);
+    anchor-name: --fiche-section-active;
+}
+.sections > .cadre:has(a[aria-current])::before {
+    content: '';
+    position: absolute;
+    position-anchor: --fiche-section-active;
+    inset-block-end: 0;
+    inset-inline-start: calc(anchor(self-start) + .65rem);
+    inset-inline-end: calc(anchor(self-end) + .65rem);
+    block-size: 3px;
+    border-radius: 3px 3px 0 0;
+    background: #e79c08;
+    pointer-events: none;
+}
+@media (forced-colors: active) {
+    .sections > .cadre:has(a[aria-current])::before { background: CanvasText; }
+}
+@media (prefers-reduced-motion: no-preference) {
+    .sections > .cadre:has(a[aria-current])::before {
+        transition: inset .26s cubic-bezier(.22, 1, .36, 1);
+    }
+}
+@supports not (position-anchor: --fiche-section-active) {
+    .sections > .cadre:has(a[aria-current])::before { content: none; }
+    .sections a[aria-current] { border-bottom-color: #e79c08; }
+}
+/* Tant qu'une partie reste hors champ, les bords s'estompent de chaque côté. */
 @supports (animation-timeline: scroll(self inline)) {
     @media (prefers-reduced-motion: no-preference) {
-        .sections > .cadre { scroll-padding-inline: 2.5rem; animation: suite linear both; animation-timeline: scroll(self inline); }
+        .sections > .cadre {
+            mask:
+                linear-gradient(black, black) no-clip subtract,
+                linear-gradient(to right, black, transparent) 0 0 / var(--fiche-fade-start) 100% no-repeat no-clip,
+                linear-gradient(to right, transparent, black) 100% 0 / var(--fiche-fade-end) 100% no-repeat no-clip;
+            animation: fiche-fade-s linear both, fiche-fade-e linear both;
+            animation-timeline: scroll(self inline);
+            animation-range: 0 var(--fiche-fade-size), calc(100% - var(--fiche-fade-size)) 100%;
+        }
+        @keyframes fiche-fade-s { to { --fiche-fade-start: var(--fiche-fade-size); } }
+        @keyframes fiche-fade-e { from { --fiche-fade-end: var(--fiche-fade-size); } }
     }
-    @keyframes suite { 0%, 98% { mask-image: linear-gradient(to left, transparent, black 2.5rem); } 100% { mask-image: none; } }
 }
 
 .fiche-corps { display: grid; grid-template-columns: minmax(0,1fr) minmax(17rem,23.3rem); gap: 2rem clamp(1.75rem,6vw,5.6rem); padding-block: 1.5rem 2rem; }
 .fiche-contenu, .fiche-corps aside { display: grid; gap: 1.85rem; align-content: start; min-width: 0; }
 .fiche-corps aside { gap: 1rem; }
+@media (min-width: 53.76rem) {
+    .fiche-corps aside { position: sticky; top: 4.5rem; align-self: start; }
+}
 .fiche-corps section { scroll-margin-top: 4.5rem; }
+.fiche-corps section:focus { outline: none; }
+@media (prefers-reduced-motion: no-preference) {
+    .fiche-contenu > section[data-visee] {
+        animation: fiche-section-arrivee 1.05s cubic-bezier(.22, 1, .36, 1);
+    }
+    .fiche-corps aside > section[data-visee] {
+        animation: fiche-carte-arrivee 1.15s cubic-bezier(.22, 1, .36, 1);
+    }
+    @keyframes fiche-section-arrivee {
+        0%, 32% {
+            background-color: #faf3df;
+            box-shadow: -4px 0 0 0 #e79c08, -14px 0 0 0 #faf3df, 14px 0 0 0 #faf3df;
+            border-radius: .35rem;
+        }
+        100% {
+            background-color: transparent;
+            box-shadow: none;
+        }
+    }
+    @keyframes fiche-carte-arrivee {
+        0%, 40% {
+            box-shadow: 0 0 0 3px #e79c08, 0 12px 28px rgb(7 71 57 / 14%);
+            transform: translateY(-2px);
+        }
+        100% {
+            box-shadow: 0 0 0 0 transparent;
+            transform: none;
+        }
+    }
+}
+@media (prefers-reduced-motion: reduce) {
+    .fiche-corps aside > section[data-visee] {
+        box-shadow: 0 0 0 2px #e79c08;
+    }
+}
 .fiche-corps section > * + * { margin-top: .7rem; }
 .fiche-contenu > section + section:not(.panneau) { padding-top: 1.75rem; border-top: 1px solid var(--trait); }
 /* Qui l'a dit se lit avec la ligne du dessus, jamais avec la suivante. */
@@ -190,7 +312,8 @@
 .compacte .fiche-entete > div { gap: .65rem; }
 
 @media (hover: hover) {
-    .fiche :is(.chemin,.retour-recherche,.formation h3,.fiche-suite,.sections,.classes) a:hover, .fiche a.retour-recherche:hover { color: var(--survol, var(--marque-appuyee)); }
+    .fiche :is(.chemin,.retour-recherche,.formation h3,.fiche-suite,.classes) a:hover, .fiche a.retour-recherche:hover { color: var(--survol, var(--marque-appuyee)); }
+    .fiche .sections a:not([aria-current]):hover { color: var(--marque); background: color-mix(in srgb, var(--papier, #fbf6eb) 68%, transparent); }
     .formations .formation:hover { background: linear-gradient(90deg,transparent,#f4f7ee 1rem calc(100% - 1rem),transparent); }
     .filtre-diplomes button[aria-pressed=false]:hover { background: #edf3e9; }
     .classes a[aria-current]:hover { color: white; }
@@ -229,8 +352,14 @@
     .fiche-entete .bouton { padding-inline: .85rem; font-size: .94rem; }
     .fiche-entete .bouton svg { width: 1.05rem; }
     .fiche-entete .actions > .bouton:not(.secondaire) { flex: 1 0 auto; }
-    .sections > .cadre { justify-content: space-between; gap: 1.1rem; }
-    .sections a { min-height: 3.1rem; font-size: .94rem; }
+    .sections > .cadre { justify-content: space-between; gap: .35rem; }
+    .sections a { min-height: 3.1rem; font-size: .94rem; padding-inline: .45rem; }
+    .sections a:first-child { margin-inline-start: -.45rem; }
+    .sections > .cadre:has(a[aria-current])::before {
+        inset-inline-start: calc(anchor(self-start) + .45rem);
+        inset-inline-end: calc(anchor(self-end) + .45rem);
+    }
+    .fiche-corps section { scroll-margin-top: 3.9rem; }
     .fiche-corps { padding-block: 1.35rem; }
     .formation h3 { font-size: 1.16rem; }
     .choix-recu { padding-inline: .9rem; }

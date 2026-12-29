@@ -60,11 +60,11 @@
 
 @media (min-width: 61.01rem) {
     /* Le papier va du bord de l’écran au milieu ; le formulaire garde la grille du site. */
-    .acces main { background: linear-gradient(to right, var(--papier) 49%, #fffefa 49%); }
-    .acces-page { position: relative; width: min(76.875rem, 100% - clamp(2.5rem,11.2vw,10.75rem)); max-width: none; min-height: 40rem; padding: clamp(2.5rem,4.5vw,4rem) 0 4rem calc(min(76.875rem, 100vw - clamp(2.5rem,11.2vw,10.75rem)) * .56); }
-    .acces-page > * { max-width: 29.5rem; }
-    .acces-tete { position: static; }
-    .acces-tete img { position: absolute; left: 0; top: clamp(3rem,7vw,6.5rem); width: min(42%,30rem); }
+    .acces:not(.acces-pro) main { background: linear-gradient(to right, var(--papier) 49%, #fffefa 49%); }
+    .acces:not(.acces-pro) .acces-page { position: relative; width: min(76.875rem, 100% - clamp(2.5rem,11.2vw,10.75rem)); max-width: none; min-height: 40rem; padding: clamp(2.5rem,4.5vw,4rem) 0 4rem calc(min(76.875rem, 100% - clamp(2.5rem,11.2vw,10.75rem)) * .56); }
+    .acces:not(.acces-pro) .acces-page > * { max-width: 29.5rem; }
+    .acces:not(.acces-pro) .acces-tete { position: static; }
+    .acces:not(.acces-pro) .acces-tete img { position: absolute; left: 0; top: clamp(3rem,7vw,6.5rem); width: min(42%,30rem); }
 }
 /* Garder la connexion classique à portée, même au retour d’une question. */
 .acces-entree { padding-block-start: 1rem; }
@@ -90,6 +90,7 @@
  * Porte d’entrée & connexion dédiées « NTanova · Espace écoles » (outil pro B2B)
  * --------------------------------------------------------------------------- */
 .acces-pro {
+    --pro-cadre: min(74rem, calc(100% - 2rem));
     min-height: 100dvh;
     display: flex;
     flex-direction: column;
@@ -97,61 +98,41 @@
     color: #112f29;
 }
 .pro-entete {
-    background: #fffefa;
-    border-bottom: 1px solid #d3d9cd;
+    background: #074739;
+    color: #fffaf0;
+    --focus: #ffbf3f;
 }
-.pro-entete-inner {
-    width: min(74rem, calc(100% - 2rem));
-    min-height: 4.25rem;
-    margin-inline: auto;
+.pro-entete-inner, .pro-marque, .pro-retour-site {
     display: flex;
     align-items: center;
+    gap: .65rem;
+}
+.pro-entete-inner {
+    width: var(--pro-cadre);
+    min-height: 4.5rem;
+    margin-inline: auto;
     justify-content: space-between;
-    gap: 1rem;
+    flex-wrap: wrap;
 }
-.pro-marque {
-    display: inline-flex;
-    align-items: center;
-    gap: .55rem;
-    font: 700 1.35rem/1 var(--police-titre);
-    letter-spacing: -.025em;
-    color: #112f29;
-    text-decoration: none;
-    white-space: nowrap;
-    flex: none;
-}
+.pro-entete a { min-height: 2.75rem; color: inherit; text-decoration: none; }
+.pro-marque { font: 700 1.45rem/1 var(--police-titre); letter-spacing: -.025em; }
+.acces-pro .pro-marque .barre-creme { fill: #fffaf0; }
 .pro-badge {
-    display: inline-flex;
-    align-items: center;
-    padding: .24rem .68rem;
-    border-radius: 999px;
-    background: #edf3e9;
-    color: #074739;
-    font: 700 .78rem/1.2 var(--police-interface);
-    letter-spacing: .01em;
-    white-space: nowrap;
+    border-left: 1px solid #769e8d;
+    padding-left: .75rem;
+    font: 600 .92rem/1.35 var(--police-interface);
+    letter-spacing: normal;
 }
-.pro-retour-site {
-    display: inline-flex;
-    align-items: center;
-    gap: .35rem;
-    min-height: 2.75rem;
-    font-size: .92rem;
-    font-weight: 700;
-    color: #3e5a50;
-    text-decoration: none;
-    white-space: nowrap;
-    flex: none;
-}
-@media (hover: hover) {
-    .pro-retour-site:hover { color: #074739; text-decoration: underline; }
-}
+.pro-retour-site { gap: 0; font-size: .94rem; font-weight: 600; }
+.pro-public { white-space: pre; }
+.pro-retour-site span:last-child { margin-left: .35rem; }
+.pro-retour-site:hover { text-decoration: underline; }
 .acces-pro main.pro-main {
     flex: 1 1 auto;
     background: transparent;
-    width: min(74rem, calc(100% - 2rem));
+    width: var(--pro-cadre);
     margin-inline: auto;
-    padding-block: clamp(1rem, 2.5vw, 2.25rem);
+    padding-block: clamp(1.25rem, 3vw, 3rem);
     display: grid;
     align-items: center;
 }
@@ -159,85 +140,25 @@
     display: grid;
     grid-template-columns: minmax(0, 1fr);
     gap: 1.5rem;
-    align-items: stretch;
+    align-items: center;
+    max-width: 31rem;
+    width: 100%;
+    margin-inline: auto;
 }
-.pro-panneau {
-    background:
-        radial-gradient(circle at 92% 14%, rgb(255 191 63 / 18%), transparent 44%),
-        linear-gradient(155deg, #073f33 0%, #095544 100%);
-    color: #fbf6eb;
-    border-radius: 1.35rem;
-    padding: clamp(1.5rem, 3.5vw, 2.75rem);
-    display: flex;
-    flex-direction: column;
-    gap: 1rem;
-    box-shadow: 0 12px 34px rgb(17 47 41 / 12%);
-}
-.pro-eyebrow {
+.pro-panneau { display: none; }
+.pro-portail .pro-panneau { display: flex; gap: .75rem; align-items: center; }
+.pro-panneau img { width: 34%; height: auto; mix-blend-mode: multiply; }
+.pro-panneau .pro-titre {
     margin: 0;
-    font-size: .8rem;
-    font-weight: 700;
-    letter-spacing: .06em;
-    text-transform: uppercase;
-    color: #ffbf3f;
+    font: 680 clamp(1.32rem, 4vw, 1.75rem)/1.08 var(--police-titre);
+    letter-spacing: -.035em;
+    color: #074739;
 }
-.pro-panneau h1,
-.pro-panneau h2 {
-    margin: 0;
-    font: 700 clamp(1.6rem, 3vw, 2.35rem)/1.12 var(--police-titre);
-    letter-spacing: -.03em;
-    color: #fffefa;
-}
-.pro-lead {
-    margin: 0;
-    font-size: 1.02rem;
-    line-height: 1.5;
-    color: rgb(251 246 235 / 88%);
-}
-.pro-points {
-    list-style: none;
-    margin: .5rem 0 0;
-    padding: 0;
-    display: grid;
-    gap: .95rem;
-}
-.pro-points li {
-    display: grid;
-    grid-template-columns: auto minmax(0, 1fr);
-    gap: .85rem;
-    align-items: start;
-    border: 0;
-    margin: 0;
-    padding: 0;
-}
-.pro-point-icone {
-    display: grid;
-    place-items: center;
-    width: 2.35rem;
-    height: 2.35rem;
-    border-radius: .7rem;
-    background: rgb(255 254 250 / 12%);
-    color: #ffbf3f;
-    flex: none;
-}
-.pro-points strong {
-    display: block;
-    font-size: .98rem;
-    color: #fffefa;
-}
-.pro-points span {
-    display: block;
-    font-size: .89rem;
-    line-height: 1.4;
-    color: rgb(251 246 235 / 80%);
-    margin-top: .15rem;
-}
-.pro-pied-panneau {
-    margin: auto 0 0;
-    padding-top: 1rem;
-    border-top: 1px solid rgb(255 254 250 / 16%);
-    font-size: .84rem;
-    color: rgb(251 246 235 / 72%);
+.pro-panneau .pro-lead, .pro-carte .pro-invitation {
+    margin-top: .55rem;
+    font-size: .95rem;
+    line-height: 1.45;
+    color: #3e5a50;
 }
 .pro-carte-col {
     display: flex;
@@ -272,75 +193,24 @@
 .pro-carte.acces-page-pro .acces-case { min-height: 2.25rem; padding-block: .15rem; }
 .pro-carte.acces-page-pro .bouton { min-height: 3rem; margin-top: .65rem; }
 .pro-carte.acces-page-pro > .acces-suite { margin-top: .75rem; padding-top: .55rem; font-size: .92rem; }
-.pro-carte.acces-page-pro > .acces-suite + .acces-suite { margin-top: 0; padding-top: 0; }
-.pro-carte .acces-ou {
-    margin: 1.15rem 0 .85rem;
-}
-.pro-carte h2,
-.pro-form-titre {
+.pro-carte .pro-form-titre {
     margin: 0;
-    font: 700 clamp(1.5rem, 2.4vw, 1.95rem)/1.15 var(--police-titre);
-    letter-spacing: -.03em;
-    color: #112f29;
+    font: 680 clamp(1.5rem, 3vw, 2rem)/1.15 var(--police-titre);
+    letter-spacing: -.035em;
 }
-.pro-carte-intro {
-    margin: .55rem 0 0;
-    color: #3e5a50;
-    font-size: .98rem;
-    line-height: 1.48;
-}
-.pro-note-demo {
-    margin: 0 0 1rem;
-}
-.pro-cta {
+.pro-liens {
     display: flex;
-    align-items: center;
-    justify-content: center;
-    width: 100%;
-    min-height: 3.25rem;
-    margin-top: 1.25rem;
-    border-radius: .75rem;
-    background: #074739;
-    color: #fffefa;
-    font-weight: 700;
-    font-size: 1.02rem;
-    text-decoration: none;
+    flex-wrap: wrap;
+    justify-content: space-evenly;
+    gap: 0 .75rem;
+    margin-top: .9rem;
+    border-top: 1px solid #d3d9cd;
+    padding-top: .4rem;
 }
-@media (hover: hover) {
-    .pro-cta:hover { background: #09634b; color: #fffefa; }
-}
-.pro-action-secondaire {
-    display: block;
-    margin-top: .75rem;
-    padding: .95rem 1.05rem;
-    border: 1px solid #d3d9cd;
-    border-radius: .85rem;
-    background: #fbf6eb;
-    color: #112f29;
-    text-decoration: none;
-    transition: border-color .15s ease, background-color .15s ease;
-}
-.pro-action-secondaire strong {
-    display: block;
-    color: #074739;
-    font-size: .98rem;
-}
-.pro-action-secondaire span {
-    display: block;
-    font-size: .88rem;
-    color: #3e5a50;
-    margin-top: .2rem;
-    line-height: 1.4;
-}
-@media (hover: hover) {
-    .pro-action-secondaire:hover { border-color: #074739; background: #edf3e9; }
-}
-.pro-aide-invitation {
-    margin: 1.1rem 0 0;
-    font-size: .88rem;
-    color: #3e5a50;
-    line-height: 1.45;
-}
+.pro-liens a { display: inline-flex; align-items: center; min-height: 2.75rem; font-size: .94rem; }
+.pro-portail .pro-carte .bouton { margin-top: 1.25rem; }
+.pro-portail .pro-carte > .acces-suite { text-align: center; }
+.pro-carte .pro-invitation { text-align: center; margin-top: 1rem; }
 .pro-pied {
     border-top: 1px solid #e2e5db;
     background: #fbf6eb;
@@ -348,21 +218,25 @@
     color: #3e5a50;
 }
 .pro-pied-inner {
-    width: min(74rem, calc(100% - 2rem));
+    width: var(--pro-cadre);
     margin-inline: auto;
-    padding-block: 1rem;
+    padding-block: .65rem;
     display: flex;
     flex-wrap: wrap;
     align-items: center;
     justify-content: space-between;
-    gap: .5rem 1.25rem;
+    gap: .25rem 1.25rem;
 }
 .pro-pied nav {
     display: flex;
     flex-wrap: wrap;
-    gap: .25rem 1.25rem;
+    align-items: center;
+    gap: 0 1.25rem;
 }
 .pro-pied a {
+    display: inline-flex;
+    align-items: center;
+    min-height: 2.75rem;
     color: #3e5a50;
     text-decoration: none;
     font-weight: 600;
@@ -370,33 +244,24 @@
 @media (hover: hover) {
     .pro-pied a:hover { color: #074739; text-decoration: underline; }
 }
-@media (max-width: 61rem) {
-    .pro-entete-inner {
-        min-height: 3.75rem;
-        gap: .5rem;
-    }
-    .pro-marque {
-        font-size: 1.12rem;
-        gap: .38rem;
-    }
-    .pro-marque .symbole {
-        width: 1.35rem;
-        height: auto;
-    }
-    .pro-badge {
-        font-size: .72rem;
-        padding: .18rem .5rem;
-    }
-    .pro-retour-site {
-        font-size: .84rem;
-    }
-    .pro-carte-col {
-        order: -1;
-    }
+@media (max-width: 36rem) {
+    .pro-entete-inner { min-height: 3.75rem; gap: .4rem; }
+    .pro-marque { font-size: 1.1rem; gap: .35rem; }
+    .pro-marque .symbole { width: 1.35rem; height: auto; }
+    .pro-badge { font-size: .8rem; padding-left: .4rem; }
+    .pro-retour-site { font-size: .84rem; }
+    .pro-public, .pro-pied-inner > span { display: none; }
+    .pro-carte.acces-page-pro { padding: 1.15rem 1rem; border-radius: 1rem; }
+    .pro-pied nav { gap: 0 .9rem; }
 }
-@media (min-width: 61.01rem) {
+@media (min-width: 56rem) {
     .pro-grille {
+        max-width: 68rem;
         grid-template-columns: minmax(0, 1.15fr) minmax(24rem, .95fr);
-        gap: 2.25rem;
+        gap: clamp(2rem, 5vw, 5.25rem);
     }
+    .pro-grille .pro-panneau { display: block; text-align: center; }
+    .pro-panneau img { width: 100%; max-width: 30rem; margin: 0 auto 1.25rem; }
+    .pro-panneau .pro-titre { font-size: clamp(2rem, 3.3vw, 2.75rem); }
+    .pro-panneau .pro-lead { max-width: 36ch; margin: .85rem auto 0; font-size: 1.125rem; }
 }

@@ -72,7 +72,7 @@
             <x-ui.bouton formnovalidate>Continuer</x-ui.bouton>
         @else
             <x-ui.bouton>{{ $ecole ? 'Ajouter ce lieu' : 'Ajouter l’école' }}</x-ui.bouton>
-            <p class="indication">Si une école enregistrée lui ressemble, tu compares avant que rien ne soit créé. Les familles ne voient rien pour l’instant.</p>
+            <p class="indication">Compare les écoles similaires avant la création. Rien ne sera publié.</p>
         @endif
     </form>
 

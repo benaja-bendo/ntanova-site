@@ -405,7 +405,7 @@
             <label for="ens-note">Précision sur le programme</label>
             <textarea id="ens-note" name="curriculum_note" rows="3" maxlength="300" placeholder="300 caractères maximum">{{ $saisi('curriculum_note', $site->curriculum_note) }}</textarea>
             <x-erreur champ="curriculum_note" viser/>
-            <label for="ens-date">Date de mise à jour <abbr class="pp-requis" title="Obligatoire">*</abbr></label>
+            <label for="ens-date">Date de déclaration <abbr class="pp-requis" title="Obligatoire">*</abbr></label>
             <input id="ens-date" type="date" name="declared_on" value="{{ $saisi('declared_on', $jour) }}" max="{{ $jour }}" required>
             <x-erreur champ="declared_on" viser/>
             @include('rubriques.source')
@@ -445,7 +445,7 @@
                     <x-erreur :champ="$champ.'.note'" viser/>
                 </details>
             @endforeach
-            <label for="eq-date">Date de mise à jour <abbr class="pp-requis" title="Obligatoire">*</abbr></label>
+            <label for="eq-date">Date de déclaration <abbr class="pp-requis" title="Obligatoire">*</abbr></label>
             <input id="eq-date" type="date" name="observed_on" value="{{ $saisi('observed_on', $jour) }}" max="{{ $jour }}" required>
             <x-erreur champ="observed_on" viser/>
             @include('rubriques.source')
@@ -541,7 +541,7 @@
             <label for="mot-corps">Mot de la direction <abbr class="pp-requis" title="Obligatoire">*</abbr></label>
             <textarea id="mot-corps" name="statement_body" rows="5" maxlength="600" placeholder="600 caractères maximum" required>{{ $saisi('statement_body', $site->statement_body) }}</textarea>
             <x-erreur champ="statement_body" viser/>
-            <label for="mot-date">Date de mise à jour <abbr class="pp-requis" title="Obligatoire">*</abbr></label>
+            <label for="mot-date">Date de déclaration <abbr class="pp-requis" title="Obligatoire">*</abbr></label>
             <span class="champ-aide">
                 Date à laquelle la direction formule ce texte (affichée sur la page publique).
                 @if ($site->statement_stated_on) Texte actuellement publié : déclaré le {{ Enseignement::date($site->statement_stated_on) }}. @endif
@@ -666,7 +666,7 @@
                     @endforeach
                 @endforeach
             </fieldset>
-            <label for="adm-date">Date de mise à jour <abbr class="pp-requis" title="Obligatoire">*</abbr></label>
+            <label for="adm-date">Date de déclaration par l’école <abbr class="pp-requis" title="Obligatoire">*</abbr></label>
             <input id="adm-date" type="date" name="declared_on" value="{{ $saisi('declared_on', $jour) }}" max="{{ $jour }}" required>
             <x-erreur champ="declared_on" viser/>
             @include('rubriques.source')

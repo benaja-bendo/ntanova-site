@@ -122,8 +122,8 @@ class InvitationController extends Controller
         return redirect()->to($this->retour($request, $mandat))->with('refusees', $bilan['refusees'])
             ->with('status', match ($bilan['envoyees']) {
                 0 => 'Aucune nouvelle invitation envoyée.',
-                1 => '1 invitation envoyée. Elle apparaît plus bas.',
-                default => $bilan['envoyees'].' invitations envoyées. Elles apparaissent plus bas.',
+                1 => '1 invitation envoyée.',
+                default => $bilan['envoyees'].' invitations envoyées.',
             });
     }
 

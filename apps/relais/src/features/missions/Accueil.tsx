@@ -17,7 +17,6 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import {
-  IconeAide,
   IconeAjouter,
   IconeAlerte,
   IconeCadenas,
@@ -26,7 +25,7 @@ import {
   IconeNuage,
   IconeOuvrir,
 } from '@/components/ui/icones';
-import { BarreDuBas, PastilleEnLigne, Surtitre } from '@/components/relais/cadre';
+import { BarreDuBas, EnteteRelais, Surtitre } from '@/components/relais/cadre';
 import { Bande, Ebauche, EtatVide } from '@/components/relais/etats';
 import { Pastille } from '@/components/shared/choix';
 import { BoutonGoogle } from '@/features/auth/Connexion';
@@ -244,24 +243,7 @@ export function Accueil() {
 
   return (
     <div className="ecran">
-      <header className="sticky top-0 z-10 flex items-center gap-2.5 border-b border-border bg-card py-2 pr-2 pl-4">
-        <img src="/favicon.svg" alt="" width={30} height={23} />
-        <h1
-          className="m-0 min-w-0 flex-1 wrap-anywhere font-serif text-lg leading-tight font-bold"
-          tabIndex={-1}
-          data-retour-liste
-        >
-          Bonjour {profil?.prenom || ''}
-        </h1>
-        <PastilleEnLigne />
-        <Link
-          to="/aide/entrer"
-          aria-label="Aide"
-          className="flex size-11 items-center justify-center rounded-md text-primary outline-none focus-visible:ring-[3px] focus-visible:ring-ring"
-        >
-          <IconeAide className="size-6" />
-        </Link>
-      </header>
+      <EnteteRelais prenom={profil?.prenom ?? ''} aide="/aide/entrer" />
       <main className="flex flex-1 flex-col gap-2.5 p-4">
         <EtatEnvoi calme="cacher" />
 

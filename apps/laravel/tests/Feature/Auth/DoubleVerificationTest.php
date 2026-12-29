@@ -1,6 +1,7 @@
 <?php
 
 use App\Models\User;
+use Dom\HTMLDocument;
 use PragmaRX\Google2FA\Google2FA;
 
 test('l’activation passe par la confirmation du mot de passe puis par un code valide', function () {
@@ -18,7 +19,10 @@ test('l’activation passe par la confirmation du mot de passe puis par un code 
     expect($user->two_factor_secret)->not->toBeNull()
         ->and($user->two_factor_confirmed_at)->toBeNull();
 
-    $this->actingAs($user)->get(route('mon-compte.profil'))->assertOk()->assertSeeText('Pas de caméra ?');
+    $page = $this->actingAs($user)->get(route('mon-compte.profil'))->assertOk()->assertSeeText('Pas de caméra ?');
+    $doc = HTMLDocument::createFromString($page->getContent(), LIBXML_NOERROR);
+    expect($doc->querySelector('#reglage-double[open] summary')->textContent)->toContain('À confirmer')
+        ->and($doc->querySelector('#reglage-double[open] #code'))->not->toBeNull();
 
     $this->actingAs($user)->post(route('two-factor.confirm'), ['code' => '000000'])
         ->assertSessionHasErrors('code', errorBag: 'confirmTwoFactorAuthentication');

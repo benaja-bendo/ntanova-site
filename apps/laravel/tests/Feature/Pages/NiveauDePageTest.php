@@ -505,3 +505,22 @@ test('noter puis annuler un oui rouvre le haut du dossier, avec la phrase, la pa
     $cible = $this->post($annuler, ['motif' => 'Mauvaise école notée'])->assertSessionHasNoErrors()->headers->get('Location');
     expect($cible)->not->toContain('#')->and(lirePage($this->get($cible)->assertOk()->assertSeeText('Ce oui ne compte plus. La page dit maintenant « Ajoutée par NTanova ».'))->querySelector('.retour-a-traiter a')->getAttribute('href'))->toContain('recherche=Exemple');
 });
+
+test('les signes publics distinguent une confirmation de la gestion, sans attribuer un signe à une simple visite', function () {
+    $ligne = fn () => lirePage($this->get('/ecoles/')->assertOk())->querySelector('#site-700406');
+    expect($ligne()->querySelector('.signe-page'))->toBeNull();
+    $this->site->forceFill(['surveyed_at' => '2026-12-22 09:00:00'])->save();
+    expect($ligne()->querySelector('.signe-page'))->toBeNull();
+
+    ($this->noter)()->assertSessionHasNoErrors();
+    $livre = $ligne()->querySelector('.signe-page');
+    expect($livre->getAttribute('popovertarget'))->toBe('mention-verifiee')
+        ->and($livre->querySelector('img')->getAttribute('src'))->toEndWith('/livre.svg');
+
+    ($this->confirmer)();
+    $page = lirePage($this->get('/ecoles/')->assertOk());
+    $papillon = $page->querySelector('#site-700406 .signe-page');
+    expect($papillon->querySelector('img')->getAttribute('src'))->toEndWith('/papillon.svg')
+        ->and($page->getElementById($papillon->getAttribute('popovertarget'))->textContent)->toContain('Page gérée par l’école')
+        ->and($page->querySelectorAll('#site-700406 .signe-page'))->toHaveCount(1);
+});

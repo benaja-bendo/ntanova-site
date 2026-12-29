@@ -17,10 +17,10 @@
     @elseif (! empty($programme))
         <p class="contexte">À propos de la formation : <strong>{{ $programme->title }}</strong></p>
     @endif
-    <p>NTanova ne joint ni votre nom ni vos coordonnées. Aucun délai de réponse n’est garanti : si l’établissement répond, vous serez prévenu par courriel (sans contenu sensible) et retrouverez sa réponse dans <a href="{{ route('dialogue.index') }}">vos messages</a>.</p>
+    <p>NTanova ne joint ni votre nom ni vos coordonnées. Aucun délai garanti. En cas de réponse, un e-mail sans contenu sensible vous invite à lire <a href="{{ route('dialogue.index') }}">vos messages</a>.</p>
 
     @if ($pleine ?? false)
-        <p role="status">{{ \App\Actions\Dialogue\TraiterQuestion::MAX_SANS_REPONSE }} questions attendent déjà une réponse de cette école. Vous pourrez écrire de nouveau quand elle aura répondu. <a href="{{ route('dialogue.index') }}">Voir vos messages</a></p>
+        <p role="status">{{ \App\Actions\Dialogue\TraiterQuestion::MAX_SANS_REPONSE }} questions en attente. Vous pourrez écrire dès que l’école aura répondu. <a href="{{ route('dialogue.index') }}">Voir vos messages</a></p>
     @else
     <form method="post" action="{{ route('dialogue.envoyer', $site->public_number) }}" class="dossier" autocomplete="off" data-connecte>
         @csrf

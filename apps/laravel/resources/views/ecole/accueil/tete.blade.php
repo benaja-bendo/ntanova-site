@@ -15,7 +15,6 @@
         <span class="tete-photo" aria-hidden="true" style="background-color:{{ $identite->couleur }};color:{{ $identite->encre }}">{{ $identite->initiales }}</span>
     @endif
     <div>
-        <p class="tete-bonjour">Bonjour {{ auth()->user()->name }}</p>
         <h1 @class(['nom-long' => mb_strlen($nom) > 45])>{{ $nom }}</h1>
         <p>{{ $lieu }}</p>
         <p class="tete-fonction"><strong>{{ $mandat->libelle() }}</strong>@if ($plusieurs) · {{ $mandat->campus?->displayName() ?? 'Tout l’établissement' }}@endif</p>

@@ -15,6 +15,7 @@
             <div class="an-resultats">
                 <div class="an-compte">
                     <h2 tabindex="-1" id="resultats">{{ $sites->total() }} {{ $sites->total()>1 ? 'résultats' : 'résultat' }}</h2>
+                    @include('annuaire.legende')
                     @if($sites->hasPages())
                         <p class="an-page">
                             @if($sites->onFirstPage())<span aria-hidden="true"><x-public.icone nom="retour"/></span>@else<a href="{{ $sites->previousPageUrl() }}" aria-label="Page précédente"><x-public.icone nom="retour"/></a>@endif
@@ -31,13 +32,13 @@
                     <p class="note">Dans une zone de la carte, seules les fiches avec un point sont retenues.</p>
                 @endif
                 @if($gps || $proximite)
-                    <p class="alerte" data-attente-gps @if(!$gps) hidden @endif>Tous les résultats sont affichés, sans calcul de distance : NTanova ne garde pas votre position d’une page à l’autre. Touchez «&nbsp;Utiliser ma position&nbsp;».</p>
+                    <p class="alerte" data-attente-gps @if(!$gps) hidden @endif>Tous les résultats sont affichés, sans distance. Votre position n’est pas conservée. Touchez «&nbsp;Utiliser ma position&nbsp;».</p>
                 @endif
                 @if($criteres->texte->debut)
                     <p class="alerte">Seuls les groupes dont chaque séance commence {{ $criteres->texte->strict?'après':'à partir de' }} {{ str_replace(':',' h ',$criteres->texte->debut) }} sont retenus. Demandez si une place est disponible.
-                        <a class="lien-icone" href="{{ $criteres->affiner(['q'=>implode(' ',$criteres->texte->termes)]) }}">Voir aussi tous les cours de cette recherche (sans limite d’heure)</a></p>
+                        <a class="lien-icone" href="{{ $criteres->affiner(['q'=>implode(' ',$criteres->texte->termes)]) }}">Voir les cours sans limite d’heure</a></p>
                 @endif
-                @if($criteres->valeur('frais'))<p class="note">Le filtre compare le montant mensuel le plus bas indiqué pour chaque site. Consultez la classe, l’année et les frais annexes sur sa page.</p>@endif
+                @if($criteres->valeur('frais'))<p class="note">Mensualité la plus basse par site. Vérifiez la classe, l’année et les frais annexes.</p>@endif
                 @if($proximite)
                     @include('annuaire.carte')
                 @endif

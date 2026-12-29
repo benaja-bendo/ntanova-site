@@ -37,7 +37,7 @@
             @endif
             <p class="indication">Gardé en privé : {{ CampusPublicationProposal::ORIGINES[$apercu['provenance']['source_origin']] }}, le {{ Enseignement::date($apercu['provenance']['source_date']) }} · {{ $apercu['provenance']['source_reference'] }}</p>
             @if ($ecoleConfirme)
-                <p>Cette école a un compte : elle lira ce changement dans son espace. Rien ne paraît avant qu’elle confirme.</p>
+                <p>L’école reçoit ce changement. Rien ne paraît avant qu’elle confirme.</p>
             @endif
             <form method="post" action="{{ Place::garder(route($ecoleConfirme ? 'admin.formations.envoyer-ecole' : 'admin.formations.publier-fondateur', $site)) }}">
                 @csrf

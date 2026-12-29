@@ -3,12 +3,12 @@
 @use('App\Support\Demandes\Motif')
 <x-mise-en-page :titre="$famille ? 'Suivre un enfant' : 'Rejoindre une école'">
     <x-essai-scolaire/>
-    @if ($famille)
-        <p>Utilisez votre propre compte. Présentez une demande par enfant et par année. Vous ne pouvez pas inviter quelqu’un d’autre à la place de l’école.</p>
-    @endif
-    <p>Cette démarche concerne une inscription existante. Elle ne vaut pas admission. L’établissement vérifie chaque demande avant de donner un accès.</p>
+    <p>L’école vérifie l’inscription avant d’ouvrir l’accès. Cette demande ne vaut pas admission.</p>
     <details @if($selection || ($errors->any() && ! $errors->has('message'))) open @endif>
         <summary>Demander le rattachement</summary>
+        @if ($famille)
+            <p>Avec votre propre compte, faites une demande par enfant et par année scolaire. Seule l’école invite d’autres personnes.</p>
+        @endif
         <form method="post" action="{{ route($prefixe.'.demander') }}">
             @csrf
             <label>Établissement et site

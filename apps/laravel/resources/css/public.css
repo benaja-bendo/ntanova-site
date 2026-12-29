@@ -31,6 +31,7 @@
     svg { flex: none; }
     :disabled { opacity: .65; cursor: not-allowed; }
     @media (prefers-reduced-motion: no-preference) {
+        html { scroll-behavior: smooth; }
         a, button, summary { transition: color .12s, background-color .12s, border-color .12s, box-shadow .12s; }
     }
     @media (hover: hover) {
@@ -97,8 +98,9 @@
     }
     @media (max-width: 54rem) {
         .bandeau nav { min-height: 4rem; gap: 1.25rem; }
+        .bandeau .marque { margin-right: auto; }
         .portails { display: none; }
-        .compte { margin-left: auto; }
+        .compte { margin-left: 0; }
         .menu { display: block; }
         .menu > div {
             position: absolute; z-index: 30; right: 0; top: 100%; background: var(--fond-entete);

@@ -1,5 +1,4 @@
 @use('App\Support\Enseignement')
-@use('App\Enums\NiveauPage')
 @use('App\Actions\Recherche\ResultatPublic')
 @php
     ['url'=>$url,'localite'=>$localite,'cycles'=>$cycles,'cyclePrecis'=>$cyclePrecis,'lien'=>$lien,'embleme'=>$embleme,'logo'=>$logo]=ResultatPublic::presenter($site,$criteres);
@@ -17,7 +16,10 @@
         <x-public.embleme :type="$embleme"/>
     @endif
     <div class="ligne-corps">
-        <h3><a href="{{ $url }}" aria-describedby="ou-{{ $site->public_number }} numero-{{ $site->public_number }}">{{ $site->institution->name }}</a></h3>
+        <div class="nom-resultat">
+            <h3><a href="{{ $url }}" aria-describedby="{{ $localite ? 'ou-'.$site->public_number.' ' : '' }}numero-{{ $site->public_number }}">{{ $site->institution->name }}</a></h3>
+            <x-niveau :niveau="$mention" compact :precision="$niveaux[$site->id]->precision()"/>
+        </div>
         @if($localite)<p class="ligne-lieu" id="ou-{{ $site->public_number }}"><x-public.icone nom="lieu"/>{{ $localite }}</p>@endif
         @if($criteres->texte->classe)
             <a class="cours-public" href="{{ $lien }}">Primaire · {{ strtoupper($criteres->texte->classe) }}<x-public.icone nom="chevron"/></a>
@@ -42,12 +44,12 @@
         @endif
         @php($faits = array_filter([! $criteres->texte->classe && ! $site->cours && ! $cyclePrecis ? implode(' · ', $cycles) : null, $statut, ! $cycles && ! $site->cours ? $site->landmark : null]))
         @if($faits)<p>{{ implode(' · ', $faits) }}</p>@endif
-        <p class="ligne-mentions">
-            <x-niveau :niveau="$mention"/>
-            @if($mention === NiveauPage::Vue && $site->surveyed_at)<span>{{ Enseignement::date($site->surveyed_at) }}</span>@endif
-            <span @class(['a-preciser' => ! $situe])>{{ $precision['texte'] }}</span>
-            <span id="numero-{{ $site->public_number }}">nº {{ $site->public_number }}</span>
-        </p>
+        <span class="hors-ecran" id="numero-{{ $site->public_number }}">nº {{ $site->public_number }}</span>
+        @if($precision['sorte'] === 'releve')
+            <span class="hors-ecran">{{ $precision['texte'] }}</span>
+        @else
+            <p class="ligne-mentions a-preciser"><x-public.icone nom="alerte"/>{{ $precision['texte'] }}</p>
+        @endif
     </div>
     @if($situe && $origine)
         <a class="situer" data-situer href="{{ $origine->enVue('carte', $sites->currentPage(), (string) $site->public_number) }}"><x-public.icone nom="carte"/><span>Situer</span><span class="hors-ecran"> {{ $site->institution->name }}</span></a>

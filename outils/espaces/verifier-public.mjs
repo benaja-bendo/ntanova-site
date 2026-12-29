@@ -111,7 +111,7 @@ async function demandes(p, autre) {
   await p.getByText(/Candidature reçue/).waitFor();
   await p.goto(site + '/compte/');
   assert.equal(new URL(p.url()).pathname, '/mon-compte');
-  await p.getByRole('heading', { name: 'Mes informations' }).waitFor();
+  await p.locator('main').getByRole('link', { name: 'Profil et sécurité' }).waitFor();
   assert.equal(await p.locator('#espaces .choix').count(), 0);
   await p.goto(site + '/mon-ecole/');
   assert.equal(new URL(p.url()).origin, ecole);

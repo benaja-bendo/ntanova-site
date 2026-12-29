@@ -65,7 +65,8 @@ it('la relecture redit le numéro de transaction saisi, et rien quand il manque'
 it('refuse plus que le reste, et garde la saisie', function () {
     ($this->gagner)(1500);
     foreach ([['5000', "Il reste 1\u{A0}500\u{A0}FCFA à verser : tu ne peux pas noter plus."], ['0', 'plus grand que zéro'], ['2.000', 'sans point ni virgule']] as [$montant, $phrase]) {
-        ($this->envoyer)(($this->champs)($montant))->assertSeeText($phrase)->assertSee('value="'.$montant.'"', false);
+        $page = ($this->envoyer)(($this->champs)($montant))->assertSeeText($phrase)->assertSee('value="'.$montant.'"', false);
+        expect(substr_count($page->getContent(), e($phrase)))->toBe(1);
     }
     ($this->envoyer)(['paid_on' => '2026-12-27'] + ($this->champs)('500'))->assertSeeText('ne peut pas être dans le futur')->assertSee('value="500"', false);
     $this->assertDatabaseCount('relay_payout_transfers', 0);

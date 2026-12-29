@@ -9,7 +9,7 @@
     @if ($relecture)
         <details @if ($recherche !== '' || request()->has('ecoles') || ($propositions->isEmpty() && ! $traitee)) open @endif>
             <summary>Aider un établissement à compléter sa page</summary>
-            <p>Choisis le site concerné. Prépare une question précise, puis consigne la réponse reçue avant de proposer une modification.</p>
+            <p>Choisis le site, pose ta question et note la réponse avant de proposer un changement.</p>
             @if (auth()->user()->peutEnInterne('publier_sans_compte'))
                 <p>L’école n’a pas de compte ? Tu publies toi-même sa formation, avec sa source.</p>
             @endif

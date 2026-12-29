@@ -2,7 +2,7 @@
 @php($refus=$errors->any() && old('eleve')===$inscription->id)
 @if ($refus)<p class="erreur" role="alert" tabindex="-1" autofocus>{{ $errors->first() }}</p>@endif
 @if ($retrait=$retraits->get($inscription->id))
-    <p>Une note a été retirée le {{ $retrait->copy()->timezone('Africa/Brazzaville')->isoFormat('Do MMMM YYYY') }}. L’élève et ses parents lisent « Note retirée ».</p>
+    <p>Une note a été retirée le {{ $retrait->copy()->timezone('Africa/Brazzaville')->isoFormat('Do MMMM YYYY') }}. Le chiffre n’est plus visible.</p>
 @endif
 @if (!$resultat?->published_at)
     @if ($resultat)
@@ -10,7 +10,7 @@
     @endif
     @if ($cours->permet('saisir'))
         <details @if ($refus) open @endif>
-            <summary>Saisir une note</summary>
+            <summary>{{ $resultat ? 'Modifier le brouillon' : 'Saisir une note' }}</summary>
             <form method="post" action="{{ $dest }}">
                 @csrf
                 <input type="hidden" name="eleve" value="{{ $inscription->id }}">
@@ -98,8 +98,8 @@
     @if ($cours->permet('valider') && $resultat->attente?->recevable() && auth()->id()!==$resultat->attente->author_id)
         {{-- La décision est entre ses mains, juste au-dessus. --}}
     @elseif (!$cours->permet('corriger'))
-        <p>Vous ne pouvez pas corriger cette note. En cas d’erreur, adressez-vous à la direction de l’école : elle choisit qui peut proposer une correction.</p>
+        <p>Vous ne pouvez pas corriger cette note. En cas d’erreur, contactez la direction de l’école.</p>
     @elseif (!$secondProfesseur)
-        <p>Une correction ou un retrait doit être validé par un second professeur de ce cours : il n’y en a pas encore. Demandez à la direction de l’école d’en inviter un.</p>
+        <p>Un second professeur doit valider la correction ou le retrait. Comme il n’y en a pas encore, contactez la direction de l’école.</p>
     @endif
 @endif

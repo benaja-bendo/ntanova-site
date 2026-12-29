@@ -11,7 +11,7 @@
             <li data-mesure="utiles">
                 <h3>Pages utiles</h3>
                 <p><a href="{{ route('admin.catalogue.index', ['liste' => 'utiles']) }}"><strong>{{ $mesures['utiles'] }}</strong> sur {{ Enseignement::nombre($mesures['en_ligne'], 'page en ligne', 'pages en ligne') }}</a></p>
-                <p class="indication">Aujourd’hui, avec des horaires et un prix. Une école à deux adresses compte pour deux pages.</p>
+                <p class="indication">Horaires et prix affichés aujourd’hui. Une page par adresse.</p>
                 @if ($mesures['a_completer'])<p><a class="lien-compte" href="{{ route('admin.catalogue.index', ['liste' => 'a_completer']) }}">{{ $mesures['a_completer'] === 1 ? 'Compléter la page qui reste' : 'Compléter les '.$mesures['a_completer'].' autres' }}</a></p>@endif
             </li>
             <li data-mesure="questions">

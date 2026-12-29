@@ -12,7 +12,7 @@
     @empty
         <h2>Mes écoles</h2>
         @if ($fermees->isEmpty())
-            <x-ui.vide>Aucun accès actif. Vous pouvez accepter une invitation adressée à votre compte.</x-ui.vide>
+            <x-ui.vide>Aucun accès actif pour ce compte.</x-ui.vide>
             <p><a class="lien-compte" href="{{ route('mon-compte') }}#invitations">Voir mes invitations</a></p>
         @endif
     @endforelse
@@ -24,7 +24,7 @@
             @if ($relais)<x-ui.place :href="route('relais')" nom="Espace relais" icone="carte"/>@endif
         </div>
     @endif
-    <h2>Et aussi</h2>
+    <h2>Accès aux écoles</h2>
     <div class="places">
         <x-ui.place :href="route('acces.index')" nom="Mes accès et mes départs" detail="En cours, à venir ou en pause"/>
     </div>

@@ -2,7 +2,7 @@
     <x-contexte :mandat="$mandat"/>
     <x-essai-scolaire/>
     <h2>{{ $site->displayName() }}</h2>
-    <p>Choisissez un document validé pour une inscription terminée. Chaque décision porte sur une seule personne et indique le premier jour sans accès.</p>
+    <p>Inscription terminée et document validé requis. Précisez le premier jour sans accès pour chaque personne.</p>
     <h2>Corrections demandées</h2>
     @forelse ($corrections as $demande)
         <article class="dossier">

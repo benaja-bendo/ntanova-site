@@ -19,8 +19,6 @@
         @if ($attendent)
             {{-- « Tout est à jour » serait faux : les familles ne lisent pas encore ces changements. --}}
             <p><x-ui.etat>{{ Enseignement::nombre($attendent, 'changement attend NTanova', 'changements attendent NTanova') }}</x-ui.etat></p>
-        @else
-            <p><x-ui.etat ton="publie">Tout est à jour</x-ui.etat></p>
         @endif
         <h2 id="titre-premier">Rien n’attend votre réponse</h2>
         @if ($attendent)
@@ -33,14 +31,11 @@
                 @endforeach
             </p>
         @elseif ($modifiable = $sites->first(fn ($site) => $enLigne->contains($site->id) && in_array($site->id, $modifiables, true)))
-            <p>Une nouveauté à l’école ? Dites-la aux familles sur votre page.</p>
             @if ($plusieurs)
                 <p><x-ui.bouton href="#titre-page" second>Choisir le lieu à mettre à jour</x-ui.bouton></p>
             @else
                 <p><x-ui.bouton href="{{ AdressesEcole::maPage($modifiable, $mandat) }}">Gérer la page publique</x-ui.bouton></p>
             @endif
-        @elseif ($peutQuestions)
-            <p>Les prochaines questions des familles arriveront ici.</p>
         @endif
     @endif
 </section>

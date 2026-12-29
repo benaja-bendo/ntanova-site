@@ -18,7 +18,7 @@ class AccesScolaires
         if (! ServicesScolaires::actif()) {
             return $choix;
         }
-        foreach (['etudiant' => 'Étudiant', 'famille' => 'Représentant'] as $role => $nom) {
+        foreach (['etudiant' => 'Étudiant', 'famille' => 'Suivi familial'] as $role => $nom) {
             if (! ServicesScolaires::actif($role)) {
                 continue;
             }

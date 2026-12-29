@@ -147,5 +147,5 @@
             </ul>
         </details>
     @endif
-    <p class="indication">Les liens d’un élève, d’un parent ou d’un professeur avec une classe restent dans l’école : ils ne se voient pas ici.</p>
+    <p class="indication">Les liens des élèves, parents et professeurs avec une classe restent dans l’espace de l’école.</p>
 </x-mise-en-page>

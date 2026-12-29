@@ -1,13 +1,13 @@
 @use('App\Actions\Identite\FermerCompte')
 <x-mise-en-page titre="Fermer mon compte">
     @if ($travail === 'relais')
-        <x-ui.message>Vous avez travaillé comme relais : vos relevés et vos paiements doivent d’abord être vérifiés avec NTanova. Faites-en la demande : la réponse arrivera dans Mon compte.</x-ui.message>
+        <x-ui.message>Avant la fermeture, NTanova vérifie vos relevés et vos paiements de relais. Vous pourrez suivre votre demande dans Mon compte.</x-ui.message>
         <p><x-ui.bouton href="{{ route('aide.index', ['motif' => 'fermeture']) }}#demander">Demander la fermeture de mon compte</x-ui.bouton></p>
     @elseif ($travail === 'equipe')
-        <x-ui.message>Vous travaillez dans l’équipe NTanova : votre travail doit d’abord être confié à quelqu’un d’autre.</x-ui.message>
+        <x-ui.message>Avant de fermer votre compte, confiez vos responsabilités à un autre membre de l’équipe NTanova.</x-ui.message>
     @elseif ($directions->isNotEmpty())
         <h2>Qui prend la suite&nbsp;?</h2>
-        <p>Personne d’autre ne dirige&nbsp;:</p>
+        <p>Ces établissements ont besoin d’une nouvelle direction avant la fermeture de votre compte.</p>
         @foreach ($directions as $mandat)
             <x-ui.bloc>
                 <h3>{{ $mandat->institution->name }} · {{ $mandat->campus?->displayName() ?? 'Toute l’école' }}</h3>
@@ -21,11 +21,11 @@
                 </form>
             </x-ui.bloc>
         @endforeach
-        <p>Rien ne change pour le moment&nbsp;: votre compte et votre école restent ouverts.</p>
+        <p>Votre compte et votre école restent ouverts.</p>
     @else
         <h2>Ce qui s’arrête tout de suite</h2>
         <ul>
-            <li>Votre compte n’ouvre plus rien, sur tous vos appareils.</li>
+            <li>Vous perdez l’accès à votre compte sur tous vos appareils.</li>
             <li>Vos accès aux écoles prennent fin, et vos questions aux écoles sont closes.</li>
         </ul>
         <h2>Ce qui est effacé après {{ FermerCompte::JOURS }} jours</h2>
@@ -48,12 +48,12 @@
                     <input id="mot_de_passe" type="password" name="mot_de_passe" required autocomplete="current-password">
                     <x-erreur champ="mot_de_passe" viser/>
                 @endif
-                <x-ui.confirmation>J’ai lu ce qui part et ce qui reste.</x-ui.confirmation>
+                <x-ui.confirmation>J’ai compris quelles données seront effacées et lesquelles seront conservées.</x-ui.confirmation>
                 <x-erreur champ="confirmation" viser/>
                 <button value="retirer">Fermer mon compte</button>
             </form>
         </details>
     @endif
-    <p><a class="lien-compte" href="{{ route('mon-compte') }}">Garder mon compte</a></p>
+    <p><a class="lien-compte" href="{{ route('mon-compte.profil') }}">Retour au profil</a></p>
     <p class="indication"><a class="lien-compte" href="{{ route('confidentialite') }}#compte-et-ecoles">Lire la page Confidentialité</a></p>
 </x-mise-en-page>

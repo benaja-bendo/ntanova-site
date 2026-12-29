@@ -2,7 +2,7 @@
 @php($moment = fn (object $v): string => \Illuminate\Support\Carbon::parse($v->created_at)->timezone('Africa/Brazzaville')->isoFormat('Do MMMM YYYY [à] HH[ h ]mm'))
 <x-mise-en-page :mandat="$direction" titre="Accès sur mesure">
     <x-contexte :mandat="$direction"/>
-    <p>Composez un accès quand ceux de l’invitation ne conviennent pas. Une fois confirmé, il s’ajoute aux choix de l’invitation.</p>
+    <p>Une fois confirmé, cet accès sera disponible dans vos invitations.</p>
     <p><a class="lien-compte" href="{{ AdressesEcole::invitations($direction) }}">Inviter une personne</a></p>
     @if ($fonctions->count())
         <h2>Accès déjà composés</h2>

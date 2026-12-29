@@ -36,7 +36,8 @@ test('la réponse de l’école passe en premier, avec son nom, le début du tex
     SchoolInvitation::factory()->gestionnaire(($this->ecole)('Les Cocotiers fictifs'))->create(['email' => 'maman@exemple.test']);
 
     expect(($this->titres)()[0])->toBe('À suivre');
-    $this->get(route('mon-compte'))->assertSeeTextInOrder(['Nouvelle réponse · Les Palmiers fictifs', 'les cours du soir ont lieu le mardi', 'Une invitation à examiner', 'Les Cocotiers fictifs', 'Mes informations', 'maman@exemple.test'])
+    $this->get(route('mon-compte'))->assertSeeTextInOrder(['Nouvelle réponse · Les Palmiers fictifs', 'les cours du soir ont lieu le mardi', 'Une invitation à examiner', 'Les Cocotiers fictifs', 'Mes invitations'])
+        ->assertSeeText('maman@exemple.test')
         ->assertSee('href="'.route('dialogue.lire', $fil).'"', false)->assertDontSeeText('Fin lointaine');
 
     // Elle l'ouvre : la réponse reste là, sans se dire nouvelle. Elle écrit : c'est à l'école de répondre.
@@ -65,21 +66,21 @@ test('plusieurs réponses se rangent, les non lues d’abord, et une conversatio
 });
 
 test('une famille qui n’a rien commencé est invitée à chercher une école, sans un mot d’administration', function () {
-    expect(($this->titres)()[0])->toBe("Où souhaitez-vous apprendre\u{00A0}?");
+    expect(($this->titres)()[0])->toBe("Une question pour une école\u{00A0}?");
     $page = $this->get(route('mon-compte'))->assertSee('href="'.route('annuaire').'/"', false);
     foreach (['Mes écoles', 'Espace relais', 'Administration', 'mandat', 'Aucun accès', 'établissement', 'Mes accès'] as $mot) {
         $page->assertDontSeeText($mot);
     }
     // Elle attend une réponse : on ne lui propose plus de commencer.
     ($this->question)('Les Palmiers fictifs');
-    expect(($this->titres)())->not->toContain('Trouver une école');
-    $this->get(route('mon-compte'))->assertSeeText('1 question sans réponse pour le moment');
+    expect(($this->titres)())->not->toContain("Une question pour une école\u{00A0}?");
+    $this->get(route('mon-compte'))->assertSeeText('1 question en attente');
 });
 
-test('celui qui a des espaces les trouve juste après ses informations', function () {
+test('les espaces disponibles passent avant les raccourcis sans activité', function () {
     $this->seed(RoleSeeder::class);
     $fondateur = User::factory()->withTwoFactor()->create();
     $fondateur->assignRole(Role::Administrateur);
     $this->maman = $fondateur;
-    expect(array_slice(($this->titres)(), 0, 2))->toBe(['Mes informations', 'Mes espaces NTanova'])->and(($this->titres)())->not->toContain('Mes écoles');
+    expect(array_slice(($this->titres)(), 0, 2))->toBe(['Mes espaces', 'Raccourcis'])->and(($this->titres)())->not->toContain('Mes écoles');
 });

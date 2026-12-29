@@ -7,7 +7,7 @@
         <div class="cote-suit">
         <p class="cote-personne"><x-ui.personne :compte="auth()->user()"/><strong>{{ auth()->user()->name }}</strong></p>
     @else
-        <a class="marque" href="{{ route('accueil') }}" aria-label="NTanova, accueil du site"><x-public.marque/>NTanova</a>
+        <a class="marque" href="{{ route('accueil') }}" aria-label="NTanova, accueil du site"><x-public.marque/><span>NTanova<small>{{ $cadre->espace === 'ecole' ? 'Espace écoles' : $cadre->nom }}</small></span></a>
     @endif
     <nav class="menu-local" aria-label="{{ $cadre->nom }}">
         @foreach ($cadre->groupes as $titre => $entrees)
@@ -31,7 +31,7 @@
 </div>
 @unless ($personnel)
     {{-- L'écran « Écoles » a son propre champ, qui garde aussi le filtre : jamais deux champs pareils. --}}
-    @php($recherche = request()->routeIs('admin.catalogue.index') ? null : collect($cadre->groupes)->flatten(1)->firstWhere('cle', 'ecoles'))
+    @php($recherche = request()->routeIs('admin.catalogue.index', 'admin.invitations.index') ? null : collect($cadre->groupes)->flatten(1)->firstWhere('cle', 'ecoles'))
     <header @class(['haut', 'haut-recherche' => $cadre->espace === 'admin' && $recherche])>
         {{-- La recherche ouvre le catalogue : seulement pour qui a l'entrée « Écoles ». --}}
         @if ($cadre->espace === 'admin' && $recherche)

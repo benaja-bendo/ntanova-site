@@ -19,5 +19,5 @@
 @endif
 <label>Premier jour d’accès <input name="debut" type="date" required></label>
 <label>Premier jour sans accès <input name="fin" type="date" required></label>
-<p>À la date de réexamen, l’accès s’arrête jusqu’à une nouvelle vérification. Pour simuler la majorité, indiquez une date fictive. Aucune date de naissance n’est nécessaire.</p>
+<p>L’accès s’arrête au réexamen et reprend après vérification. Pour simuler la majorité, utilisez une date fictive, sans date de naissance.</p>
 <label>Réexamen obligatoire le <input name="reexamen" type="date" required></label>
