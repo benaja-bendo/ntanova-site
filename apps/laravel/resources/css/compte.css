@@ -46,7 +46,9 @@
 /* Le cadre : trois rangées, en-tête, travail, pied. Même largeur que le site. */
 .compte-perso.app { --bord: clamp(1.25rem,5.6vw,5.375rem); background: #fffefa; grid-template: auto minmax(0,1fr) auto / minmax(var(--bord),1fr) minmax(0,16.25rem) minmax(0,60.625rem) minmax(var(--bord),1fr); }
 .compte-perso.app > :is(.bandeau,.pied-accueil) { grid-column: 1 / -1; }
-.compte-perso .cote { grid-area: 2 / 2; height: auto; align-self: start; max-height: 100dvh; padding: 3rem .25rem 2rem; color: var(--texte); background: none; --focus: #ca510e; }
+/* La colonne prend toute la rangée du travail : son contenu la suit et s'arrête avant le pied de page. */
+.compte-perso .cote { grid-area: 2 / 2; position: static; height: auto; overflow: visible; padding: 0; color: var(--texte); background: none; --focus: #ca510e; }
+.compte-perso .cote-suit { position: sticky; top: 0; display: flex; flex-direction: column; max-height: 100dvh; overflow-y: auto; padding: 3rem .25rem 2rem; }
 .compte-perso .cote-personne { display: flex; align-items: center; gap: .75rem; margin: 0; padding: 0 .6rem 1.1rem; border-bottom: 1px solid var(--trait); min-width: 0; }
 .compte-perso .cote-personne strong { font: 700 1.125rem/1.25 var(--police-titre); overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow-wrap: anywhere; }
 .compte-perso .menu-local a { font-weight: 700; }
@@ -60,6 +62,7 @@
 
 @media (max-width: 63.99rem) {
     .compte-perso.app { grid-template: auto auto minmax(0,1fr) auto / minmax(0,1fr); padding-inline: 0; }
+    .compte-perso .cote-suit { display: contents; }
     .compte-perso .cote-personne { display: none; }
     .compte-perso .menu-local { grid-area: 2 / 1; }
     .compte-perso .menu-local a { font-weight: 400; }

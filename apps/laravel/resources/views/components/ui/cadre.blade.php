@@ -4,6 +4,7 @@
 @php($personnel = $cadre->espace === 'compte')
 <div class="cote">
     @if ($personnel)
+        <div class="cote-suit">
         <p class="cote-personne"><x-ui.personne :compte="auth()->user()"/><strong>{{ auth()->user()->name }}</strong></p>
     @else
         <a class="marque" href="{{ route('accueil') }}" aria-label="NTanova, accueil du site"><x-public.marque/>NTanova</a>
@@ -24,6 +25,9 @@
         @unless ($personnel)<a href="{{ route('accueil') }}">Voir le site</a>@endunless
         <x-ui.sortie/>
     </div>
+    @if ($personnel)
+        </div>
+    @endif
 </div>
 @unless ($personnel)
     {{-- L'écran « Écoles » a son propre champ, qui garde aussi le filtre : jamais deux champs pareils. --}}

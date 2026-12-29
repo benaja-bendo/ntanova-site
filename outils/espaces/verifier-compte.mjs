@@ -89,6 +89,15 @@ export async function verifierCompte() {
     console.log(
       'Google simulé par Socialite · état invalide refusé · sujet fictif reconnu sans nouvel utilisateur.',
     );
+    // Sur un écran bas, le menu de gauche suit la lecture mais s'arrête avant le pied de page.
+    await autre.setViewportSize({ width: 1280, height: 540 });
+    await autre.evaluate(() => scrollTo(0, document.body.scrollHeight));
+    const bas = await autre.evaluate(() => ({
+      menu: document.querySelector('.cote .dehors').getBoundingClientRect().bottom,
+      pied: document.querySelector('.pied-accueil').getBoundingClientRect().top,
+    }));
+    assert.ok(bas.menu <= bas.pied, 'Le menu passe sur le pied de page : ' + JSON.stringify(bas));
+    console.log('Menu de Mon compte · il s’arrête avant le pied de page.');
   });
 }
 if (import.meta.main) await verifierCompte();
