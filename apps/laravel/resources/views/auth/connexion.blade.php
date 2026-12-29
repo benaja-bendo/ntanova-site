@@ -10,7 +10,7 @@
         <x-acces.champ nom="email" libelle="Adresse e-mail" type="email" :valeur="old('email')" :autofocus="$errors->has('email') || (! $question && ! $demande && ! App\Actions\Fortify\CompteGoogle::disponible())" autocomplete="username"/>
         <x-acces.champ nom="password" libelle="Mot de passe" type="password" autocomplete="current-password"/>
         <p class="acces-oubli"><a href="{{ route('password.request') }}">Mot de passe oublié ?</a></p>
-        <label class="acces-case"><input type="checkbox" name="remember" value="1" @checked(old('remember'))> <span>Rester connecté 30&nbsp;jours<small>À éviter sur un téléphone partagé.</small></span></label>
+        <label class="acces-case"><input type="checkbox" name="remember" value="1" @checked(old('remember'))> <span>Rester connecté</span></label>
         <button type="submit" class="bouton" data-patience="Connexion en cours…">Se connecter</button>
     </form>
     <p class="acces-suite">Première visite ? <a href="{{ route('register') }}">Créer un compte</a></p>

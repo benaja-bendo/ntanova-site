@@ -1,7 +1,7 @@
 @props(['titre', 'intro' => null, 'saisie' => true])
 {{-- Entrer, créer un compte, retrouver son accès : le cadre du site autour d’un seul formulaire. « saisie » : la page demande des informations. --}}
 <x-public.page vitrine class="acces" :titre="$titre" description="Votre compte personnel NTanova." :indexable="false" :canonique="false"
-    :compte="match (true) { auth()->check() => null, request()->routeIs('two-factor.login') => false, default => [route('login'), 'Se connecter', request()->routeIs('login')] }"
+    :compte="match (true) { auth()->check() => null, request()->routeIs('login', 'two-factor.login') => false, default => [route('login'), 'Se connecter', false] }"
     :assets="['resources/css/acces.css', 'resources/js/acces.js', ...($errors->any() ? ['resources/js/erreur-visible.js'] : [])]">
     <div @class(['acces-page', 'acces-entree' => request()->routeIs('login')])>
         <header class="acces-tete">

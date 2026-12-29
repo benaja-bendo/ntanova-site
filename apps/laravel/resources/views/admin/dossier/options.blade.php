@@ -8,7 +8,7 @@
 <section class="admin-options-carte" id="droits-options" aria-labelledby="titre-droits-options">
     <div class="admin-options-tete">
         <h2 id="titre-droits-options"><x-public.icone nom="acces"/>Droits & options de la page publique</h2>
-        <span class="pp-pill pp-pill-neutre" data-options-compteur></span>
+        <span class="pp-pill pp-pill-neutre" data-options-compteur>{{ count(array_filter($optionsActuelles)) }} sur {{ count(Campus::OPTIONS_PAGE) }} actives</span>
     </div>
 
     <form method="post" action="{{ route('admin.catalogue.options', $site) }}" data-admin-options-form>

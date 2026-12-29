@@ -277,14 +277,14 @@
         font: 700 2rem/1 var(--pp-titre);
         letter-spacing: -.03em;
     }
-    .app .pp-logo-btn {
+    .app main .pp-logo-btn {
         position: absolute;
         right: -.35rem;
         bottom: -.35rem;
         display: grid;
         place-items: center;
-        width: 2.25rem;
-        height: 2.25rem;
+        width: 2.35rem;
+        height: 2.35rem;
         min-height: 0;
         margin: 0;
         padding: 0;
@@ -294,12 +294,12 @@
         border: 2.5px solid var(--pp-surface);
         box-shadow: 0 2px 6px rgb(17 47 41 / 22%);
     }
-    .app .pp-logo-btn svg {
+    .app main .pp-logo-btn svg {
         width: .95rem;
         height: .95rem;
     }
     @media (hover: hover) {
-        .app .pp-logo-btn:hover {
+        .app main .pp-logo-btn:hover {
             background: var(--pp-marque-survol);
         }
     }
@@ -842,7 +842,7 @@
         font: 700 1.3rem/1.2 var(--pp-titre);
         color: var(--pp-encre);
     }
-    .app .pp-dialog-fermer {
+    .app main .pp-dialog-fermer {
         display: grid;
         place-items: center;
         flex: none;
@@ -1133,6 +1133,190 @@
         overflow-wrap: anywhere;
     }
 
+    /* -----------------------------------------------------------------------
+     * 7. Harmonisation visuelle globale des espaces connectés (École & Admin)
+     * ----------------------------------------------------------------------- */
+    .app .retour-a-traiter {
+        margin-bottom: .5rem;
+    }
+    .app .retour-a-traiter a {
+        text-decoration: none;
+        color: var(--pp-doux);
+        font-weight: 700;
+        font-size: .92rem;
+    }
+    @media (hover: hover) {
+        .app .retour-a-traiter a:hover {
+            color: var(--pp-marque);
+            text-decoration: underline;
+        }
+    }
+
+    /* En-tête d'accueil école aligné sur .pp-hero et .tete-dossier */
+    .app .tete-ecole {
+        background: var(--pp-surface);
+        border: 1px solid var(--pp-trait);
+        border-radius: 1.2rem;
+        box-shadow: 0 2px 12px rgb(17 47 41 / 4%);
+    }
+    .app .tete-ecole .tete-liens {
+        gap: .45rem .65rem;
+        margin-top: .5rem;
+    }
+    .app .tete-ecole .tete-liens a {
+        display: inline-flex;
+        align-items: center;
+        gap: .4rem;
+        min-height: 2.5rem;
+        padding: .3rem .85rem;
+        border-radius: .65rem;
+        border: 1px solid #b7c6bd;
+        background: var(--pp-papier);
+        color: var(--pp-marque);
+        font-size: .9rem;
+        text-decoration: none;
+    }
+    @media (hover: hover) {
+        .app .tete-ecole .tete-liens a:hover {
+            background: var(--pp-sauge);
+            border-color: var(--pp-marque);
+        }
+    }
+
+    /* Surfaces de cartes unifiées (accueil, rubriques, équipe, plus, admin) */
+    .app :is(.lignes-courtes, .lieu-ecole, .dossier, .place, .demande-ouverte, .reperes li) {
+        background: var(--pp-surface);
+        border-color: var(--pp-trait);
+        border-radius: 1.05rem;
+        box-shadow: 0 2px 10px rgb(17 47 41 / 4%);
+    }
+    .app .geste-premier {
+        background: linear-gradient(90deg, var(--pp-marque) 5px, var(--pp-surface) 5px);
+        border-color: var(--pp-trait);
+        border-radius: 1.05rem;
+        box-shadow: 0 2px 12px rgb(17 47 41 / 5%);
+    }
+    .app .lignes-ecoles {
+        background: var(--pp-surface);
+        border: 1px solid var(--pp-trait);
+        border-radius: 1.05rem;
+        padding: .2rem 1.15rem;
+        box-shadow: 0 2px 10px rgb(17 47 41 / 4%);
+    }
+    .app .lignes-ecoles > .choix:first-child {
+        border-top: 0;
+    }
+    .app .lignes-ecoles > .choix {
+        border-top-color: #eceae2;
+    }
+    .app .tete-liste {
+        margin-bottom: .75rem;
+    }
+    .app .tete-liste a.lien-compte {
+        display: inline-flex;
+        align-items: center;
+        gap: .4rem;
+        min-height: 2.6rem;
+        padding: .35rem .95rem;
+        border-radius: .68rem;
+        border: 1px solid #b7c6bd;
+        background: var(--pp-surface);
+        color: var(--pp-marque);
+        font-size: .92rem;
+        text-decoration: none;
+    }
+    @media (hover: hover) {
+        .app .tete-liste a.lien-compte:hover {
+            background: var(--pp-sauge);
+            border-color: var(--pp-marque);
+        }
+        .app .place:hover {
+            border-color: var(--pp-marque);
+            background: var(--pp-surface);
+            box-shadow: 0 4px 14px rgb(17 47 41 / 7%);
+        }
+    }
+
+    /* Pilules de filtres et barre secondaire de rubrique */
+    .app .filtres a {
+        border-radius: 999px;
+        background: var(--pp-surface);
+        border-color: var(--pp-trait);
+        padding: .3rem .95rem;
+        font-size: .92rem;
+    }
+    .app .filtres [aria-current] {
+        background: var(--pp-sauge);
+        border-color: var(--pp-marque);
+        color: var(--pp-marque);
+    }
+    .app main > nav[aria-label="Autour de cette rubrique"] {
+        gap: .5rem;
+        margin-block: .35rem 1rem;
+    }
+    .app main > nav[aria-label="Autour de cette rubrique"] a {
+        display: inline-flex;
+        align-items: center;
+        min-height: 2.5rem;
+        padding: .3rem .85rem;
+        border-radius: .65rem;
+        border: 1px solid var(--pp-trait);
+        background: var(--pp-surface);
+        color: var(--pp-marque);
+        font-size: .9rem;
+        text-decoration: none;
+    }
+    @media (hover: hover) {
+        .app main > nav[aria-label="Autour de cette rubrique"] a:hover {
+            background: var(--pp-sauge);
+            border-color: var(--pp-marque);
+        }
+    }
+
+    /* Champs de formulaire nets et cohérents dans tout l'espace connecté */
+    .app main :is(input:not([type=hidden],[type=checkbox],[type=radio],[type=file]), textarea, select) {
+        border-color: #b7c6bd;
+        border-radius: .68rem;
+        background-color: var(--pp-surface);
+        color: var(--pp-encre);
+    }
+    .app main select {
+        display: inline-block;
+        inline-size: 100%;
+        appearance: none;
+        -webkit-appearance: none;
+        padding-right: 2.5rem;
+        overflow-wrap: normal;
+        white-space: nowrap;
+        text-overflow: ellipsis;
+        line-height: 1.35;
+        background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='none' stroke='%23112f29' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m5 7.5 5 5 5-5'/%3E%3C/svg%3E");
+        background-repeat: no-repeat;
+        background-position: right .8rem center;
+        background-size: 1.05rem;
+    }
+    .app main select::picker-icon {
+        display: none;
+    }
+    .app main input[type="date"] {
+        max-inline-size: 16rem;
+    }
+    .app input:is([type=checkbox], [type=radio]) {
+        flex: none;
+    }
+    .app .tete-dossier .tete-etats {
+        align-items: center;
+    }
+    .app .tete-dossier .tete-etats :is(.pastille-etat, .pp-pill) {
+        white-space: nowrap;
+        flex: none;
+    }
+    @media (min-width: 64rem) {
+        .app main > .sortie-espace {
+            display: none;
+        }
+    }
+
     /* Responsive tablette / ordinateur moyen */
     @media (max-width: 74.99rem) {
         .pp-hero-ligne {
@@ -1176,14 +1360,14 @@
         .pp-logo-initiales {
             font-size: 1.55rem;
         }
-        .app .pp-logo-btn {
+        .app main .pp-logo-btn {
             width: 2rem;
             height: 2rem;
             min-height: 0;
             right: -.4rem;
             bottom: -.4rem;
         }
-        .app .pp-logo-btn svg {
+        .app main .pp-logo-btn svg {
             width: .85rem;
             height: .85rem;
         }

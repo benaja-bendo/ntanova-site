@@ -178,7 +178,8 @@ const initSwitches = () => {
     }
 
     for (const form of document.querySelectorAll('[data-admin-options-form]')) {
-        const counter = form.querySelector('[data-options-compteur]');
+        const counter = form.closest('.admin-options-carte')?.querySelector('[data-options-compteur]')
+            ?? form.querySelector('[data-options-compteur]');
         const switches = [...form.querySelectorAll('input[type="checkbox"][switch]')];
         const update = () => {
             if (!counter) return;

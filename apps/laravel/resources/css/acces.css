@@ -17,15 +17,31 @@
 .acces-page form > label:not(.acces-case) { display: block; font-weight: 700; margin: 1rem 0 .35rem; }
 .acces-page form > input[type=hidden] + label:not(.acces-case) { margin-top: 0; }
 .acces-page :is(input:not([type=hidden],[type=checkbox]),select) { min-height: 3.125rem; border-color: #799e8e; border-radius: .7rem; padding-inline: 1rem; font-size: 1rem; }
+.acces-page select {
+    display: inline-block; inline-size: 100%; appearance: none; -webkit-appearance: none;
+    padding-right: 2.5rem; overflow-wrap: normal; white-space: nowrap; text-overflow: ellipsis;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='none' stroke='%23112f29' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m5 7.5 5 5 5-5'/%3E%3C/svg%3E");
+    background-repeat: no-repeat; background-position: right .85rem center; background-size: 1.05rem;
+}
+.acces-page select::picker-icon { display: none; }
 .acces-page [aria-invalid=true] { border-color: var(--erreur); box-shadow: 0 0 0 1px var(--erreur); }
 .acces-page .erreur { margin-top: .4rem; font-weight: 700; color: var(--erreur); }
 .acces-secret { display: block; position: relative; }
-.acces-secret input { padding-right: 6.25rem !important; }
-.acces-secret button { position: absolute; right: .35rem; top: 50%; translate: 0 -50%; min-height: 2.75rem; padding-inline: .7rem; font-size: .9rem; color: var(--marque); }
+.acces-secret input { padding-right: 3.25rem !important; }
+.acces-secret button {
+    position: absolute; right: .35rem; top: 50%; translate: 0 -50%;
+    display: inline-grid; place-items: center;
+    width: 2.5rem; height: 2.5rem; min-height: 0; margin: 0; padding: 0;
+    border: 0; border-radius: .5rem; background: transparent; color: #3e5a50;
+}
+.acces-secret button svg { width: 1.2rem; height: 1.2rem; display: block; }
 .acces-secret button:active { transform: none; }
+@media (hover: hover) {
+    .acces-secret button:hover { background: #edf3e9; color: var(--marque); }
+}
 .acces-oubli { margin-top: .25rem; text-align: right; }
-.acces-case { display: flex; gap: .7rem; align-items: flex-start; min-height: 2.75rem; padding-block: .5rem; cursor: pointer; }
-.acces-case input { margin-top: .15rem; flex: none; }
+.acces-case { display: flex; gap: .65rem; align-items: center; min-height: 2.75rem; padding-block: .4rem; cursor: pointer; }
+.acces-case input { margin: 0; flex: none; }
 .acces-case small { display: block; font-size: .875rem; color: #415d54; }
 .acces-page .bouton { width: 100%; min-height: 3.25rem; margin-top: 1rem; font-size: 1.0625rem; }
 .acces-page p > .bouton, .acces-page > .bouton { margin-top: 0; }

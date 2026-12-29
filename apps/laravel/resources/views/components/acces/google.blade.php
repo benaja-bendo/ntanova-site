@@ -9,7 +9,7 @@
             Continuer avec Google
         </a>
         @if(config('espaces.demonstration'))
-            <p class="note">Sur invitation. Profil de test sans rôle.</p>
+            <p class="note">Sur invitation uniquement.</p>
         @elseif(! App\Actions\Fortify\CompteGoogle::inscription())
             <p class="note">Pour un compte NTanova déjà lié à Google.</p>
         @endif
