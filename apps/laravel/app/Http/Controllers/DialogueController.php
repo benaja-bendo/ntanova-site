@@ -179,7 +179,9 @@ class DialogueController extends Controller
     private function conversations(User $compte): Collection
     {
         return SchoolEnquiry::query()->parAuteur($compte)->with('messages')
-            ->orderByDesc('updated_at')->orderByDesc('id')->get()
+            ->get()
+            // La dernière parole fait remonter l'école, pas un retrait ou une clôture.
+            ->sortByDesc(fn (SchoolEnquiry $question) => [$question->dateDernierMessage()->getTimestamp(), $question->id])
             ->groupBy('campus_id')->values()->toBase()
             ->map(fn ($questions) => $questions->toBase());
     }

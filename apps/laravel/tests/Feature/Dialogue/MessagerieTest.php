@@ -67,3 +67,18 @@ test('le compte d’un autre n’entre ni dans la liste ni dans la pastille', fu
 
     expect(($this->page)(route('dialogue.lire', $sienne))->querySelectorAll('.conv-question')->length)->toBe(1);
 });
+
+test('une réponse fait remonter son école en tête de la liste', function () {
+    $this->travel(-2)->days();
+    $ancienne = ($this->ecrire)(731006);
+    $this->travelBack();
+    $this->travel(-1)->days();
+    ($this->ecrire)(731007);
+    $this->travelBack();
+    $premiere = fn () => ($this->page)(route('dialogue.index'))->querySelector('.conv-liste a.conv')->getAttribute('href');
+    expect($premiere())->not->toBe(route('dialogue.lire', $ancienne));
+
+    $ancienne->forceFill(['answer' => 'Oui.', 'answered_at' => now(),
+        'answer_membership_id' => SchoolMembership::factory()->directeurDuSite($ancienne->campus)->create()->id])->save();
+    expect($premiere())->toBe(route('dialogue.lire', $ancienne));
+});

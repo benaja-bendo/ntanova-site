@@ -85,7 +85,7 @@
 /* Les messages : la liste des écoles à gauche, la conversation à droite ; l'une après l'autre au téléphone. */
 .compte-perso.app main:has(.messagerie) { max-width: none; }
 .messagerie { display: grid; grid-template-columns: minmax(0, 19rem) minmax(0, 1fr); border: 1px solid var(--trait); border-radius: 1.0625rem; overflow: hidden; }
-.conv-liste { border-right: 1px solid var(--trait); min-width: 0; }
+.conv-liste { display: block; border-right: 1px solid var(--trait); min-width: 0; }
 .conv-liste ul { margin: 0; padding: 0; list-style: none; }
 .conv-liste li { margin: 0; padding: 0; border: 0; border-bottom: 1px solid var(--trait); }
 .compte-perso main a.conv { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: .1rem .75rem; padding: .85rem 1rem; color: var(--texte); text-decoration: none; }
