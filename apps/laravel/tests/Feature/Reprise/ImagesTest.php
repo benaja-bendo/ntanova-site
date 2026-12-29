@@ -25,7 +25,7 @@ function imagesFictives(): array
     $centre = Source::site($source, $ecole, ['publication' => 'publiee', 'public_number' => 670001, 'slug' => 'centre']);
     $rive = Source::site($source, $ecole, ['publication' => 'publiee', 'public_number' => 670002, 'slug' => 'rive']);
     Storage::fake('local');
-    $fichiers = Storage::fake('releves');
+    $fichiers = copieLocaleDeTest('releves');
     $image = imagecreatetruecolor(740, 370);
     imagefill($image, 0, 0, imagecolorallocate($image, 20, 72, 32));
     ob_start();
