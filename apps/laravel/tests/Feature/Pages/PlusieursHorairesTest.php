@@ -21,7 +21,7 @@ use Illuminate\Testing\TestResponse;
 
 /** Une école change ses horaires autant de fois qu'il faut : seul un changement des horaires oppose une demande d'horaires. */
 beforeEach(function () {
-    $this->site = Campus::factory()->publiee()->create(['public_slug' => 'marche', 'public_number' => 610070, 'city' => 'Ouesso', 'shifts' => ['matin']]);
+    $this->site = Campus::factory()->publiee()->enRelecture()->create(['public_slug' => 'marche', 'public_number' => 610070, 'city' => 'Ouesso', 'shifts' => ['matin']]);
     CampusCycle::factory()->for($this->site)->create();
     $this->mandat = SchoolMembership::factory()->directeurDuSite($this->site)->create();
     $this->agent = agentInterne();
@@ -214,12 +214,12 @@ test('une demande envoyée avant cette règle est jugée sur les horaires publi�
     ($this->decider)($ancienne, 'refuser', 'Dépassée.')->assertSessionHasNoErrors();
 });
 
-test('l’école change ses horaires par un seul chemin, et la page de la rubrique dit ce qui attend', function () {
+test('l’école change ses horaires directement depuis Cycles, langues et horaires', function () {
     $page = route('ecole.page.rubrique', [$this->site->public_number, 'cycles-langues-horaires']);
-    $this->actingAs($this->mandat->user)->get($page)->assertOk()->assertSee($this->url, false)->assertSeeText('Changer les horaires')
-        ->assertSeeText('Le matin seulement')->assertDontSee('name="shifts[]"', false)->assertSeeText('Aucune demande en cours');
+    $this->actingAs($this->mandat->user)->get($page)->assertOk()
+        ->assertSeeText('Le matin')->assertSee('name="shifts[]"', false)->assertSeeText('Aucune demande en cours');
     ($this->demander)(['matin', 'soir']);
-    $this->get($page)->assertOk()->assertSeeText('Le matin · Le soir')->assertSeeText('Envoyée à NTanova')->assertSee($this->url, false)
+    $this->get($page)->assertOk()->assertSeeText('Le matin · Le soir')->assertSeeText('Envoyée à NTanova')
         ->assertDontSeeText('Aucune demande en cours');
     $this->get(route('ecole.page.hub', $this->site->public_number))->assertSeeText('Horaires')->assertDontSeeText('Horaires généraux');
 
@@ -228,17 +228,21 @@ test('l’école change ses horaires par un seul chemin, et la page de la rubriq
         ->assertOk()->assertSee('name="shifts[]"', false)->assertSeeText('À relire')->assertDontSeeText('Aucune proposition');
 });
 
-test('une demande d’école sur les cycles et les langues ignore les horaires, même dans une requête forgée', function (mixed $forge) {
+test('une demande d’école sur Cycles, langues et horaires valide les horaires transmis et laisse intacts ceux non envoyés', function () {
+    // Horaires invalides refusés par la validation
+    $this->actingAs($this->mandat->user)->post(route('ecole.page.rubrique.enregistrer', [$this->site->public_number, 'cycles-langues-horaires']),
+        ($this->champsEnseignement)(['teaching_languages' => ['fr'], 'shifts' => ['minuit']]))->assertSessionHasErrors('shifts.0');
+    $this->post(route('ecole.page.rubrique.enregistrer', [$this->site->public_number, 'cycles-langues-horaires']),
+        ($this->champsEnseignement)(['teaching_languages' => ['fr'], 'shifts' => 'journee']))->assertSessionHasErrors('shifts');
+
+    // Sans clé « shifts », les horaires existants ne sont pas écrasés
     $horaires = ($this->demander)(['soir']);
     $this->post(route('ecole.page.rubrique.enregistrer', [$this->site->public_number, 'cycles-langues-horaires']),
-        ($this->champsEnseignement)(['teaching_languages' => ['fr'], 'shifts' => $forge]))->assertRedirect()->assertSessionHasNoErrors();
+        ($this->champsEnseignement)(['teaching_languages' => ['fr']]))->assertRedirect()->assertSessionHasNoErrors();
     $rubrique = CampusSectionProposal::sole();
     expect($rubrique->payload['apres'])->not->toHaveKey('shifts')->and($rubrique->payload['element_avant'])->not->toHaveKey('shifts');
 
-    // D'autres horaires paraissent d'abord : la rubrique ne s'y oppose pas, ne les montre pas et ne les réécrit pas.
     ($this->mettreEnLigne)($horaires);
-    $this->get(route('admin.rubriques.site', [$this->site, 'enseignement']))->assertOk()->assertDontSeeText('a changé sur la page')
-        ->assertDontSee('<h4>Horaires</h4>', false);
     app(SuivreRubrique::class)->agir($this->agent, $this->site->id, $rubrique->id, null, ['geste' => 'approuver', 'revision' => 1]);
     ($this->publierRubrique)($rubrique);
     $site = $this->site->fresh();
@@ -246,7 +250,7 @@ test('une demande d’école sur les cycles et les langues ignore les horaires, 
         ->and($horaires->fresh()->status)->toBe('diffusee');
     ($this->constater)();
     expect($rubrique->fresh()->status)->toBe('constatee')->and($horaires->fresh()->status)->toBe('constatee');
-})->with(['horaires valides' => [['journee']], 'liste vide' => [[]], 'valeur inconnue' => [['minuit']], 'texte' => ['journee']]);
+});
 
 test('une demande d’horaires ancienne ne s’oppose pas à une rubrique d’école publiée sans horaires', function () {
     $ancienne = ($this->demander)(['journee']);

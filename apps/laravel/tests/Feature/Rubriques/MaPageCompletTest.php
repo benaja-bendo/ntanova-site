@@ -11,7 +11,7 @@ use App\Models\PublicationAgreement;
 use App\Models\SchoolMembership;
 
 beforeEach(function () {
-    $this->site = Campus::factory()->publiee()->create([
+    $this->site = Campus::factory()->publiee()->enRelecture()->create([
         'public_slug' => 'ecole-unifiee',
         'public_number' => 620001,
         'label' => 'Site Centre',
@@ -158,7 +158,7 @@ test('localisation, enseignement, équipements, places/effectifs et mot de la di
     $publierDerniere();
     expect($this->site->cycles()->actifs()->pluck('cycle')->sort()->values()->all())->toBe(['college', 'primaire'])
         ->and($this->site->refresh()->curriculum_note)->toBe('Programme officiel bilingue')
-        ->and($this->site->shifts)->toBe([]);
+        ->and($this->site->shifts)->toBe(['matin', 'apres_midi']);
 
     // 3. Équipements
     $this->actingAs($this->mandat->user)

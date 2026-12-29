@@ -47,11 +47,14 @@ it('F01.1 : fondateur prépare ETB-01 sans compte ni GPS, publie en deux gestes 
             'source_date' => '2026-12-01',
         ])
         ->assertRedirect(route('admin.catalogue.site', $site = Campus::query()->whereHas('institution', fn ($q) => $q->where('name', 'École Primaire Synthétique Dolisie F01'))->firstOrFail()));
-    expect($site->publication)->toBe(Publication::Brouillon)
-        ->and($site->public_number)->toBeNull()
+    expect($site->publication)->toBe(Publication::Publiee)
+        ->and($site->public_number)->not->toBeNull()
         ->and($site->latitude)->toBeNull()
         ->and($site->longitude)->toBeNull()
         ->and($site->surveyed_at)->toBeNull();
+
+    // Pour tester le circuit historique PublierBrouillon (reprise en brouillon), on replace ce site en brouillon (le numéro reste immuable).
+    $site->forceFill(['publication' => Publication::Brouillon])->save();
 
     // La liste mène au dossier du brouillon, d'où sa page se prépare.
     $this->actingAs($fondateur)->withSession(preuveDeSecondFacteur($fondateur))
@@ -68,7 +71,7 @@ it('F01.1 : fondateur prépare ETB-01 sans compte ni GPS, publie en deux gestes 
             'declared_on' => now('Africa/Brazzaville')->toDateString(),
         ])
         ->assertRedirect(route('admin.rubriques.site', [$site, 'enseignement']))
-        ->assertSessionHas('status', 'C’est enregistré. Cela paraîtra avec la première publication de la page.');
+        ->assertSessionHas('status', 'C’est enregistré. Cela paraîtra avec le retour en ligne de la page.');
 
     $propEnseignement = CampusSectionProposal::query()->where('campus_id', $site->id)->where('section', 'enseignement')->firstOrFail();
 
@@ -92,8 +95,7 @@ it('F01.1 : fondateur prépare ETB-01 sans compte ni GPS, publie en deux gestes 
 
     $candidat = CampusPublicationProposal::query()->where('campus_id', $site->id)->firstOrFail();
     expect($candidat->status)->toBe('preparee')
-        ->and($site->fresh()->publication)->toBe(Publication::Brouillon)
-        ->and($site->fresh()->public_number)->toBeNull();
+        ->and($site->fresh()->publication)->toBe(Publication::Brouillon);
 
     // Vérification anonyme après geste 1 : toujours absent
     auth()->logout();
@@ -255,6 +257,8 @@ it('F01.2 : sources multiples sur un même site, aucun droit implicite, refus de
     ], true);
 
     $site = Campus::query()->findOrFail($releve->fresh()->campus_id);
+    expect($site->publication)->toBe(Publication::Publiee);
+    $site->forceFill(['publication' => Publication::Brouillon])->save();
     // La base elle-même interdit un numéro public sans date d'accord (contrainte campuses_telephone_affichable)
     refuseParLaBase(fn () => $site->forceFill(['public_phone' => '242069998877', 'public_phone_agreed_on' => null])->save());
     $site->refresh();

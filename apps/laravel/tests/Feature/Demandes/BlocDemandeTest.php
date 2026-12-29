@@ -34,7 +34,7 @@ function gestesDeLaDemande(string $html, string $id): array
 }
 
 beforeEach(function () {
-    $this->site = Campus::factory()->publiee()->create(['public_slug' => 'centre', 'public_number' => 610090]);
+    $this->site = Campus::factory()->publiee()->enRelecture()->create(['public_slug' => 'centre', 'public_number' => 610090]);
     $this->site->institution->update(['name' => 'Centre fictif des Palmiers']);
     $this->direction = SchoolMembership::factory()->directeurDuSite($this->site)->create();
     $this->agent = agentInterne();

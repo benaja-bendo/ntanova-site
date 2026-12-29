@@ -93,10 +93,22 @@ final class PublierFormation
         }, 3);
     }
 
-    private function diffuser(ProgramProposal $item, Campus $site, User $agent): void
+    /** Publication directe (mode autonome de l'école ou intervention admin) : applique immédiatement avec trace historique. */
+    public function appliquerDirectement(ProgramProposal $item, Campus $site, User $agent, bool $estIntervention = false): void
+    {
+        $this->element->conflit($item)?->bloquer('Rien n’a été enregistré : recommencez votre modification.');
+        $instant = now();
+        $item->direct_publication = true;
+        $item->decided_by = $agent->id;
+        $item->decided_at = $instant;
+        $this->diffuser($item, $site, $agent, constatee: true);
+        $item->tracer($agent, $estIntervention ? 'publier_intervention' : 'publier_direct');
+    }
+
+    private function diffuser(ProgramProposal $item, Campus $site, User $agent, bool $constatee = false): void
     {
         // Le oui de l'école suit ce qu'elle a écrit ou confirmé, et tout simple retrait ; le reste attend un nouveau oui.
-        $ouis = $item->parEcole() || $item->assistee() || in_array($item->operation, ['retirer', 'retirer_groupe'], true)
+        $ouis = $item->parEcole() || $item->assistee() || $item->direct_publication || in_array($item->operation, ['retirer', 'retirer_groupe'], true)
             ? $this->niveaux->retenir($site) : collect();
         $formation = $this->appliquer($item, $site);
         $enLigne = [...ProgramProposal::A_VERIFIER, 'constatee'];
@@ -107,10 +119,14 @@ final class PublierFormation
         $site->page_version++;
         $site->save();
         $this->niveaux->prolonger($ouis, $item->membership_id);
+        $instant = now();
         $item->program_id = $formation->id;
-        $item->status = 'diffusee';
+        $item->status = $constatee ? 'constatee' : 'diffusee';
         $item->published_by = $agent->id;
-        $item->published_at = now();
+        $item->published_at = $instant;
+        if ($constatee) {
+            $item->observed_at = $instant;
+        }
         $item->revision++;
         $item->save();
     }

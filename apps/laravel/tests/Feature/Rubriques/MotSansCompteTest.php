@@ -6,6 +6,7 @@ use App\Actions\Rubriques\SuivreRubrique;
 use App\Models\Campus;
 use App\Models\CampusSectionProposal;
 use App\Models\SchoolMembership;
+use Dom\HTMLDocument;
 use Illuminate\Validation\ValidationException;
 
 require_once __DIR__.'/../Admin/demandes.php';
@@ -24,7 +25,8 @@ beforeEach(function () {
 });
 
 test('aucun écran ne propose d’écrire le mot d’une école sans compte, et l’envoi direct est refusé', function () {
-    $this->get(route('admin.catalogue.site', $this->site))->assertOk()->assertDontSeeText('Mot de la direction');
+    $dossierHtml = $this->get(route('admin.catalogue.site', $this->site))->assertOk()->getContent();
+    expect(HTMLDocument::createFromString($dossierHtml, LIBXML_NOERROR)->querySelector('[data-bloc="familles"]')->textContent)->not->toContain('Mot de la direction');
     $this->get(route('admin.rubriques.ma-page', $this->site))->assertOk()->assertDontSeeText('Mot de la direction');
     $this->get(route('admin.rubriques.site', [$this->site, 'identite']))->assertOk()->assertDontSeeText('Mot de la direction');
     $this->get($this->adresse)->assertOk()->assertDontSee('name="statement_body"', false)

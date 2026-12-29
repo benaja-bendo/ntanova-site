@@ -25,7 +25,7 @@ use Illuminate\Testing\TestResponse;
  */
 
 beforeEach(function () {
-    $this->site = Campus::factory()->publiee()->create(['public_slug' => 'centre', 'public_number' => 610120, 'city' => 'Pointe-Noire']);
+    $this->site = Campus::factory()->publiee()->enRelecture()->create(['public_slug' => 'centre', 'public_number' => 610120, 'city' => 'Pointe-Noire']);
     CampusCycle::factory()->for($this->site)->create(['cycle' => 'primaire']);
     $this->direction = SchoolMembership::factory()->directeurDuSite($this->site)->create();
     $this->agent = agentInterne();

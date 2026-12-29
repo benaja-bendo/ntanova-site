@@ -5,6 +5,8 @@ use App\Http\Controllers\Admin\CatalogueController;
 use App\Http\Controllers\Admin\DeplacementController;
 use App\Http\Controllers\Admin\FusionController;
 use App\Http\Controllers\Admin\HistoriqueController;
+use App\Http\Controllers\Admin\InterventionController;
+use App\Http\Controllers\Admin\OptionsEcoleController;
 use App\Http\Controllers\Admin\OuiController;
 use App\Http\Controllers\Admin\PaieRelaisController;
 use App\Http\Controllers\Admin\PhotoEnLigneController;
@@ -78,7 +80,17 @@ Route::middleware(['auth', 'verified', 'administration:decider', 'throttle:60,1'
         Route::post('/', 'noter')->name('noter');
         Route::post('/{oui}/annuler', 'annuler')->whereUuid('oui')->name('annuler');
     });
+
+    Route::post('/admin/catalogue/sites/{site}/options', [OptionsEcoleController::class, 'enregistrer'])
+        ->whereUuid('site')->name('admin.catalogue.options');
+
+    Route::post('/admin/catalogue/sites/{site}/intervenir', [InterventionController::class, 'ouvrir'])
+        ->whereUuid('site')->name('admin.catalogue.intervenir');
 });
+
+Route::post('/admin/intervention/quitter', [InterventionController::class, 'quitter'])
+    ->middleware(['auth', 'verified', 'administration', 'throttle:60,1'])
+    ->name('admin.intervention.quitter');
 
 Route::middleware(['auth', 'verified', 'administration', 'throttle:60,1'])
     ->prefix('/admin/catalogue/sites/{site}/publier')->whereUuid('site')

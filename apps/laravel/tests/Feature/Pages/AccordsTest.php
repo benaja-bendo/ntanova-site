@@ -18,7 +18,7 @@ use Spatie\Activitylog\Models\Activity;
 
 function exempleAccord(): array
 {
-    $site = Campus::factory()->publiee()->create(['label' => 'Centre', 'public_number' => 615932, 'public_slug' => 'les-palmiers', 'shifts' => ['matin']]);
+    $site = Campus::factory()->publiee()->enRelecture()->create(['label' => 'Centre', 'public_number' => 615932, 'public_slug' => 'les-palmiers', 'shifts' => ['matin']]);
     $direction = SchoolMembership::factory()->directeurDuSite($site)->create();
     $decideur = agentInterne('decideur');
     $publication = agentInterne('publication');
@@ -88,9 +88,9 @@ test('la confirmation de la fiche ne remplace ni l’accord ni la vérification,
 
 test('la délégation téléphonique vaut pour cette fonction, cette école et ce campus uniquement', function () {
     ['site' => $site,'direction' => $direction,'decideur' => $decideur,'publication' => $publication] = exempleAccord();
-    $homonyme = Campus::factory()->publiee()->create(['label' => $site->label]);
+    $homonyme = Campus::factory()->publiee()->enRelecture()->create(['label' => $site->label]);
     $homonyme->institution->update(['name' => $site->institution->name]);
-    $autre = Campus::factory()->publiee()->for($site->institution)->create();
+    $autre = Campus::factory()->publiee()->enRelecture()->for($site->institution)->create();
     $personne = User::factory()->create();
     $page = SchoolMembership::factory()->gestionnaire($site)->for($personne)->create();
     $fonction = SchoolFunction::factory()->create(['institution_id' => $site->institution_id, 'campus_id' => $site->id, 'permissions' => ['telephone.autoriser']]);

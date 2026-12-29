@@ -29,7 +29,7 @@ Route::middleware(['auth', 'verified', 'administration', 'throttle:90,1,admin-fo
     });
 
 Route::domain(config('espaces.hotes.ecole'))->middleware(['auth', 'verified', 'throttle:90,1,ecole-formations'])
-    ->prefix(AdressesEcole::prefixe().'/{numero}/ma-page/formations')->where(['numero' => '[1-9][0-9]{5}'])
+    ->prefix(AdressesEcole::prefixe().'/{numero}/page-publique/formations')->where(['numero' => '[1-9][0-9]{5}'])
     ->controller(FormationController::class)->group(function () use ($cible, $contraintes) {
         Route::get('/', 'site')->name('ecole.page.formations');
         Route::match(['get', 'post'], $cible, 'preparer')->whereUuid('formation')->where($contraintes)->name('ecole.page.formations.preparer');

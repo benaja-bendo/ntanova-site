@@ -90,7 +90,7 @@ class AccordController extends Controller
 
         return view('admin.accord-site', [
             'site' => $site, 'rubrique' => $rubrique, 'peutNoter' => $peutNoter,
-            'obstacle' => $obstacle !== null && $siteANommer !== null ? str_replace('« Ma page »', '« Ma page » du site « '.$siteANommer.' »', $obstacle) : $obstacle,
+            'obstacle' => $obstacle !== null && $siteANommer !== null ? str_replace('« Page publique »', '« Page publique » du site « '.$siteANommer.' »', $obstacle) : $obstacle,
             'aUnCompte' => $representation->aUnCompte($site),
             'siteANommer' => $siteANommer,
             'attente' => $attente,

@@ -3,7 +3,7 @@
 <x-mise-en-page titre="Plus" :mandat="$mandat">
     <x-contexte :mandat="$mandat"/>
     @if ($page || $accords->isNotEmpty())
-        <h2>Ma page</h2>
+        <h2>Page publique</h2>
         @if ($page && $plusieursSites)<p class="indication">{{ $page->displayName() }}. Les autres sites s’ouvrent depuis l’accueil.</p>@endif
         <div class="places">
             @if ($page)
@@ -43,7 +43,7 @@
     <div class="places">
         <x-ui.place :href="route('mon-compte.espaces')" nom="Mes espaces" detail="Changer d’école ou d’accès" icone="ecole"/>
         <x-ui.place :href="route('mon-compte')" nom="Mon compte" detail="Votre profil et votre connexion" icone="compte"/>
-        @if ($page)<x-ui.place :href="$page->adressePublique().'/'" nom="Voir la page publique" :detail="'nº '.$page->public_number" icone="oeil"/>@endif
+        @if ($page)<x-ui.place :href="$page->adressePublique().'/'" nom="Voir la page en ligne" :detail="'nº '.$page->public_number" icone="oeil"/>@endif
     </div>
     <x-ui.sortie/>
 </x-mise-en-page>

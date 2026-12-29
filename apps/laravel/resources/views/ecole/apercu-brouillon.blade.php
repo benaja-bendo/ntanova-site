@@ -15,7 +15,7 @@
             </p>
         @endif
         <p class="mb-0">
-            <x-ui.bouton href="{{ $retourMaPage }}">Revenir à Ma page</x-ui.bouton>
+            <x-ui.bouton href="{{ $retourMaPage }}">Revenir à la page publique</x-ui.bouton>
             @if ($estPubliee)
                 <x-ui.bouton href="{{ $site->adressePublique() }}/" second>Voir la page publique</x-ui.bouton>
             @endif

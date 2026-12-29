@@ -60,7 +60,7 @@ test('la direction voit d’abord ce qui bloque le plus ; le reste se lit dessou
         'refus' => ['Équipements sur place : votre demande n’a pas été acceptée', 'La photo est floue.', 'Revoir ma demande', '#formulaire-rubrique'],
         'question' => ['Une question attend votre réponse', 'Elle vous a été envoyée le', 'Lire et répondre', '/questions/'],
         'precision' => ['NTanova a une question sur « Admissions', 'Quelle année scolaire ?', 'Répondre à NTanova', '/admissions'],
-        'correction' => ['Une correction attend votre accord', 'Rien ne change sans votre accord.', 'Lire la correction et répondre', '/ma-page#a-confirmer'],
+        'correction' => ['Une correction attend votre accord', 'Rien ne change sans votre accord.', 'Lire la correction et répondre', '/page-publique#a-confirmer'],
     ];
     $passes = 0;
     foreach ($this->cas as $genre => $creer) {
@@ -89,7 +89,7 @@ test('une fois la réponse donnée, le geste suivant prend la place', function (
     $question->delete();
     expect(($this->texte)(($this->premier)($this->direction)))->toContain('Une question attend votre réponse');
     SchoolEnquiry::query()->update(['closed_at' => now()]);
-    expect(($this->texte)(($this->premier)($this->direction)))->toContain('Tout est à jour', 'Rien n’attend votre réponse', 'Gérer ma page');
+    expect(($this->texte)(($this->premier)($this->direction)))->toContain('Tout est à jour', 'Rien n’attend votre réponse', 'Gérer la page publique');
 });
 
 test('la personne qui ne tient que la page ne voit ni question, ni accord, ni geste de direction', function () {
@@ -150,7 +150,7 @@ test('une école à plusieurs lieux nomme le lieu avant chaque geste', function 
     $main = ($this->accueil)($toute);
     expect(($this->texte)($main->querySelector('.tete-ecole')))->toContain('École fictive du Fleuve', '2 lieux : Rive, Colline', 'Tout l’établissement')
         ->and(($this->texte)($main->querySelector('.geste-premier .geste-lieu')))->toBe('Colline')
-        ->and($main->querySelector('.geste-premier .action')->getAttribute('href'))->toContain('/700511/ma-page');
+        ->and($main->querySelector('.geste-premier .action')->getAttribute('href'))->toContain('/700511/page-publique');
     foreach ($main->querySelectorAll('[aria-labelledby=titre-ensuite] .choix, [data-manque]') as $ligne) {
         expect(($this->texte)($ligne))->toMatch('/Rive|Colline/');
     }

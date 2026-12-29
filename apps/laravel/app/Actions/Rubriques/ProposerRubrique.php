@@ -5,6 +5,7 @@ namespace App\Actions\Rubriques;
 use App\Actions\Ecoles\PrevenirEcole;
 use App\Actions\Ecoles\VerifierRepresentationSite;
 use App\Actions\Messages\AvancerRetrait;
+use App\Actions\Pages\NiveauDePage;
 use App\Enums\PermissionEcole;
 use App\Models\Campus;
 use App\Models\CampusMedia;
@@ -16,6 +17,7 @@ use App\Models\SchoolReport;
 use App\Models\SchoolReportPhoto;
 use App\Models\User;
 use App\Support\Enseignement;
+use App\Support\InterventionAdmin;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -48,12 +50,21 @@ final class ProposerRubrique
             return [$requete->findOrFail($siteId), null];
         }
 
+        if ($intervention = InterventionAdmin::parIdPour($acteur, $mandatId)) {
+            $requeteSite = Campus::query()->active()->where('institution_id', $intervention->institution_id)->with('institution');
+            if ($verrou) {
+                $requeteSite->lockForUpdate();
+            }
+
+            return [$requeteSite->findOrFail($siteId), InterventionAdmin::mandatVirtuel($intervention)];
+        }
+
         $requeteMandat = SchoolMembership::query()->disponibles($acteur)->with('fonction');
         if ($verrou) {
             $requeteMandat->sharedLock();
         }
         $mandat = $requeteMandat->findOrFail($mandatId);
-        $requeteSite = Campus::query()->publiques()->visiblesPar($acteur, $mandat, PermissionEcole::ProposerSite)->with('institution');
+        $requeteSite = Campus::query()->active()->visiblesPar($acteur, $mandat, PermissionEcole::ProposerSite)->with('institution');
         if ($verrou) {
             $requeteSite->lockForUpdate();
         }
@@ -69,6 +80,10 @@ final class ProposerRubrique
     /** Ce qui est commun à plusieurs sites revient à la direction de l'établissement, pas à celle d'un seul site. */
     public function peutCommun(User $acteur, Campus $site, SchoolMembership $mandat): bool
     {
+        if ($mandat->estIntervention()) {
+            return true;
+        }
+
         return Campus::query()->visiblesPar($acteur, $mandat, PermissionEcole::ProposerCommun)->whereKey($site->id)->exists()
             && ($mandat->campus_id === null || Campus::query()->active()
                 ->where('institution_id', $site->institution_id)->whereKeyNot($site->id)->doesntExist());
@@ -85,6 +100,11 @@ final class ProposerRubrique
         return DB::transaction(function () use ($acteur, $siteId, $rubrique, $mandatId, $champs, $fichier, $surPlace): CampusSectionProposal {
             $agent = User::query()->whereNotNull('email_verified_at')->sharedLock()->findOrFail($acteur->id);
             [$site, $mandat] = $this->site($agent, $siteId, $mandatId, true);
+            $estIntervention = $mandat !== null && $mandat->estIntervention();
+            $parEcole = $mandat !== null && ! $estIntervention;
+            if ($parEcole && ! $site->optionActive($rubrique)) {
+                throw ValidationException::withMessages(['rubrique' => 'Cette rubrique est actuellement désactivée par l’administration NTanova pour cette école.']);
+            }
             if ($rubrique === 'photos' && ($champs['kind'] ?? null) === 'logo') {
                 $this->verifierCommun($agent, $site, $mandat);
             }
@@ -97,11 +117,11 @@ final class ProposerRubrique
             }
 
             $evidence = $valide['evidence'];
-            if ($mandat === null) {
+            if ($mandat === null || $estIntervention) {
                 $provenance = array_filter([
-                    'source_origin' => is_string($champs['source_origin'] ?? null) && trim($champs['source_origin']) !== '' ? trim($champs['source_origin']) : null,
+                    'source_origin' => is_string($champs['source_origin'] ?? null) && trim($champs['source_origin']) !== '' ? trim($champs['source_origin']) : ($estIntervention ? 'intervention_admin' : null),
                     'source_label' => is_string($champs['source_label'] ?? null) && trim($champs['source_label']) !== '' ? mb_substr(trim($champs['source_label']), 0, 200) : null,
-                    'source_reference' => is_string($champs['source_reference'] ?? null) && trim($champs['source_reference']) !== '' ? mb_substr(trim($champs['source_reference']), 0, 400) : null,
+                    'source_reference' => is_string($champs['source_reference'] ?? null) && trim($champs['source_reference']) !== '' ? mb_substr(trim($champs['source_reference']), 0, 400) : ($estIntervention ? ($mandat->intervention->reason ?: 'Intervention NTanova') : null),
                     'source_date' => is_string($champs['source_date'] ?? null) && preg_match('/^\d{4}-\d{2}-\d{2}$/', trim($champs['source_date'])) ? trim($champs['source_date']) : null,
                     'motif' => is_string($champs['motif'] ?? null) && trim($champs['motif']) !== '' ? mb_substr(trim($champs['motif']), 0, 400) : null,
                 ], fn (mixed $v): bool => $v !== null);
@@ -114,11 +134,12 @@ final class ProposerRubrique
             if ($attente = DemandeEnAttente::contenu($ouvertes)) {
                 $valide['payload'] = DemandeEnAttente::reprendre($site, $rubrique, $valide['payload'], $champs, $surPlace, $attente);
             }
-            $item = $this->preparer($agent, $site, $mandat, $rubrique, 'enregistrer', $valide['target_key'], $valide['payload'], $evidence);
+            $direct = $estIntervention || ($parEcole && $site->peutPublierDirectement(false));
+            $item = $this->preparer($agent, $site, $mandat, $rubrique, 'enregistrer', $valide['target_key'], $valide['payload'], $evidence, direct: $direct);
             if ($attente && ! $item->assistee()) {
                 $item->evidence ??= $ouvertes->last()->evidence;
             }
-            if ($deja = $this->dejaEnAttente($item, $ouvertes)) {
+            if (! $direct && ($deja = $this->dejaEnAttente($item, $ouvertes))) {
                 return $deja;
             }
             // Une photo s'ajoute toujours, et la date d'une visite ne se lit pas dans la comparaison.
@@ -127,8 +148,12 @@ final class ProposerRubrique
                     ? 'Ces renseignements figurent déjà sur la page.' : DemandeEnAttente::renoncer($ouvertes->last(), $agent)]);
             }
             // Une photo, une référence ou une actualité dit déjà d'où elle vient dans ses propres champs.
-            if ($item->assistee() && $valide['evidence'] === null && mb_strlen($evidence['provenance']['source_reference'] ?? '') < 3) {
+            if (! $estIntervention && $item->assistee() && $valide['evidence'] === null && mb_strlen($evidence['provenance']['source_reference'] ?? '') < 3) {
                 throw ValidationException::withMessages(['source_reference' => 'Note d’où vient ce renseignement, par exemple « Appel de la directrice le 20 décembre ».']);
+            }
+
+            if ($direct) {
+                return $this->appliquerDirectement($item, $site, $agent, $estIntervention);
             }
 
             return $this->envoyer($item, $agent, $ouvertes);
@@ -239,13 +264,23 @@ final class ProposerRubrique
         return DB::transaction(function () use ($acteur, $siteId, $rubrique, $cible, $mandatId): CampusSectionProposal {
             $agent = User::query()->whereNotNull('email_verified_at')->sharedLock()->findOrFail($acteur->id);
             [$site, $mandat] = $this->site($agent, $siteId, $mandatId, true);
+            $estIntervention = $mandat !== null && $mandat->estIntervention();
+            $parEcole = $mandat !== null && ! $estIntervention;
+            if ($parEcole && ! $site->optionActive($rubrique)) {
+                throw ValidationException::withMessages(['rubrique' => 'Cette rubrique est actuellement désactivée par l’administration NTanova pour cette école.']);
+            }
             $valide = $this->contenu->validerRetrait($site, $rubrique, $cible);
             if ($valide['touche_commun'] ?? false) {
                 $this->verifierCommun($agent, $site, $mandat);
             }
 
+            $direct = $estIntervention || ($parEcole && $site->peutPublierDirectement(false));
             $ouvertes = $mandat === null ? DemandeEnAttente::ouvertes($site->id, $rubrique, true) : new Collection;
-            $item = $this->preparer($agent, $site, $mandat, $rubrique, 'retirer', $valide['target_key'], $valide['payload'], null);
+            $item = $this->preparer($agent, $site, $mandat, $rubrique, 'retirer', $valide['target_key'], $valide['payload'], null, direct: $direct);
+
+            if ($direct) {
+                return $this->appliquerDirectement($item, $site, $agent, $estIntervention);
+            }
 
             return $this->dejaEnAttente($item, $ouvertes) ?? $this->envoyer($item, $agent, $ouvertes);
         }, 3);
@@ -301,8 +336,11 @@ final class ProposerRubrique
         ?array $evidence,
         bool $urgent = false,
         ?string $motifUrgent = null,
+        bool $direct = false,
     ): CampusSectionProposal {
-        $fonction = $mandat?->school_function_id ? SchoolFunction::query()->sharedLock()->findOrFail($mandat->school_function_id) : null;
+        $estIntervention = $mandat !== null && $mandat->estIntervention();
+        $mandatReel = $estIntervention ? null : $mandat;
+        $fonction = $mandatReel?->school_function_id ? SchoolFunction::query()->sharedLock()->findOrFail($mandatReel->school_function_id) : null;
         $item = new CampusSectionProposal;
         $item->campus_id = $site->id;
         $item->institution_id = $site->institution_id;
@@ -312,18 +350,46 @@ final class ProposerRubrique
         $item->base_version = $site->page_version;
         $item->status = 'envoyee';
         $item->urgent = $urgent;
+        $item->direct_publication = $direct;
         $item->urgent_reason = $motifUrgent;
         $item->author_id = $agent->id;
-        $item->confirmed_by = $mandat ? $agent->id : null;
-        $item->membership_id = $mandat?->id;
-        $item->membership_revision = $mandat?->revision;
+        $item->confirmed_by = $mandatReel ? $agent->id : null;
+        $item->membership_id = $mandatReel?->id;
+        $item->membership_revision = $mandatReel?->revision;
         $item->function_revision = $fonction?->revision;
         $item->payload = $payload + [ElementRubrique::AVANT => $this->element->valeur($site, $rubrique, $operation, $cible, $payload)];
         $item->evidence = $evidence;
-        // Un retrait urgent n'attend personne : il masque aussitôt, et reste décidé par NTanova.
-        if ($mandat === null && ! $urgent && $this->representation->ecoleConfirme($site)) {
+        // Un retrait urgent ou une publication directe n'attend personne.
+        if ($mandat === null && ! $urgent && ! $direct && $this->representation->ecoleConfirme($site)) {
             $item->envoyerAEcole();
         }
+
+        return $item;
+    }
+
+    /** Applique immédiatement la modification sur la page publique tout en gardant la trace complète en base. */
+    private function appliquerDirectement(CampusSectionProposal $item, Campus $site, User $agent, bool $estIntervention): CampusSectionProposal
+    {
+        $item->id ??= (string) Str::uuid();
+        $niveaux = app(NiveauDePage::class);
+        $this->element->verrouillerCommun($item, $site);
+        $ouis = $niveaux->retenir($site, $this->element->estCommun($item));
+        $this->contenu->appliquer($item, $site, $agent);
+        $site->page_version++;
+        $site->save();
+        $niveaux->prolonger($ouis, $item->membership_id);
+
+        $instant = now();
+        $item->direct_publication = true;
+        $item->decided_by = $agent->id;
+        $item->decided_at = $instant;
+        $item->published_by = $agent->id;
+        $item->published_at = $instant;
+        $item->observed_at = $instant;
+        $item->status = 'constatee';
+        $item->save();
+        $this->element->noterPublication($item, $site);
+        $item->tracer($agent, $estIntervention ? 'publier_intervention' : 'publier_direct');
 
         return $item;
     }

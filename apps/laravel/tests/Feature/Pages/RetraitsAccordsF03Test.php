@@ -25,7 +25,7 @@ it('F03.1 : normalisation téléphone, urgence D3 masque toutes sources identiqu
     $publieur = agentInterne('publication');
 
     // Cas 1 (ETB-06) : numéro autorisé IDENTIQUE au numéro d'enseigne + un second site tiers utilisant le même standard
-    $siteMeme = Campus::factory()->publiee()->create([
+    $siteMeme = Campus::factory()->publiee()->enRelecture()->create([
         'public_number' => 730101,
         'public_slug' => 'etb06-meme',
         'city' => 'Pointe-Noire',
@@ -34,7 +34,7 @@ it('F03.1 : normalisation téléphone, urgence D3 masque toutes sources identiqu
         'signboard_phone' => '242061112233',
         'surveyed_at' => now()->subDays(5),
     ]);
-    $siteAutreEcole = Campus::factory()->publiee()->create([
+    $siteAutreEcole = Campus::factory()->publiee()->enRelecture()->create([
         'public_number' => 730102,
         'public_slug' => 'autre-ecole-standard',
         'city' => 'Pointe-Noire',
@@ -81,7 +81,7 @@ it('F03.1 : normalisation téléphone, urgence D3 masque toutes sources identiqu
         ->assertDontSeeText('particulier');
 
     // Cas 2 : numéros DIFFÉRENTS -> l'enseigne garde son numéro en base, mais il ne prend pas la place du numéro retiré
-    $siteDiff = Campus::factory()->publiee()->create([
+    $siteDiff = Campus::factory()->publiee()->enRelecture()->create([
         'public_number' => 730103,
         'public_slug' => 'etb06-diff',
         'city' => 'Pointe-Noire',
@@ -107,7 +107,7 @@ it('F03.1 : normalisation téléphone, urgence D3 masque toutes sources identiqu
     expect($siteDiff->fresh()->signboard_phone)->toBe('242065556677');
 
     // Cas 3 : enseigne seule (sans public_phone) -> urgence possible et masque immédiatement l'enseigne
-    $siteEnseigneSeule = Campus::factory()->publiee()->create([
+    $siteEnseigneSeule = Campus::factory()->publiee()->enRelecture()->create([
         'public_number' => 730104,
         'public_slug' => 'etb06-enseigne-seule',
         'city' => 'Pointe-Noire',
@@ -128,7 +128,7 @@ it('F03.1 : normalisation téléphone, urgence D3 masque toutes sources identiqu
         ->assertDontSee('242068889900', false);
 
     // Cas 4 (A3 conservé) : fin ORDINAIRE d'un accord (retrait normal) conserve l'enseigne avec sa provenance et sans WhatsApp
-    $siteA3 = Campus::factory()->publiee()->create([
+    $siteA3 = Campus::factory()->publiee()->enRelecture()->create([
         'public_number' => 730105,
         'public_slug' => 'etb06-a3-ordinaire',
         'city' => 'Pointe-Noire',
@@ -160,7 +160,7 @@ it('F03.1 : normalisation téléphone, urgence D3 masque toutes sources identiqu
 it('F03.2 : changer les conditions d’un tarif exige un nouvel accord et un accord expiré disparaît de la fiche et des filtres', function () {
     $decideur = agentInterne('decideur');
     $publieur = agentInterne('publication');
-    $site = Campus::factory()->publiee()->create([
+    $site = Campus::factory()->publiee()->enRelecture()->create([
         'public_number' => 730201,
         'public_slug' => 'etb06-frais',
         'city' => 'Pointe-Noire',
@@ -218,7 +218,7 @@ it('F03.2 : changer les conditions d’un tarif exige un nouvel accord et un acc
 it('F03.3 & F03.4 : deux urgences simultanées maintiennent le masquage, retrait photo masque toutes variantes et réouverture en brouillon ne rétablit aucun accord', function () {
     $decideur = agentInterne('decideur');
     $publieur = agentInterne('publication');
-    $site = Campus::factory()->publiee()->create([
+    $site = Campus::factory()->publiee()->enRelecture()->create([
         'public_number' => 730301,
         'public_slug' => 'etb06-medias',
         'city' => 'Pointe-Noire',

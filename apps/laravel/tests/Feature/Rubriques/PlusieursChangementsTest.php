@@ -20,7 +20,7 @@ use Illuminate\Testing\TestResponse;
 /** Plusieurs demandes d'une même école : seul un changement du même élément les oppose. */
 beforeEach(function () {
     $this->jour = ContenuRubrique::jour();
-    $this->site = Campus::factory()->publiee()->create(['public_slug' => 'centre', 'public_number' => 610050, 'city' => 'Pointe-Noire']);
+    $this->site = Campus::factory()->publiee()->enRelecture()->create(['public_slug' => 'centre', 'public_number' => 610050, 'city' => 'Pointe-Noire']);
     CampusCycle::factory()->for($this->site)->create();
     $groupe = fn (string $code, string $titre): array => ['code' => $code, 'title' => $titre, 'starts_on' => null, 'ends_on' => null,
         'slots' => [], 'checked_on' => $this->jour, 'full' => false];
@@ -179,7 +179,7 @@ test('le conflit suit la ligne, la photo ou le mot commun visés', function () {
     ($this->geste)($autreCouverture, 'approuver')->assertSessionHasErrors('conflit');
 
     // Le mot est commun aux sites : publié depuis l'un, il oppose la demande restée sur l'autre.
-    $annexe = Campus::factory()->publiee()->for($this->site->institution)->create(['public_slug' => 'annexe', 'public_number' => 610051]);
+    $annexe = Campus::factory()->publiee()->enRelecture()->for($this->site->institution)->create(['public_slug' => 'annexe', 'public_number' => 610051]);
     $direction = SchoolMembership::factory()->directeurEtablissement($this->site->institution)->create();
     $surAnnexe = ($this->mot)('Vu depuis l’annexe.', $direction, $annexe);
     ($this->mettreEnLigne)(($this->mot)('Vu depuis le centre.', $direction));

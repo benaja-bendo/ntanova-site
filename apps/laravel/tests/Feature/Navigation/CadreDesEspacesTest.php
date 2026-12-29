@@ -132,7 +132,7 @@ test('une direction a cinq entrées, qui s’ouvrent toutes, avec le nom de son 
     $doc = documentDuCadre($this->actingAs($directeur->user)->get(route('ecole.page.espace', 710201)));
     $menu = menuDuCadre($doc);
 
-    expect(array_keys($menu))->toBe(['Accueil', 'Ma page', 'Questions', 'Équipe', 'Plus'])
+    expect(array_keys($menu))->toBe(['Accueil', 'Page publique', 'Questions', 'Équipe', 'Plus'])
         ->and($menu['Accueil']['courant'])->toBe('page')
         ->and($doc->querySelector('nav.menu-local h2')->textContent)->toBe($site->institution->name);
     foreach ($menu as $libelle => $entree) {
@@ -150,7 +150,7 @@ test('une personne qui tient seulement la page ne voit ni les questions ni l’�
     $site = Campus::factory()->publiee()->create(['public_number' => 710202, 'public_slug' => 'les-pirogues']);
     $gestion = SchoolMembership::factory()->gestionnaire($site)->create();
     $menu = menuDuCadre(documentDuCadre($this->actingAs($gestion->user)->get(route('ecole.page.espace', 710202))));
-    expect(array_keys($menu))->toBe(['Accueil', 'Ma page', 'Plus']);
+    expect(array_keys($menu))->toBe(['Accueil', 'Page publique', 'Plus']);
 
     $plus = $this->get($menu['Plus']['url'])->assertOk();
     foreach (['Accès sur mesure', 'Inviter une personne', 'Difficultés', 'Confirmer la page'] as $absent) {
@@ -195,7 +195,7 @@ test('deux fonctions dans la même école : le menu garde la fonction choisie', 
     SchoolMembership::factory()->directeurDuSite($site)->for($compte)->create();
     $gestion = SchoolMembership::factory()->gestionnaire($site)->for($compte)->create();
     $menu = menuDuCadre(documentDuCadre($this->actingAs($compte)->get(route('ecole.page.espace', ['numero' => 710206, 'mandat' => $gestion->id]))));
-    expect(array_keys($menu))->toBe(['Accueil', 'Ma page', 'Plus']);
+    expect(array_keys($menu))->toBe(['Accueil', 'Page publique', 'Plus']);
     foreach ($menu as $entree) {
         expect($entree['url'])->toContain('mandat='.$gestion->id);
     }
@@ -329,7 +329,7 @@ test('toutes les pages des espaces sont à deux clics du menu, ou s’ouvrent de
     $manquantes = [];
     foreach (Route::getRoutes()->getRoutesByMethod()['GET'] as $route) {
         $nom = (string) $route->getName();
-        if (preg_match('~^(admin|mon-compte|mon-ecole)(/|$)~', $route->uri()) !== 1 || in_array($nom, ['dialogue.ecrire.ancien', ...$sansNumero], true)) {
+        if (preg_match('~^(admin|mon-compte|mon-ecole)(/|$)~', $route->uri()) !== 1 || in_array($nom, ['dialogue.ecrire.ancien', 'ecole.page.ancien-ma-page', ...$sansNumero], true)) {
             continue;
         }
         $liste = $depuisLaListe[$nom] ?? $nom;
@@ -354,8 +354,8 @@ test('un écran ouvert depuis un autre porte un seul chemin de retour, au-dessus
     $site = Campus::factory()->publiee()->create(['public_number' => 710212, 'public_slug' => 'colline']);
     $mandat = SchoolMembership::factory()->directeurDuSite($site)->create();
     $ecrans = [
-        [$mandat->user, route('ecole.page.rubrique', [710212, 'equipements']), 'Ma page'], [$mandat->user, route('ecole.page.formations', 710212), 'Ma page'],
-        [$mandat->user, route('ecole.page.historique', 710212), 'Ma page'], [$mandat->user, route('ecole.page.accords.index', [710212, 'rubrique' => 'telephone']), 'Ma page'],
+        [$mandat->user, route('ecole.page.rubrique', [710212, 'equipements']), 'Page publique'], [$mandat->user, route('ecole.page.formations', 710212), 'Page publique'],
+        [$mandat->user, route('ecole.page.historique', 710212), 'Page publique'], [$mandat->user, route('ecole.page.accords.index', [710212, 'rubrique' => 'telephone']), 'Page publique'],
         [$mandat->user, route('horaires.fiche', [$mandat, $site]), 'Mon espace école'],
     ];
     foreach (['admin.relais', 'admin.accords', 'admin.roles', 'admin.messages.index', 'admin.publication.index'] as $nom) {

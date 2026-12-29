@@ -14,6 +14,7 @@ use App\Models\Campus;
 use App\Models\Institution;
 use App\Models\SchoolMembership;
 use App\Support\AdressesEcole;
+use App\Support\InterventionAdmin;
 use App\Support\Navigation\MenuEcole;
 use Illuminate\Contracts\View\View;
 use Illuminate\Http\RedirectResponse;
@@ -55,6 +56,15 @@ class EspaceController extends Controller
 
     public function espace(Request $request, string $mandat, AccueilEcole $accueil): View|RedirectResponse
     {
+        if ($intervention = InterventionAdmin::parIdPour($request->user(), $mandat, $request)) {
+            $actif = InterventionAdmin::mandatVirtuel($intervention);
+            if (AdressesEcole::siteReference($actif) !== null) {
+                return redirect()->to(AdressesEcole::espace($actif));
+            }
+
+            return view('ecole.espace', $accueil->pour($request->user(), $actif));
+        }
+
         $actif = SchoolMembership::query()->disponibles($request->user())->with(['campus', 'institution', 'fonction'])->findOrFail($mandat);
         if (AdressesEcole::siteReference($actif) !== null) {
             return redirect()->to(AdressesEcole::espace($actif));
@@ -73,6 +83,15 @@ class EspaceController extends Controller
 
     public function plus(Request $request, string $mandat, PerimetreScolaire $perimetre): View|RedirectResponse
     {
+        if ($intervention = InterventionAdmin::parIdPour($request->user(), $mandat, $request)) {
+            $actif = InterventionAdmin::mandatVirtuel($intervention);
+            $site = AdressesEcole::siteReference($actif);
+
+            return $site !== null
+                ? redirect()->to(AdressesEcole::menu($actif, $site)['plus'])
+                : $this->vuePlus($request, $actif, $perimetre);
+        }
+
         $actif = SchoolMembership::query()->disponibles($request->user())->with(['campus', 'institution', 'fonction'])->findOrFail($mandat);
         $site = AdressesEcole::siteReference($actif);
 

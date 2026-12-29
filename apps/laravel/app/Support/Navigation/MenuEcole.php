@@ -30,19 +30,19 @@ final class MenuEcole
         $adresses = AdressesEcole::menu($mandat, $site);
         $lignes = [['accueil', 'Accueil', $adresses['espace'], 'accueil', ['ecole.page.espace', 'ecole.espace']]];
         if ($site !== null) {
-            $lignes[] = ['page', 'Ma page', self::aChoisir($request, $compte, $mandat) ? AdressesEcole::lieux($mandat, $site) : $adresses['page'], 'ecole', self::MA_PAGE];
+            $lignes[] = ['page', 'Page publique', self::aChoisir($request, $compte, $mandat) ? AdressesEcole::lieux($mandat, $site) : $adresses['page'], 'ecole', self::MA_PAGE];
         } elseif ($proposee = Campus::query()->visiblesPar($compte, $mandat, PermissionEcole::ProposerSite)->where('publication', Publication::Brouillon)
             ->whereIn('id', CampusPublicationProposal::query()->pourEcole()->select('campus_id'))->orderBy('label')->orderBy('id')->first()) {
             // Pas encore en ligne, mais déjà préparée : l'école la lit et répond au même endroit qu'ensuite.
-            $lignes[] = ['page', 'Ma page', AdressesEcole::maPage($proposee, $mandat), 'ecole', self::MA_PAGE];
+            $lignes[] = ['page', 'Page publique', AdressesEcole::maPage($proposee, $mandat), 'ecole', self::MA_PAGE];
         } elseif ($brouillon = Campus::query()->visiblesPar($compte, $mandat)->orderBy('label')->orderBy('id')->first()) {
             // Une école sans page en ligne, ou une fonction qui la lit sans la changer : ses horaires et leur suivi.
             $lignes[] = ['page', 'Horaires', route('horaires.fiche', [$mandat, $brouillon]), 'horloge', self::MA_PAGE];
         }
-        if (SchoolMembership::query()->autorise($compte, PermissionEcole::RepondreQuestions, $mandat)->exists()) {
+        if ($mandat->estIntervention() || SchoolMembership::query()->autorise($compte, PermissionEcole::RepondreQuestions, $mandat)->exists()) {
             $lignes[] = ['questions', 'Questions', $adresses['questions'], 'message', ['ecole.page.questions.*', 'ecole.dialogue.*']];
         }
-        if ($mandat->role === RoleEcole::Directeur) {
+        if ($mandat->estIntervention() || $mandat->role === RoleEcole::Directeur) {
             $lignes[] = ['equipe', 'Équipe', $adresses['equipe'], 'equipe', self::EQUIPE];
         }
         $lignes[] = ['plus', 'Plus', $adresses['plus'], 'menu', self::PLUS];
@@ -74,6 +74,9 @@ final class MenuEcole
     /** @return Collection<int, Campus> */
     private static function lieux(User $compte, SchoolMembership $mandat): Collection
     {
-        return Campus::query()->publiques()->visiblesPar($compte, $mandat, PermissionEcole::ProposerSite)->orderBy('public_number')->get();
+        return Campus::query()->visiblesPar($compte, $mandat, PermissionEcole::ProposerSite)
+            ->where(fn ($q) => $q->where('publication', Publication::Publiee)->whereNotNull('public_number')
+                ->orWhere(fn ($b) => $b->where('publication', Publication::Brouillon)->whereNotNull('public_number')))
+            ->orderBy('public_number')->get();
     }
 }

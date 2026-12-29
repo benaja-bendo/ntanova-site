@@ -18,6 +18,7 @@ use App\Models\Campus;
 use App\Models\PublicationAgreement;
 use App\Models\SchoolMembership;
 use App\Support\AdressesEcole;
+use App\Support\InterventionAdmin;
 use App\Support\TelephoneCongo;
 use Illuminate\Contracts\View\View;
 use Illuminate\Http\RedirectResponse;
@@ -161,13 +162,23 @@ class AccordController extends Controller
                 return redirect()->to(AdressesEcole::accords($lieu, $rubrique, $choix));
             }
         }
-        $accord->donner($request->user(), $choix->id, $lieu->id, $rubrique, $request->validated());
+        $item = $accord->donner($request->user(), $choix->id, $lieu->id, $rubrique, $request->validated());
         if ($rubrique === RubriquePublique::Frais) {
             $this->brouillon->oublier($lieu);
         }
 
+        $statut = $item->direct_publication
+            ? ($rubrique === RubriquePublique::Telephone
+                ? 'Numéro enregistré et visible tout de suite sur votre page publique.'
+                : 'Tarifs enregistrés et visibles tout de suite sur votre page publique.')
+            : DesaccordOuvert::apresEnvoi($lieu, 'C’est envoyé. NTanova vérifie, puis met votre page à jour.');
+
+        if ($request->post('retour_hub')) {
+            return redirect()->to(AdressesEcole::maPage($lieu, $choix))->with('status', $statut);
+        }
+
         return redirect()->to(AdressesEcole::accords($lieu, $rubrique, $choix))
-            ->with('status', DesaccordOuvert::apresEnvoi($lieu, 'C’est envoyé. NTanova vérifie, puis met votre page à jour.'));
+            ->with('status', $statut);
     }
 
     /** L'école fait sien un accord que NTanova avait noté pour elle. */
@@ -204,7 +215,7 @@ class AccordController extends Controller
             ! $retire => $this->dejaRetire($rubrique, $id, $enseigne, $anciennes),
             $rendu => 'C’est retiré. Vos prix sont toujours là : corrigez-les, puis envoyez-les de nouveau.',
             $enLigne?->id !== $id => 'C’est retiré. Cet envoi n’était pas en ligne : rien n’a quitté votre page.',
-            $enseigne !== null && TelephoneCongo::memesNumeros($enseigne, $enLigne->payload['numero']) => 'Accord retiré. Ce numéro reste sur votre page, comme numéro de l’enseigne. Pour l’ôter aussi, demandez son retrait urgent depuis « Ma page ».',
+            $enseigne !== null && TelephoneCongo::memesNumeros($enseigne, $enLigne->payload['numero']) => 'Accord retiré. Ce numéro reste sur votre page, comme numéro de l’enseigne. Pour l’ôter aussi, demandez son retrait urgent depuis « Page publique ».',
             $enseigne !== null => 'Retiré. Ce numéro n’est plus sur votre page, qui reste en ligne. Elle montre maintenant le numéro de l’enseigne : '.$rubrique->affichage('+'.$enseigne).'.',
             default => $this->parti($rubrique, count($enLigne->lignes())),
         });
@@ -298,6 +309,13 @@ class AccordController extends Controller
             );
 
             return [$lieu, $choix, false];
+        }
+
+        if ($intervention = InterventionAdmin::parIdPour($request->user(), (string) $request->route('mandat'), $request)) {
+            $choix = InterventionAdmin::mandatVirtuel($intervention);
+            $lieu = Campus::query()->active()->where('institution_id', $intervention->institution_id)->findOrFail((string) $request->route('site'));
+
+            return [$lieu, $choix, true];
         }
 
         $choix = SchoolMembership::query()->disponibles($request->user())->findOrFail((string) $request->route('mandat'));

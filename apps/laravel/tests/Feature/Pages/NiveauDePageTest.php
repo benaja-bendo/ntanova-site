@@ -37,7 +37,7 @@ beforeEach(function () {
     $this->travelTo(now('Africa/Brazzaville')->setDate(2026, 12, 24)->setTime(10, 0));
     Notification::fake();
     $this->jour = ContenuRubrique::jour();
-    $this->site = Campus::factory()->for(Institution::factory()->create(['name' => 'Les Manguiers fictifs']))->publiee()->create([
+    $this->site = Campus::factory()->for(Institution::factory()->create(['name' => 'Les Manguiers fictifs']))->publiee()->enRelecture()->create([
         'public_slug' => 'les-manguiers', 'public_number' => 700406, 'city' => 'Ouesso', 'origin' => 'administration',
         'latitude' => 1.61, 'longitude' => 16.05, 'position_source' => 'carte_en_ligne',
     ]);
@@ -408,7 +408,7 @@ test('une confirmation d’avant ce calcul n’accorde aucun niveau', function (
 });
 
 test('un changement commun suit tous les sites quand il vient de l’école, et les fait tous redescendre sinon', function () {
-    $voisin = Campus::factory()->for($this->site->institution)->publiee()->create(['public_slug' => 'manguiers-rive', 'public_number' => 700407, 'label' => 'Rive', 'origin' => 'administration']);
+    $voisin = Campus::factory()->for($this->site->institution)->publiee()->enRelecture()->create(['public_slug' => 'manguiers-rive', 'public_number' => 700407, 'label' => 'Rive', 'origin' => 'administration']);
     $this->mandat = SchoolMembership::factory()->directeurEtablissement($this->site->institution)->create();
     ($this->confirmer)();
     PageConfirmation::factory()->create(['campus_id' => $voisin->id, 'membership_id' => $this->mandat->id, 'fingerprint' => app(EmpreinteDePage::class)->pour([$voisin->id])[$voisin->id]]);
@@ -443,7 +443,7 @@ test('la liste et la carte ne lisent pas la base une fois par école', function 
         return count(DB::getQueryLog());
     };
     $ajouter = function (int $numero): void {
-        $site = Campus::factory()->publiee()->create(['public_slug' => 'ecole-'.$numero, 'public_number' => $numero, 'city' => 'Ouesso', 'latitude' => 1.6, 'longitude' => 16.0]);
+        $site = Campus::factory()->publiee()->enRelecture()->create(['public_slug' => 'ecole-'.$numero, 'public_number' => $numero, 'city' => 'Ouesso', 'latitude' => 1.6, 'longitude' => 16.0]);
         $empreinte = app(EmpreinteDePage::class)->pour([$site->id])[$site->id];
         PageConfirmation::factory()->create(['campus_id' => $site->id, 'fingerprint' => $empreinte]);
     };

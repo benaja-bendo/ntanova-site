@@ -263,18 +263,25 @@ class SchoolInvitation extends Model
     protected function managedBy(Builder $query, User $user, ?SchoolMembership $actif = null): void
     {
         $query->whereIn($this->qualifyColumn('role'), [RoleEcole::GestionnaireDePage, RoleEcole::Personnel])
-            ->whereHas('institution', fn (Builder $etablissement) => $etablissement->withoutTrashed())
-            ->whereExists(
-                SchoolMembership::query()
-                    ->open()
-                    ->where('user_id', $user->getKey())
-                    ->where('role', RoleEcole::Directeur->value)
-                    ->when($actif, fn ($query) => $query->whereKey($actif->id))
-                    ->whereColumn('school_memberships.institution_id', $query->qualifyColumn('institution_id'))
-                    ->where(function (Builder $mandat) use ($query): void {
-                        $mandat->whereNull('school_memberships.campus_id')
-                            ->orWhereColumn('school_memberships.campus_id', $query->qualifyColumn('campus_id'));
-                    })
-            );
+            ->whereHas('institution', fn (Builder $etablissement) => $etablissement->withoutTrashed());
+
+        if ($actif?->estIntervention()) {
+            $query->where($this->qualifyColumn('institution_id'), $actif->institution_id);
+
+            return;
+        }
+
+        $query->whereExists(
+            SchoolMembership::query()
+                ->open()
+                ->where('user_id', $user->getKey())
+                ->where('role', RoleEcole::Directeur->value)
+                ->when($actif, fn ($query) => $query->whereKey($actif->id))
+                ->whereColumn('school_memberships.institution_id', $query->qualifyColumn('institution_id'))
+                ->where(function (Builder $mandat) use ($query): void {
+                    $mandat->whereNull('school_memberships.campus_id')
+                        ->orWhereColumn('school_memberships.campus_id', $query->qualifyColumn('campus_id'));
+                })
+        );
     }
 }

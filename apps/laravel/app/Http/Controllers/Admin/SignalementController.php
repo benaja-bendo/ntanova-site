@@ -126,8 +126,8 @@ class SignalementController extends Controller
             default => null,
         };
         $fait = match ($request->validated('geste')) {
-            'creer' => 'École créée en brouillon : rien ne paraît encore.',
-            'ajouter' => 'Lieu ajouté en brouillon : rien ne paraît encore.',
+            'creer' => 'École créée et mise en ligne (nº '.$item->campus?->public_number.').',
+            'ajouter' => 'Lieu ajouté et mis en ligne (nº '.$item->campus?->public_number.').',
             'rattacher' => 'Relevé rattaché à « '.$item->campus?->institution?->name.' ».',
             'preciser' => 'Question envoyée.',
             'refuser' => 'Refus enregistré.',

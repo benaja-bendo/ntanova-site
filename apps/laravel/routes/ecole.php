@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\Admin\InterventionController;
 use App\Http\Controllers\Ecole\EspaceController;
 use App\Http\Controllers\Ecole\HorairesController;
 use App\Http\Controllers\Ecole\InvitationController as InvitationEcoleController;
@@ -20,6 +21,10 @@ Route::middleware(['auth', 'verified'])->controller(EspaceController::class)->gr
     Route::get(AdressesEcole::prefixe().'/{numero}/plus', 'plusSite')->where('numero', '[1-9][0-9]{5}')->name('ecole.page.plus');
     Route::get('/mon-ecole/mandats/{mandat}/plus', 'plus')->whereUuid('mandat')->name('ecole.plus');
 });
+
+Route::middleware(['auth', 'verified', 'throttle:60,1'])
+    ->post(AdressesEcole::prefixe().'/intervention/quitter', [InterventionController::class, 'quitter'])
+    ->name('ecole.intervention.quitter');
 
 Route::middleware(['auth', 'verified', ChoisirMandat::class])
     ->prefix(AdressesEcole::prefixe().'/{numero}/invitations')->where(['numero' => '[1-9][0-9]{5}'])

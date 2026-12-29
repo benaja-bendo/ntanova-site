@@ -8,6 +8,7 @@
     $formations = 'Formations et groupes de cours';
     $haut = $mandat ? ['adresse' => $retour, 'libelle' => $formations] : Place::retour($retour, $formations);
     $titre = $manque ? 'Préparer une question' : ProgramProposal::OPERATIONS[$operation];
+    $modeDirect = $mandat !== null && $site->peutPublierDirectement($mandat->estIntervention());
 @endphp
 <x-mise-en-page :mandat="$mandat" :titre="$titre" :ecole="$mandat ? $site->institution : null" :retour="$haut">
     @if ($mandat)<x-contexte :mandat="$mandat" :site="$site"/>@endif
@@ -32,14 +33,18 @@
                     'apres' => $operation === 'ajouter_groupe' ? collect($apercu['contenu']['apres']['sessions'])->last() : $trouver($apercu['contenu']['apres'])]] : [];
             @endphp
             @include('formations.resume',['contenu'=>$vise + $apercu['contenu']])
-            <p>{{ $mandat ? 'NTanova vérifiera cette demande. Elle ne modifie pas encore la page publique.' : 'NTanova relira cette proposition. Elle ne modifie pas encore la page publique.' }}</p>
+            <p>{{ match (true) {
+                $modeDirect => 'Cette modification sera publiée immédiatement sur la page publique.',
+                (bool) $mandat => 'NTanova vérifiera cette demande. Elle ne modifie pas encore la page publique.',
+                default => 'NTanova relira cette proposition. Elle ne modifie pas encore la page publique.',
+            } }}</p>
             <form method="post" action="{{ $action }}">
                 @csrf
                 <input type="hidden" name="preuve" value="{{ $apercu['preuve'] }}">
                 <x-ui.confirmation name="accord">
                     {{ $mandat ? 'Je confirme ces renseignements pour cette page.' : 'L’établissement a autorisé cette modification de sa page.' }}
                 </x-ui.confirmation>
-                <button name="geste" value="envoyer">{{ $mandat ? 'Envoyer pour vérification' : 'Envoyer en relecture' }}</button>
+                <button name="geste" value="envoyer">{{ $modeDirect ? 'Enregistrer et publier' : ($mandat ? 'Envoyer pour vérification' : 'Envoyer en relecture') }}</button>
             </form>
         </x-ui.bloc>
         {{-- Relire d'abord : le formulaire attend, replié, avec tout ce qui a été écrit. --}}

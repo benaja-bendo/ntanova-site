@@ -45,13 +45,13 @@ function enTete(HTMLDocument $page): string
     return (string) preg_replace('/\s+/u', ' ', $page->querySelector('main .tete-dossier')->textContent);
 }
 
-/** @return list<string> Les boutons pleins de la page, hors gestes repliés : il n'en faut jamais deux. */
+/** @return list<string> Les boutons pleins de la zone de décision, hors en-tête, dialogues et gestes repliés. */
 function boutonsPleins(HTMLDocument $page): array
 {
     $pleins = [];
     foreach ($page->querySelectorAll('main a.action, main button') as $bouton) {
         $second = $bouton->classList->contains('secondaire') || in_array($bouton->getAttribute('value'), ['refuser', 'retirer'], true);
-        if (! $second && $bouton->closest('details') === null) {
+        if (! $second && $bouton->closest('details') === null && $bouton->closest('.tete-dossier') === null && $bouton->closest('dialog') === null) {
             $pleins[] = trim($bouton->textContent);
         }
     }
@@ -125,10 +125,10 @@ test('l’en-tête dit où en est la page et si l’école a un compte', functio
 
     $brouillon = Campus::factory()->brouillon()->create(['city' => 'Dolisie']);
     expect(enTete($page = dossier($agent, $brouillon)))->toContain('Page pas encore en ligne')->toContain('Dolisie')
-        ->and(texteDe($page))->not->toContain('Voir la page publique');
+        ->and(texteDe($page))->not->toContain('Voir la page en ligne');
 
     $site->forceFill(['publication' => 'retiree', 'retired_at' => now()])->save();
-    expect(enTete($page = dossier($agent, $site)))->toContain('Page retirée')->and(texteDe($page))->not->toContain('Voir la page publique');
+    expect(enTete($page = dossier($agent, $site)))->toContain('Page retirée')->and(texteDe($page))->not->toContain('Voir la page en ligne');
 });
 
 test('un seul bouton plein, et il change avec l’état de l’école', function () {
@@ -606,7 +606,8 @@ test('page pas en ligne et école avec un compte : l’école devra confirmer, e
     expect(boutonsPleins($page))->toBe(['Préparer la première publication'])
         ->and(texteDe($page))->toContain('La page n’est pas en ligne. Prépare-la, puis envoie-la à l’école : elle doit la confirmer avant qu’elle paraisse.')
         ->not->toContain('autre personne de NTanova')->not->toContain('c’est à elle de confirmer')->not->toContain('Voir qui dirige l’école')->not->toContain('Rien ne s’ajoute')
-        ->and($page->querySelectorAll('[data-rubrique] a')->length)->toBeGreaterThan(5);
+        ->and($page->querySelectorAll('[data-rubrique] a')->length)->toBe(0)
+        ->and(texteDe($page))->toContain('Intervenir en support');
 
     // Les écrans ouverts depuis le dossier disent la même chose.
     $suite = pageLue(ouvrirEnInterne($agent, $page->querySelector('main [data-principal] a')->getAttribute('href')));

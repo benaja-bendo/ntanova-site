@@ -1,0 +1,1218 @@
+/*
+ * Design unifié pour « Gestion de la page publique », le bandeau d'intervention admin
+ * et le pilotage haut niveau du dossier d'école.
+ * Aligne les espaces connectés sur la charte récente de l'accueil (vitrine.css) :
+ * Fraunces + Nunito Sans, papier chaud #fbf6eb, blanc chaud #fffefa, vert profond #074739, or #ffbf3f.
+ */
+@font-face {
+    font-family: Fraunces;
+    font-weight: 100 900;
+    font-display: swap;
+    src: url('/build/assets/fraunces.woff2') format('woff2');
+}
+
+@property --pp-fade-start {
+    syntax: '<length>';
+    inherits: false;
+    initial-value: 0px;
+}
+@property --pp-fade-end {
+    syntax: '<length>';
+    inherits: false;
+    initial-value: 0px;
+}
+
+@layer components {
+    /* Harmonie des jetons de l'espace connecté avec la vitrine récente */
+    .app {
+        --pp-titre: Fraunces, var(--police-titre), Georgia, serif;
+        --pp-papier: #fbf6eb;
+        --pp-surface: #fffefa;
+        --pp-sauge: #edf3e9;
+        --pp-trait: #d3d9cd;
+        --pp-encre: #112f29;
+        --pp-doux: #3e5a50;
+        --pp-marque: #074739;
+        --pp-marque-survol: #09634b;
+        --pp-or: #e79c08;
+        --pp-or-clair: #fcf1d6;
+        --pp-survol: #af3918;
+        --pp-focus: #ca510e;
+        background: var(--pp-papier);
+        color: var(--pp-encre);
+    }
+    .app h1, .app h2, .app h3 {
+        font-family: var(--pp-titre);
+        letter-spacing: -.025em;
+    }
+    .app main > :is(.pp-hero, .pp-workspace, .pp-onglets-barre, .admin-options-carte) {
+        max-width: none;
+    }
+
+    /* -----------------------------------------------------------------------
+     * 1. Bandeau persistant d'intervention administrateur (deux modes distincts)
+     * ----------------------------------------------------------------------- */
+    .bandeau-intervention {
+        position: sticky;
+        top: 0;
+        z-index: 25;
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: .65rem 1.25rem;
+        padding: .7rem 1.5rem;
+        border-bottom: 2px solid var(--pp-or);
+        background: #073f33;
+        color: #fbf6eb;
+        font-size: .94rem;
+    }
+    .bandeau-intervention.mode-support {
+        background: var(--pp-or-clair);
+        color: var(--pp-encre);
+        border-bottom-color: var(--pp-or);
+    }
+    .bandeau-intervention-corps {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: .35rem .75rem;
+        min-width: 0;
+        flex: 1 1 20rem;
+    }
+    .bandeau-intervention-badge {
+        display: inline-flex;
+        align-items: center;
+        gap: .35rem;
+        padding: .2rem .65rem;
+        border-radius: 999px;
+        font-weight: 700;
+        font-size: .8125rem;
+        letter-spacing: .01em;
+        background: #ffbf3f;
+        color: #112f29;
+        white-space: nowrap;
+    }
+    .bandeau-intervention.mode-support .bandeau-intervention-badge {
+        background: #af3918;
+        color: #fffefa;
+    }
+    .bandeau-intervention-texte {
+        margin: 0;
+        line-height: 1.35;
+    }
+    .bandeau-intervention-meta {
+        font-size: .84rem;
+        opacity: .85;
+        white-space: nowrap;
+    }
+    .bandeau-intervention-actions {
+        display: flex;
+        align-items: center;
+        gap: .5rem;
+        flex: none;
+    }
+    .bandeau-intervention-actions form {
+        margin: 0;
+    }
+    .bandeau-intervention-quitter {
+        display: inline-flex;
+        align-items: center;
+        gap: .4rem;
+        margin: 0;
+        min-height: 2.5rem;
+        padding: .35rem .95rem;
+        border-radius: .6rem;
+        font-size: .9rem;
+        font-weight: 700;
+        background: #fffefa;
+        color: #074739;
+        border: 1px solid transparent;
+    }
+    .bandeau-intervention.mode-support .bandeau-intervention-quitter {
+        background: #074739;
+        color: #fffefa;
+    }
+    @media (hover: hover) {
+        .bandeau-intervention-quitter:hover {
+            background: #ffbf3f;
+            color: #112f29;
+        }
+        .bandeau-intervention.mode-support .bandeau-intervention-quitter:hover {
+            background: #09634b;
+            color: #fffefa;
+        }
+    }
+
+    /* -----------------------------------------------------------------------
+     * 2. Gestion de la page publique — En-tête visuel (inspiration Facebook / LinkedIn)
+     * ----------------------------------------------------------------------- */
+    .pp-workspace {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr);
+        gap: 1.35rem;
+        margin-top: .25rem;
+    }
+    .pp-workspace > *,
+    [data-pp-tabs],
+    [role="tabpanel"],
+    .pp-col,
+    .pp-grille,
+    .pp-carte,
+    .pp-carte-titre-bloc > div {
+        min-width: 0;
+    }
+    .pp-hero {
+        background: var(--pp-surface);
+        border: 1px solid var(--pp-trait);
+        border-radius: 1.25rem;
+        overflow: hidden;
+        box-shadow: 0 2px 14px rgb(17 47 41 / 5%);
+    }
+    .pp-couverture {
+        position: relative;
+        height: clamp(9.5rem, 22vw, 15.5rem);
+        background:
+            radial-gradient(circle at 85% 22%, rgb(255 191 63 / 24%), transparent 42%),
+            radial-gradient(circle at 12% 88%, rgb(237 243 233 / 16%), transparent 48%),
+            linear-gradient(125deg, #073f33 0%, #0b5d4a 58%, #156d55 100%);
+        overflow: hidden;
+    }
+    .pp-couverture img {
+        display: block;
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
+    }
+    .pp-couverture-vide {
+        position: absolute;
+        inset: 0;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        padding: 1.25rem 1.25rem 4.25rem;
+        text-align: center;
+        color: rgb(251 246 235 / 90%);
+        pointer-events: none;
+    }
+    .pp-couverture-vide span {
+        font-size: .95rem;
+        line-height: 1.4;
+        max-width: 38ch;
+    }
+    .pp-couverture-btn {
+        position: absolute;
+        right: 1rem;
+        bottom: 1rem;
+        z-index: 2;
+        display: inline-flex;
+        align-items: center;
+        gap: .45rem;
+        margin: 0;
+        min-height: 2.6rem;
+        padding: .4rem .95rem;
+        border-radius: .7rem;
+        border: 1px solid rgb(17 47 41 / 12%);
+        background: rgb(255 254 250 / 94%);
+        color: var(--pp-encre);
+        font-size: .9rem;
+        font-weight: 700;
+        box-shadow: 0 2px 10px rgb(17 47 41 / 18%);
+        backdrop-filter: blur(6px);
+    }
+    .pp-couverture-btn svg {
+        width: 1.05rem;
+        height: 1.05rem;
+        color: var(--pp-marque);
+    }
+    @media (hover: hover) {
+        .pp-couverture-btn:hover {
+            background: #fffefa;
+            color: var(--pp-marque);
+            border-color: var(--pp-marque);
+        }
+    }
+
+    .pp-hero-corps {
+        padding: 0 1.5rem 1.35rem;
+    }
+    .pp-hero-ligne {
+        display: grid;
+        grid-template-columns: auto minmax(14rem, 1fr) auto;
+        gap: .85rem 1.25rem;
+        align-items: start;
+    }
+    .pp-logo-bloc {
+        position: relative;
+        align-self: start;
+        margin-top: -3.25rem;
+        z-index: 3;
+        width: 6.25rem;
+        height: 6.25rem;
+        flex: none;
+    }
+    .pp-logo-cadre {
+        width: 100%;
+        height: 100%;
+        border-radius: 1.15rem;
+        border: 4px solid var(--pp-surface);
+        background: var(--pp-surface);
+        box-shadow: 0 4px 16px rgb(17 47 41 / 12%);
+        overflow: hidden;
+        display: grid;
+        place-items: center;
+    }
+    .pp-logo-cadre img {
+        width: 100%;
+        height: 100%;
+        object-fit: contain;
+        padding: .35rem;
+        background: #fff;
+    }
+    .pp-logo-initiales {
+        width: 100%;
+        height: 100%;
+        display: grid;
+        place-items: center;
+        font: 700 2rem/1 var(--pp-titre);
+        letter-spacing: -.03em;
+    }
+    .app .pp-logo-btn {
+        position: absolute;
+        right: -.35rem;
+        bottom: -.35rem;
+        display: grid;
+        place-items: center;
+        width: 2.25rem;
+        height: 2.25rem;
+        min-height: 0;
+        margin: 0;
+        padding: 0;
+        border-radius: 50%;
+        background: var(--pp-marque);
+        color: #fffefa;
+        border: 2.5px solid var(--pp-surface);
+        box-shadow: 0 2px 6px rgb(17 47 41 / 22%);
+    }
+    .app .pp-logo-btn svg {
+        width: .95rem;
+        height: .95rem;
+    }
+    @media (hover: hover) {
+        .app .pp-logo-btn:hover {
+            background: var(--pp-marque-survol);
+        }
+    }
+
+    .pp-identite {
+        min-width: 0;
+        padding-top: .75rem;
+    }
+    .pp-sur-titre {
+        display: inline-flex;
+        align-items: center;
+        gap: .4rem;
+        margin: 0 0 .2rem;
+        font-size: .84rem;
+        font-weight: 700;
+        text-transform: uppercase;
+        letter-spacing: .04em;
+        color: var(--pp-doux);
+    }
+    .pp-identite h1 {
+        margin: 0;
+        font-size: clamp(1.5rem, 2.3vw, 2.05rem);
+        line-height: 1.14;
+        color: var(--pp-encre);
+        overflow-wrap: break-word;
+    }
+    .pp-meta {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: .35rem .65rem;
+        margin: .45rem 0 0;
+        font-size: .94rem;
+        color: var(--pp-doux);
+    }
+    .pp-pill {
+        display: inline-flex;
+        align-items: center;
+        gap: .35rem;
+        padding: .22rem .68rem;
+        border-radius: 999px;
+        font-size: .82rem;
+        font-weight: 700;
+        line-height: 1.3;
+        white-space: nowrap;
+        flex: none;
+    }
+    .pp-pill svg {
+        width: .9rem;
+        height: .9rem;
+    }
+    .pp-pill-direct {
+        background: var(--pp-sauge);
+        color: var(--pp-marque);
+    }
+    .pp-pill-relecture {
+        background: var(--pp-or-clair);
+        color: #7c4a00;
+    }
+    .pp-pill-neutre {
+        background: #f1eee4;
+        color: var(--pp-doux);
+    }
+    .pp-pill-alerte {
+        background: var(--rouge-pale);
+        color: var(--rouge-texte);
+    }
+
+    .pp-hero-actions {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: .5rem;
+        padding-top: .75rem;
+    }
+    .pp-btn {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: .45rem;
+        min-height: 2.75rem;
+        padding: .45rem 1.05rem;
+        border-radius: .68rem;
+        font: 700 .94rem/1.25 var(--police-interface);
+        text-decoration: none;
+        cursor: pointer;
+        margin: 0;
+        border: 1px solid transparent;
+        background: var(--pp-marque);
+        color: #fffefa;
+        white-space: nowrap;
+    }
+    .pp-btn svg {
+        width: 1.05rem;
+        height: 1.05rem;
+    }
+    .pp-btn-second {
+        background: var(--pp-surface);
+        color: var(--pp-marque);
+        border-color: #b7c6bd;
+    }
+    .pp-btn-discret {
+        background: var(--pp-papier);
+        color: var(--pp-encre);
+        border-color: var(--pp-trait);
+    }
+    .pp-btn-danger {
+        background: var(--pp-surface);
+        color: var(--erreur);
+        border-color: currentColor;
+    }
+    .pp-btn-icone {
+        min-width: 2.75rem;
+        padding-inline: .65rem;
+    }
+    @media (hover: hover) {
+        .pp-btn:hover { background: var(--pp-marque-survol); color: #fffefa; }
+        .pp-btn-second:hover { background: var(--pp-sauge); color: var(--pp-marque); border-color: var(--pp-marque); }
+        .pp-btn-discret:hover { background: var(--pp-sauge); color: var(--pp-marque); border-color: var(--pp-marque); }
+        .pp-btn-danger:hover { background: var(--rouge-pale); color: var(--erreur); }
+    }
+
+    /* Barre de complétude façon LinkedIn Page */
+    .pp-completude {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: .5rem 1.15rem;
+        margin-top: 1.15rem;
+        padding-top: 1rem;
+        border-top: 1px solid var(--pp-trait);
+    }
+    .pp-jauge-bloc {
+        flex: 1 1 16rem;
+        display: grid;
+        gap: .35rem;
+    }
+    .pp-jauge-tete {
+        display: flex;
+        justify-content: space-between;
+        align-items: baseline;
+        gap: .5rem;
+        font-size: .88rem;
+        color: var(--pp-doux);
+    }
+    .pp-jauge-tete strong {
+        color: var(--pp-encre);
+        font-variant-numeric: tabular-nums;
+    }
+    .pp-jauge-piste {
+        height: .5rem;
+        border-radius: 999px;
+        background: #ebe7dc;
+        overflow: hidden;
+    }
+    .pp-jauge-rempli {
+        height: 100%;
+        border-radius: 999px;
+        background: linear-gradient(90deg, var(--pp-marque), #168663);
+        transition: width .3s ease;
+    }
+
+    /* Menu popover d'actions secondaires (Modern Web Guidance Popover + Anchor Positioning) */
+    [popovertarget="pp-menu-plus"] {
+        anchor-name: --pp-menu-plus-btn;
+    }
+    .pp-menu-popover {
+        position: fixed;
+        inset: auto;
+        margin: 0;
+        padding: .4rem;
+        min-width: 15.5rem;
+        max-width: calc(100vw - 1.5rem);
+        border: 1px solid var(--pp-trait);
+        border-radius: .9rem;
+        background: var(--pp-surface);
+        color: var(--pp-encre);
+        box-shadow: 0 12px 32px rgb(17 47 41 / 16%);
+    }
+    @supports (position-anchor: --pp-menu-plus-btn) {
+        #pp-menu-plus {
+            position-anchor: --pp-menu-plus-btn;
+            top: calc(anchor(bottom) + .45rem);
+            right: anchor(right);
+            position-try-fallbacks: flip-block, flip-inline;
+        }
+    }
+    .pp-menu-popover:is(:popover-open, .\:popover-open) {
+        display: grid;
+        gap: .15rem;
+    }
+    .pp-menu-popover a,
+    .pp-menu-popover button {
+        display: flex;
+        align-items: center;
+        gap: .6rem;
+        width: 100%;
+        min-height: 2.6rem;
+        margin: 0;
+        padding: .45rem .75rem;
+        border: 0;
+        border-radius: .55rem;
+        background: transparent;
+        color: var(--pp-encre);
+        font-size: .92rem;
+        font-weight: 600;
+        text-decoration: none;
+        text-align: left;
+    }
+    .pp-menu-popover svg {
+        width: 1.05rem;
+        height: 1.05rem;
+        color: var(--pp-marque);
+        flex: none;
+    }
+    .pp-menu-popover .pp-menu-danger {
+        color: var(--erreur);
+    }
+    .pp-menu-popover .pp-menu-danger svg {
+        color: var(--erreur);
+    }
+    @media (hover: hover) {
+        .pp-menu-popover :is(a, button):hover {
+            background: var(--pp-sauge);
+            color: var(--pp-marque);
+        }
+        .pp-menu-popover .pp-menu-danger:hover {
+            background: var(--rouge-pale);
+            color: var(--erreur);
+        }
+    }
+
+    /* -----------------------------------------------------------------------
+     * 3. Barre d'onglets horizontale sticky (Modern Web Guidance `tabs`)
+     * ----------------------------------------------------------------------- */
+    .pp-onglets-barre {
+        position: sticky;
+        top: 0;
+        z-index: 10;
+        max-width: 100%;
+        overflow: hidden;
+        background: var(--pp-surface);
+        border: 1px solid var(--pp-trait);
+        border-radius: 1rem;
+        padding-inline: .45rem;
+        box-shadow: 0 2px 10px rgb(17 47 41 / 4%);
+    }
+    .bandeau-intervention ~ main .pp-onglets-barre {
+        top: 3.75rem;
+    }
+    .pp-tablist {
+        display: flex;
+        gap: .15rem;
+        overflow-x: auto;
+        scrollbar-width: none;
+        scroll-snap-type: inline proximity;
+        scroll-padding-inline: 2.5rem;
+        --pp-fade-size: 2rem;
+    }
+    .pp-tablist::-webkit-scrollbar { display: none; }
+    @supports (animation-timeline: scroll(self inline)) {
+        .pp-tablist {
+            mask:
+                linear-gradient(black, black) no-clip subtract,
+                linear-gradient(to right, black, transparent) 0 0 / var(--pp-fade-start) 100% no-repeat no-clip,
+                linear-gradient(to right, transparent, black) 100% 0 / var(--pp-fade-end) 100% no-repeat no-clip;
+            animation: pp-fade-s linear both, pp-fade-e linear both;
+            animation-timeline: scroll(self inline);
+            animation-range: 0 var(--pp-fade-size), calc(100% - var(--pp-fade-size)) 100%;
+        }
+        @keyframes pp-fade-s { to { --pp-fade-start: var(--pp-fade-size); } }
+        @keyframes pp-fade-e { from { --pp-fade-end: var(--pp-fade-size); } }
+    }
+    .pp-tab {
+        position: relative;
+        flex: none;
+        display: inline-flex;
+        align-items: center;
+        gap: .38rem;
+        min-height: 3.15rem;
+        margin: 0;
+        padding: .5rem .72rem;
+        border: 0;
+        border-radius: 0;
+        background: transparent;
+        color: var(--pp-doux);
+        font: 700 .895rem/1.2 var(--police-interface);
+        white-space: nowrap;
+        scroll-snap-align: start;
+        cursor: pointer;
+    }
+    .pp-tab svg {
+        width: 1.05rem;
+        height: 1.05rem;
+        flex: none;
+    }
+    .pp-tab[aria-selected="true"] {
+        color: var(--pp-marque);
+        background: transparent;
+    }
+    /* Indicateur non-couleur uniquement : trait bas en border (WCAG 1.4.1 & forced colors) */
+    .pp-tab[aria-selected="true"]::after {
+        content: '';
+        position: absolute;
+        inset: auto .5rem 0;
+        border-block-end: 3px solid var(--pp-or);
+    }
+    .pp-tab-compteur {
+        display: inline-grid;
+        place-items: center;
+        min-width: 1.35rem;
+        height: 1.35rem;
+        padding-inline: .35rem;
+        border-radius: 999px;
+        background: var(--pp-papier);
+        color: var(--pp-doux);
+        font-size: .78rem;
+        font-variant-numeric: tabular-nums;
+    }
+    .pp-tab[aria-selected="true"] .pp-tab-compteur {
+        background: var(--pp-sauge);
+        color: var(--pp-marque);
+    }
+    @media (hover: hover) {
+        .pp-tab:hover {
+            background: transparent;
+            color: var(--pp-marque);
+        }
+    }
+
+    /* Panneaux d'onglets : jamais de padding/bord sur le conteneur hidden=until-found */
+    [role="tabpanel"][hidden="until-found"] {
+        content-visibility: hidden;
+    }
+    [role="tabpanel"][hidden]:not([hidden="until-found"]) {
+        display: none;
+    }
+
+    /* -----------------------------------------------------------------------
+     * 4. Cartes de rubriques (style LinkedIn / Facebook Page Manager)
+     * ----------------------------------------------------------------------- */
+    .pp-grille {
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(min(100%, 21.5rem), 1fr));
+        gap: 1.15rem;
+        align-items: start;
+    }
+    .pp-grille-large {
+        display: grid;
+        grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr);
+        gap: 1.25rem;
+        align-items: start;
+    }
+    .pp-col {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr);
+        gap: 1.15rem;
+        min-width: 0;
+    }
+    .pp-carte {
+        background: var(--pp-surface);
+        border: 1px solid var(--pp-trait);
+        border-radius: 1.1rem;
+        padding: 1.2rem;
+        display: grid;
+        grid-template-columns: minmax(0, 1fr);
+        gap: .75rem;
+        transition: border-color .15s ease, box-shadow .15s ease;
+    }
+    .pp-carte.est-vide {
+        border-style: dashed;
+        background: color-mix(in srgb, var(--pp-surface) 72%, var(--pp-papier));
+    }
+    .pp-carte.est-desactivee {
+        opacity: .74;
+        background: #f3f1ea;
+    }
+    @media (hover: hover) {
+        .pp-carte:not(.est-desactivee):hover {
+            border-color: #9cb2a6;
+            box-shadow: 0 4px 16px rgb(17 47 41 / 6%);
+        }
+    }
+    .pp-carte-tete {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: flex-start;
+        justify-content: space-between;
+        gap: .65rem .75rem;
+    }
+    .pp-carte-titre-bloc {
+        display: flex;
+        align-items: center;
+        gap: .7rem;
+        flex: 1 1 12.5rem;
+        min-width: 0;
+    }
+    .pp-carte-icone {
+        display: grid;
+        place-items: center;
+        flex: none;
+        width: 2.45rem;
+        height: 2.45rem;
+        border-radius: .7rem;
+        background: var(--pp-sauge);
+        color: var(--pp-marque);
+    }
+    .pp-carte.est-vide .pp-carte-icone {
+        background: var(--pp-or-clair);
+        color: #8a5a00;
+    }
+    .pp-carte-icone svg {
+        width: 1.15rem;
+        height: 1.15rem;
+    }
+    .pp-carte-tete h2,
+    .pp-carte-tete h3 {
+        margin: 0;
+        font-size: 1.125rem;
+        line-height: 1.25;
+        color: var(--pp-encre);
+    }
+    .pp-carte-actions {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: .35rem;
+        flex: none;
+    }
+    .app .pp-btn-edition {
+        display: inline-flex;
+        align-items: center;
+        gap: .35rem;
+        min-height: 2.4rem;
+        margin: 0;
+        padding: .3rem .75rem;
+        border-radius: .55rem;
+        border: 1px solid var(--pp-trait);
+        background: var(--pp-surface);
+        color: var(--pp-marque);
+        font: 700 .875rem/1.2 var(--police-interface);
+        text-decoration: none;
+        cursor: pointer;
+    }
+    .pp-btn-edition svg {
+        width: .95rem;
+        height: .95rem;
+    }
+    @media (hover: hover) {
+        .pp-btn-edition:hover {
+            background: var(--pp-sauge);
+            border-color: var(--pp-marque);
+            color: var(--pp-marque);
+        }
+    }
+    .pp-carte-valeur {
+        margin: 0;
+        color: var(--pp-encre);
+        font-size: .97rem;
+        line-height: 1.48;
+        overflow-wrap: anywhere;
+    }
+    .pp-carte-vide-texte {
+        margin: 0;
+        color: var(--pp-doux);
+        font-size: .93rem;
+        line-height: 1.45;
+    }
+    .pp-carte-pied {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: .4rem .75rem;
+        padding-top: .55rem;
+        border-top: 1px solid #eceae2;
+        font-size: .84rem;
+        color: var(--pp-doux);
+    }
+
+    /* -----------------------------------------------------------------------
+     * 5. Modales natives `<dialog>` (Modern Web Guidance `dialog`)
+     * ----------------------------------------------------------------------- */
+    .pp-dialog {
+        margin: auto;
+        width: min(36rem, calc(100vw - 1.5rem));
+        max-height: min(90dvh, 46rem);
+        padding: 0;
+        border: 1px solid var(--pp-trait);
+        border-radius: 1.2rem;
+        background: var(--pp-surface);
+        color: var(--pp-encre);
+        box-shadow: 0 24px 60px rgb(17 47 41 / 28%);
+        overflow: hidden;
+    }
+    .pp-dialog[open] {
+        display: flex;
+        flex-direction: column;
+    }
+    .pp-dialog > form {
+        display: flex;
+        flex-direction: column;
+        flex: 1 1 auto;
+        min-height: 0;
+        max-height: inherit;
+    }
+    /* MANDATORY Modern Web Guidance : bloquer la propagation du scroll sans toucher à body */
+    .pp-dialog:modal {
+        overscroll-behavior: contain;
+    }
+    .pp-dialog::backdrop {
+        background: rgb(17 47 41 / 52%);
+        backdrop-filter: blur(3px);
+        overflow: hidden;
+        overscroll-behavior: contain;
+    }
+    @media (prefers-reduced-motion: no-preference) {
+        .pp-dialog[open] {
+            transition: opacity .18s ease, transform .18s ease, display .18s allow-discrete, overlay .18s allow-discrete;
+        }
+        @starting-style {
+            .pp-dialog[open] {
+                opacity: 0;
+                transform: translateY(10px) scale(.98);
+            }
+        }
+    }
+    .pp-dialog-tete {
+        display: flex;
+        flex: none;
+        align-items: center;
+        justify-content: space-between;
+        gap: 1rem;
+        padding: 1.05rem 1.35rem;
+        background: var(--pp-papier);
+        border-bottom: 1px solid var(--pp-trait);
+    }
+    .pp-dialog-tete h1 {
+        margin: 0;
+        font: 700 1.3rem/1.2 var(--pp-titre);
+        color: var(--pp-encre);
+    }
+    .app .pp-dialog-fermer {
+        display: grid;
+        place-items: center;
+        flex: none;
+        width: 2.5rem;
+        height: 2.5rem;
+        min-height: 0;
+        margin: 0;
+        padding: 0;
+        border-radius: 50%;
+        border: 1px solid var(--pp-trait);
+        background: var(--pp-surface);
+        color: var(--pp-encre);
+    }
+    .pp-dialog-corps {
+        flex: 1 1 auto;
+        min-height: 0;
+        padding: 1.2rem 1.35rem;
+        overflow-y: auto;
+        display: grid;
+        align-content: start;
+        gap: .85rem;
+    }
+    .pp-dialog-corps p { margin: 0; }
+    .pp-dialog-corps label { margin-top: .2rem; }
+    .pp-dialog-corps select {
+        display: inline-block;
+        inline-size: 100%;
+        appearance: none;
+        -webkit-appearance: none;
+        padding-right: 2.5rem;
+        overflow-wrap: normal;
+        white-space: nowrap;
+        text-overflow: ellipsis;
+        line-height: 1.35;
+        background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='none' stroke='%23112f29' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m5 7.5 5 5 5-5'/%3E%3C/svg%3E");
+        background-repeat: no-repeat;
+        background-position: right .8rem center;
+        background-size: 1.05rem;
+    }
+    .pp-dialog-corps select::picker-icon {
+        display: none;
+    }
+    .pp-dialog-pied {
+        display: flex;
+        flex: none;
+        flex-wrap: wrap;
+        justify-content: flex-end;
+        gap: .65rem;
+        padding: .9rem 1.35rem;
+        background: var(--pp-papier);
+        border-top: 1px solid var(--pp-trait);
+    }
+    .pp-dialog-pied button { margin: 0; }
+
+    /* Dropzone image moderne avec prévisualisation live */
+    .pp-dropzone {
+        position: relative;
+        display: grid;
+        place-items: center;
+        gap: .5rem;
+        min-height: 10.5rem;
+        padding: 1.25rem;
+        border: 2px dashed #9cb2a6;
+        border-radius: .95rem;
+        background: var(--pp-papier);
+        text-align: center;
+        cursor: pointer;
+        transition: border-color .15s ease, background-color .15s ease;
+    }
+    .pp-dropzone.est-survolee {
+        border-color: var(--pp-marque);
+        background: var(--pp-sauge);
+    }
+    .pp-dropzone input[type="file"] {
+        position: absolute;
+        inset: 0;
+        opacity: 0;
+        cursor: pointer;
+        min-height: 0;
+        padding: 0;
+        border: 0;
+    }
+    .pp-dropzone-apercu {
+        display: none;
+        max-height: 12rem;
+        max-width: 100%;
+        border-radius: .7rem;
+        object-fit: contain;
+        box-shadow: 0 2px 10px rgb(17 47 41 / 12%);
+    }
+    .pp-dropzone.a-apercu .pp-dropzone-apercu {
+        display: block;
+    }
+    .pp-dropzone-meta {
+        font-size: .88rem;
+        color: var(--pp-doux);
+    }
+
+    /* -----------------------------------------------------------------------
+     * 6. Pilotage haut niveau Admin — Panneau Droits & Options (Switch controls)
+     * ----------------------------------------------------------------------- */
+    .tete-dossier {
+        display: grid;
+        grid-template-columns: auto minmax(0, 1fr) auto;
+        gap: 1rem 1.35rem;
+        align-items: center;
+        padding: 1.25rem 1.5rem;
+        margin-bottom: 1.35rem;
+        background: var(--pp-surface);
+        border: 1px solid var(--pp-trait);
+        border-radius: 1.2rem;
+        box-shadow: 0 2px 12px rgb(17 47 41 / 4%);
+    }
+    .admin-hero-actions {
+        display: flex;
+        flex-wrap: wrap;
+        gap: .5rem;
+        justify-content: flex-end;
+    }
+    .admin-options-carte {
+        background: var(--pp-surface);
+        border: 1px solid var(--pp-trait);
+        border-radius: 1.15rem;
+        padding: 1.3rem 1.4rem;
+        margin-bottom: 1.5rem;
+        display: grid;
+        gap: 1rem;
+    }
+    .admin-options-tete {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: .5rem 1rem;
+    }
+    .admin-options-tete h2 {
+        margin: 0;
+        font-size: 1.25rem;
+        display: flex;
+        align-items: center;
+        gap: .5rem;
+    }
+    .admin-mode-choix {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr));
+        gap: .75rem;
+    }
+    .admin-mode-radio {
+        display: grid;
+        grid-template-columns: auto minmax(0, 1fr);
+        gap: .2rem .75rem;
+        align-items: start;
+        position: static;
+        margin: 0;
+        padding: .85rem 1rem;
+        border: 1.5px solid var(--pp-trait);
+        border-radius: .85rem;
+        background: var(--pp-papier);
+        cursor: pointer;
+        font-weight: 400;
+    }
+    .admin-mode-radio:has(:checked) {
+        border-color: var(--pp-marque);
+        background: var(--pp-sauge);
+    }
+    .admin-mode-radio input {
+        position: static;
+        margin-top: .2rem;
+    }
+    .admin-mode-radio strong {
+        display: block;
+        color: var(--pp-encre);
+    }
+    .admin-mode-radio span {
+        display: block;
+        font-size: .87rem;
+        color: var(--pp-doux);
+        line-height: 1.35;
+    }
+
+    .admin-switches-grille {
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(min(100%, 17.5rem), 1fr));
+        gap: .55rem .85rem;
+    }
+    .admin-switch-ligne {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: .85rem;
+        margin: 0;
+        padding: .65rem .85rem;
+        border: 1px solid #e4e6dc;
+        border-radius: .75rem;
+        background: var(--pp-surface);
+        cursor: pointer;
+        font-weight: 400;
+        min-height: 3.35rem;
+    }
+    .admin-switch-ligne:has(input:not(:checked)) {
+        background: #f5f3ec;
+        opacity: .8;
+    }
+    .admin-switch-texte {
+        min-width: 0;
+    }
+    .admin-switch-texte strong {
+        display: block;
+        font-size: .93rem;
+        color: var(--pp-encre);
+    }
+    .admin-switch-texte span {
+        display: block;
+        font-size: .81rem;
+        color: var(--pp-doux);
+        line-height: 1.3;
+    }
+
+    /* Native HTML switch + fallback accessible stylé pour Chrome/Firefox (Modern Web Guidance `switch`) */
+    input[type="checkbox"][switch] {
+        position: static;
+        width: auto;
+        height: auto;
+        accent-color: var(--pp-marque);
+        margin: 0;
+        flex: none;
+        cursor: pointer;
+    }
+    input[type="checkbox"][switch]:focus-visible {
+        outline: 3px solid var(--pp-focus);
+        outline-offset: 3px;
+    }
+    input[type="checkbox"][switch][data-switch-custom] {
+        appearance: none;
+        -webkit-appearance: none;
+        position: relative;
+        width: 2.75rem;
+        height: 1.55rem;
+        border-radius: 999px;
+        background: #c5ccc3;
+        border: 1px solid #9ea79d;
+        transition: background-color .18s ease, border-color .18s ease;
+    }
+    input[type="checkbox"][switch][data-switch-custom]::after {
+        content: '';
+        position: absolute;
+        top: 2px;
+        left: 2px;
+        width: calc(1.55rem - 6px);
+        height: calc(1.55rem - 6px);
+        border-radius: 50%;
+        background: #fffefa;
+        box-shadow: 0 1px 3px rgb(17 47 41 / 25%);
+        transition: transform .18s ease;
+    }
+    input[type="checkbox"][switch][data-switch-custom]:checked {
+        background: var(--pp-marque);
+        border-color: var(--pp-marque);
+    }
+    input[type="checkbox"][switch][data-switch-custom]:checked::after {
+        transform: translateX(1.2rem);
+    }
+
+    /* Synthèse lecture seule de la page publique dans le dossier admin */
+    .admin-synthese-groupe {
+        display: grid;
+        gap: .35rem;
+    }
+    .admin-synthese-ligne {
+        display: flex;
+        align-items: baseline;
+        justify-content: space-between;
+        gap: .75rem;
+        padding-block: .5rem;
+        border-bottom: 1px solid #eceae2;
+        font-size: .93rem;
+    }
+    .admin-synthese-ligne:last-child {
+        border-bottom: 0;
+    }
+    .admin-synthese-ligne strong {
+        color: var(--pp-encre);
+        flex: 0 0 auto;
+    }
+    .admin-synthese-ligne span {
+        color: var(--pp-doux);
+        text-align: right;
+        overflow-wrap: anywhere;
+    }
+
+    /* Responsive tablette / ordinateur moyen */
+    @media (max-width: 74.99rem) {
+        .pp-hero-ligne {
+            grid-template-columns: auto minmax(0, 1fr);
+        }
+        .pp-hero-actions {
+            grid-column: 1 / -1;
+            padding-top: .25rem;
+        }
+    }
+
+    /* Responsive mobile */
+    @media (max-width: 63.99rem) {
+        .pp-couverture {
+            height: clamp(9.5rem, 28vw, 12.5rem);
+        }
+        .pp-couverture-vide {
+            align-items: flex-start;
+            padding: 1.1rem 1rem 4rem;
+        }
+        .pp-couverture-vide span {
+            font-size: .88rem;
+        }
+        .pp-couverture-btn {
+            right: .75rem;
+            bottom: .75rem;
+            padding: .35rem .8rem;
+            font-size: .85rem;
+        }
+        .pp-hero-corps { padding: 0 1rem 1.15rem; }
+        .pp-hero-ligne {
+            grid-template-columns: auto minmax(0, 1fr);
+            gap: .65rem .9rem;
+            align-items: start;
+        }
+        .pp-logo-bloc {
+            width: 5rem;
+            height: 5rem;
+            margin-top: -2.4rem;
+        }
+        .pp-logo-initiales {
+            font-size: 1.55rem;
+        }
+        .app .pp-logo-btn {
+            width: 2rem;
+            height: 2rem;
+            min-height: 0;
+            right: -.4rem;
+            bottom: -.4rem;
+        }
+        .app .pp-logo-btn svg {
+            width: .85rem;
+            height: .85rem;
+        }
+        .pp-identite {
+            padding-top: .45rem;
+        }
+        .pp-carte {
+            padding: 1rem;
+        }
+        .pp-hero-actions {
+            grid-column: 1 / -1;
+            padding-top: .25rem;
+        }
+        .pp-grille-large {
+            grid-template-columns: 1fr;
+        }
+        .tete-dossier {
+            grid-template-columns: auto minmax(0, 1fr);
+            padding: 1rem;
+        }
+        .admin-hero-actions {
+            grid-column: 1 / -1;
+            justify-content: flex-start;
+        }
+        .bandeau-intervention {
+            padding: .65rem 1rem;
+        }
+        .bandeau-intervention ~ main .pp-onglets-barre {
+            top: 0;
+        }
+    }
+}

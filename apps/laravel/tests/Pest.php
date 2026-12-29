@@ -259,7 +259,7 @@ function pagesPrivees(): array
     ];
     // Un fichier n'est pas une page, un lien de courrier renvoie ailleurs ; l'application du relais a sa propre vérification. Une relecture naît d'un geste.
     $sansPage = ['admin.relire', 'promoteur.relire', 'mon-compte.adresse.confirmer', 'admin.paie.index', 'admin.signalements.photo', 'admin.catalogue.photo', 'admin.catalogue.photo.cachee', 'admin.rubriques.apercu', 'ecole.page.rubrique.apercu', 'ecole.rubriques.apercu',
-        'ecole.page.proposee.photo', 'ecole.ma-page.proposee.photo', 'relais'];
+        'ecole.page.proposee.photo', 'ecole.ma-page.proposee.photo', 'ecole.page.ancien-ma-page', 'relais'];
 
     $liste = [];
     $pages = collect(Route::getRoutes()->getRoutesByMethod()['GET'])

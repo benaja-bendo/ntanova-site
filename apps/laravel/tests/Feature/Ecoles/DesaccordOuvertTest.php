@@ -18,6 +18,7 @@ use App\Actions\Pilotage\RubriquesDuDossier;
 use App\Actions\Rubriques\ProposerRubrique;
 use App\Actions\Rubriques\PublierRubrique;
 use App\Actions\Rubriques\SuivreRubrique;
+use App\Enums\ModePublication;
 use App\Enums\RubriquePublique;
 use App\Models\Campus;
 use App\Models\CampusCycle;
@@ -534,7 +535,7 @@ test('avant chaque envoi, l’école lit que sa demande attendra, sans le mot d�
 
 test('après avoir donné un numéro ou des prix, l’école lit que sa demande attend, et non que sa page se met à jour', function (RubriquePublique $rubrique, array $champs) {
     foreach ([false, true] as $desaccord) {
-        $site = ecoleATraiter();
+        $site = ecoleATraiter(['publication_mode' => ModePublication::Relecture]);
         $mandat = SchoolMembership::factory()->directeurDuSite($site)->create();
         if ($desaccord) {
             desaccordSur($site);
@@ -549,7 +550,7 @@ test('après avoir donné un numéro ou des prix, l’école lit que sa demande 
 ]);
 
 test('avant d’envoyer des prix, premiers ou nouveaux, l’école ne lit plus qu’ils vont paraître', function (bool $enLigne, string $promesse, string $attente) {
-    $site = ecoleATraiter();
+    $site = ecoleATraiter(['publication_mode' => ModePublication::Relecture]);
     $mandat = SchoolMembership::factory()->directeurDuSite($site)->create();
     $tarif = ['cycle' => 'primaire', 'classe' => 'CM2', 'annee' => '2026-2027', 'mode' => 'exact', 'montant' => 15000, 'periode' => 'mois'];
     $accord = $enLigne ? accordATraiter('constate', ['campus_id' => $site->id, 'membership_id' => $mandat->id, 'author_id' => $mandat->user_id, 'verified_by' => $agent = User::factory()->create()->id, 'verified_at' => now(),

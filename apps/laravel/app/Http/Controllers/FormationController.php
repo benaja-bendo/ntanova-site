@@ -99,6 +99,7 @@ final class FormationController extends Controller
                 RetourATraiter::naitre($request, 'formations.'.$item->id);
 
                 return redirect($retour)->with('status', match (true) {
+                    $item->direct_publication => 'Formation enregistrée et visible tout de suite sur la page publique.',
                     $mandat !== null => 'Demande envoyée pour vérification. La page publique reste inchangée pour le moment.',
                     $item->assistee() => ProgramProposal::ENVOYEE,
                     default => 'Proposition envoyée en relecture. La page publique reste inchangée pour le moment.',

@@ -2,6 +2,8 @@
 
 namespace App\Models;
 
+use App\Actions\Gouvernance\DesaccordOuvert;
+use App\Enums\ModePublication;
 use App\Enums\PermissionEcole;
 use App\Enums\Publication;
 use App\Enums\RoleEcole;
@@ -34,6 +36,8 @@ use Illuminate\Support\Carbon;
  * @property bool $show_openings_public
  * @property bool $show_class_sizes_public
  * @property Publication $publication
+ * @property ModePublication $publication_mode
+ * @property array<string,bool>|null $page_options
  * @property Carbon|null $located_at
  * @property Carbon|null $surveyed_at
  * @property Carbon|null $retired_at
@@ -50,7 +54,22 @@ class Campus extends Model
     /** Ce qu'une lecture partielle doit rapporter pour que displayName() dise vrai. */
     public const COLONNES_DU_NOM = 'id,institution_id,label,city,district,neighbourhood,public_number';
 
-    protected $attributes = ['private_status' => 'ouvert', 'shifts' => '[]', 'page_version' => 0];
+    /** Fonctionnalités de la page publique pilotables depuis l'administration (actives par défaut). */
+    public const OPTIONS_PAGE = [
+        'photos' => ['titre' => 'Photos et logo', 'detail' => 'Couverture, logo et galerie de l’établissement'],
+        'formations' => ['titre' => 'Formations et groupes', 'detail' => 'Catalogue des cours, classes et séances'],
+        'frais' => ['titre' => 'Frais de scolarité', 'detail' => 'Grille tarifaire et frais d’inscription'],
+        'telephone' => ['titre' => 'Téléphone public', 'detail' => 'Numéro affiché sur la page publique'],
+        'actualites' => ['titre' => 'Actualités', 'detail' => 'Annonces, rentrées et événements'],
+        'places_effectifs' => ['titre' => 'Places et effectifs', 'detail' => 'Places disponibles et effectifs par classe'],
+        'admissions' => ['titre' => 'Admissions', 'detail' => 'Dossiers, dates et conditions d’inscription'],
+        'equipements' => ['titre' => 'Équipements sur place', 'detail' => 'Eau, clôture, cantine, informatique…'],
+        'agrements' => ['titre' => 'Références administratives', 'detail' => 'Agréments et autorisations'],
+        'mot_direction' => ['titre' => 'Mot de la direction', 'detail' => 'Texte de présentation de la direction'],
+        'questions' => ['titre' => 'Questions des familles', 'detail' => 'Messagerie directe depuis la page publique'],
+    ];
+
+    protected $attributes = ['private_status' => 'ouvert', 'shifts' => '[]', 'page_version' => 0, 'publication_mode' => 'direct'];
 
     /**
      * Get the attributes that should be cast.
@@ -74,6 +93,8 @@ class Campus extends Model
             'located_at' => 'datetime',
             'surveyed_at' => 'datetime',
             'publication' => Publication::class,
+            'publication_mode' => ModePublication::class,
+            'page_options' => 'array',
             'retired_at' => 'datetime',
             'provenance_notes' => 'encrypted:array',
         ];
@@ -185,6 +206,47 @@ class Campus extends Model
         return route('annuaire.fiche', [$this->public_slug, $this->public_number]);
     }
 
+    public function estPublicationDirecte(): bool
+    {
+        return ($this->publication_mode ?? ModePublication::Direct) === ModePublication::Direct;
+    }
+
+    /** Une école en désaccord ouvert attend la résolution avant toute publication automatique ; une intervention admin garde tous les droits. */
+    public function peutPublierDirectement(bool $estIntervention = false): bool
+    {
+        if ($estIntervention) {
+            return true;
+        }
+
+        return $this->estPublicationDirecte() && ! DesaccordOuvert::sur($this);
+    }
+
+    public function optionActive(string $cle): bool
+    {
+        if (! array_key_exists($cle, self::OPTIONS_PAGE)) {
+            return true;
+        }
+
+        return (bool) (($this->page_options ?? [])[$cle] ?? true);
+    }
+
+    /** @return array<string, bool> */
+    public function optionsPage(): array
+    {
+        $options = [];
+        foreach (array_keys(self::OPTIONS_PAGE) as $cle) {
+            $options[$cle] = $this->optionActive($cle);
+        }
+
+        return $options;
+    }
+
+    /** @return list<string> */
+    public function optionsDesactivees(): array
+    {
+        return array_keys(array_filter($this->optionsPage(), fn (bool $active): bool => ! $active));
+    }
+
     /**
      * Les sites que ce compte peut voir (comme CampusPolicy::view) : sites actifs d'un établissement
      * non supprimé, couverts par un mandat actif de site, ou de direction de tout l'établissement.
@@ -195,16 +257,23 @@ class Campus extends Model
     #[Scope]
     protected function visiblesPar(Builder $query, User $user, ?SchoolMembership $mandat = null, PermissionEcole $geste = PermissionEcole::ConsulterPage): void
     {
-        $query->when(str_starts_with($geste->value, 'dossier.'), fn ($q) => $q->ouvert(), fn ($q) => $q->active())
-            ->whereExists(
-                SchoolMembership::query()
-                    ->autorise($user, $geste, $mandat)
-                    ->whereColumn('school_memberships.institution_id', $query->qualifyColumn('institution_id'))
-                    ->where(function (Builder $mandat) use ($query): void {
-                        $mandat->whereColumn('school_memberships.campus_id', $query->qualifyColumn('id'))
-                            ->orWhereNull('school_memberships.campus_id');
-                    })
-            );
+        $query->when(str_starts_with($geste->value, 'dossier.'), fn ($q) => $q->ouvert(), fn ($q) => $q->active());
+
+        if ($mandat?->estIntervention()) {
+            $query->where($this->qualifyColumn('institution_id'), $mandat->institution_id);
+
+            return;
+        }
+
+        $query->whereExists(
+            SchoolMembership::query()
+                ->autorise($user, $geste, $mandat)
+                ->whereColumn('school_memberships.institution_id', $query->qualifyColumn('institution_id'))
+                ->where(function (Builder $mandat) use ($query): void {
+                    $mandat->whereColumn('school_memberships.campus_id', $query->qualifyColumn('id'))
+                        ->orWhereNull('school_memberships.campus_id');
+                })
+        );
     }
 
     /**

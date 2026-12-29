@@ -22,14 +22,16 @@
     // Sans compte d'école, le fondateur prépare puis publie lui-même : ses boutons le disent.
     $seul = $peutPublierFondateur && $sansRepresentation && in_array($rubrique, PublierBrouillon::RUBRIQUES_ADMISSIBLES, true);
     $publieSeul = $enLigne && $seul;
+    $modeDirect = $mandat !== null && $site->peutPublierDirectement($mandat->estIntervention());
     $boutonEnvoi = match (true) {
+        $modeDirect => 'Enregistrer et publier',
         (bool) $mandat => 'Envoyer pour vérification',
         $ecoleConfirme => 'Envoyer à l’école',
         $publieSeul => 'Voir ce que ça donne',
         $seul && $site->publication === Publication::Brouillon => 'Enregistrer',
         default => 'Envoyer en relecture',
     };
-    $boutonRetrait = $publieSeul ? 'Retirer de la page' : 'Demander le retrait';
+    $boutonRetrait = ($modeDirect || $publieSeul) ? 'Retirer de la page' : 'Demander le retrait';
     $ecole = $site->institution;
     $cyclesActifs = $site->cycles->pluck('cycle')->all();
     $languesActives = $site->teaching_languages ?? [];
@@ -58,7 +60,7 @@
     $ecranLogo = $mandat && $peutCommun && $rubrique === 'photos' && ($repris ? old('kind') === 'logo' : request()->query('envoi') === 'logo');
 @endphp
 <x-mise-en-page :mandat="$mandat" :titre="$titre" :ecole="$site->institution"
-    :retour="$mandat ? ['adresse' => $routeMaPage, 'libelle' => 'Ma page'] : Place::retour(route('admin.catalogue.site', $site), 'Dossier de l’école')">
+    :retour="$mandat ? ['adresse' => $routeMaPage, 'libelle' => 'Page publique'] : Place::retour(route('admin.catalogue.site', $site), 'Dossier de l’école')">
     @if ($mandat)
         <x-contexte :mandat="$mandat" :site="$site"/>
     @else
@@ -265,7 +267,7 @@
                 <p>Seule la direction peut l’écrire.</p>
             @endif
             @if ($directionPresente)
-                <p>Donnez-lui votre texte : elle l’enverra depuis « Ma page », rubrique « Mot de la direction ».</p>
+                <p>Donnez-lui votre texte : elle l’enverra depuis « Page publique », rubrique « Mot de la direction ».</p>
             @else
                 <p>Personne ne représente encore {{ $autresSitesCommuns->isNotEmpty() ? 'toute l’école' : 'l’école' }} ici. NTanova peut ouvrir cet accès à la bonne personne. <a href="{{ route('contact') }}">Écrire à NTanova</a></p>
             @endif
@@ -364,15 +366,8 @@
             <button type="submit">{{ $boutonEnvoi }}</button>
         </form>
     @elseif ($rubrique === 'enseignement')
-        @if ($mandat)
-            <section aria-labelledby="titre-horaires">
-                <h3 id="titre-horaires">Horaires</h3>
-                <p>Aujourd’hui : {{ PageProposal::libelle($horairesActifs) }}</p>
-                @if ($horairesEnCours)
-                    <p>Proposés : {{ PageProposal::libelle($horairesEnCours->shifts) }} · {{ $horairesEnCours->etat((bool) $mandat) }}</p>
-                @endif
-                <p><x-ui.bouton href="{{ route('horaires.fiche', [$mandat, $site]) }}" second>Changer les horaires</x-ui.bouton></p>
-            </section>
+        @if ($mandat && $horairesEnCours)
+            <x-ui.message>Ancienne proposition d’horaires en cours : {{ PageProposal::libelle($horairesEnCours->shifts) }} · {{ $horairesEnCours->etat((bool) $mandat) }}.</x-ui.message>
         @endif
         <form method="post" action="{{ $lienEnregistrer('enseignement') }}" aria-labelledby="formulaire-rubrique" @if ($repris) data-non-envoye @endif>
             @csrf
@@ -394,17 +389,15 @@
                     @endforeach
                 </div>
             </fieldset>
-            @unless ($mandat)
-                <fieldset class="mt-4">
-                    <legend>Horaires (facultatif)</legend>
-                    <x-erreur champ="shifts" viser/>
-                    <div class="jours">
-                        @foreach (PageProposal::HORAIRES as $cle => $libelle)
-                            <label><input type="checkbox" name="shifts[]" value="{{ $cle }}" @checked(in_array($cle, $coches('shifts', $horairesActifs), true))> {{ $libelle }}</label>
-                        @endforeach
-                    </div>
-                </fieldset>
-            @endunless
+            <fieldset class="mt-4">
+                <legend>Horaires (facultatif)</legend>
+                <x-erreur champ="shifts" viser/>
+                <div class="jours">
+                    @foreach (PageProposal::HORAIRES as $cle => $libelle)
+                        <label><input type="checkbox" name="shifts[]" value="{{ $cle }}" @checked(in_array($cle, $coches('shifts', $horairesActifs), true))> {{ $libelle }}</label>
+                    @endforeach
+                </div>
+            </fieldset>
             <label for="ens-note">Précision sur le programme (facultative, 300 caractères max)</label>
             <textarea id="ens-note" name="curriculum_note" rows="3" maxlength="300">{{ $saisi('curriculum_note', $site->curriculum_note) }}</textarea>
             <x-erreur champ="curriculum_note" viser/>

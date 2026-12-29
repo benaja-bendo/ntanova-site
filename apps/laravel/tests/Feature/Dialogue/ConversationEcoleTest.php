@@ -90,9 +90,9 @@ test('le lien vers la page suit ce que demande vraiment la famille, et l’écra
     ($this->page)($url);
     expect($retour($hub))->toBe([]);
 })->with([
-    'un livre' => ['inscription', 'Faut-il acheter un livre pour le cours d’espagnol ?', '/mon-ecole/524310/ma-page'],
-    'une inscription' => ['inscription', 'Quand commencent les INSCRIPTIONS ?', '/mon-ecole/524310/ma-page/admissions'],
-    'autre chose' => ['autre', 'Y a-t-il une cantine ?', '/mon-ecole/524310/ma-page'],
+    'un livre' => ['inscription', 'Faut-il acheter un livre pour le cours d’espagnol ?', '/mon-ecole/524310/page-publique'],
+    'une inscription' => ['inscription', 'Quand commencent les INSCRIPTIONS ?', '/mon-ecole/524310/page-publique/admissions'],
+    'autre chose' => ['autre', 'Y a-t-il une cantine ?', '/mon-ecole/524310/page-publique'],
 ]);
 
 test('le bouton vers la page dit « Ajouter » tant que la rubrique est vide, « Corriger » ensuite', function (string $sujet, string $rubrique, Closure $remplir) {

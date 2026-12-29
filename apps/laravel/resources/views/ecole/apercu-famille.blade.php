@@ -5,7 +5,7 @@
     <x-slot:avant>
         <aside class="bandeau-apercu" aria-label="Bandeau d’aperçu">
             <div class="cadre">
-                <a class="bouton" href="{{ $retourMaPage }}">Revenir à {{ $mandat ? 'Ma page' : 'la page' }}</a>
+                <a class="bouton" href="{{ $retourMaPage }}">Revenir à {{ $mandat ? 'la page publique' : 'la page' }}</a>
                 <p>
                     @if ($candidat)
                         <strong>Prévisualisation {{ $candidat->assistee() ? 'de la correction préparée par NTanova' : 'de votre modification' }} (brouillon privé, non partageable)</strong>

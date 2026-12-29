@@ -1,11 +1,14 @@
 <?php
 
+use App\Actions\Ecoles\ResoudreMandatSite;
+use App\Enums\PermissionEcole;
 use App\Http\Controllers\Admin\RubriquesController;
 use App\Http\Controllers\Ecole\MaPageController;
 use App\Http\Controllers\Ecole\PageProposeeController;
 use App\Http\Controllers\RubriqueController;
 use App\Models\CampusSectionProposal;
 use App\Support\AdressesEcole;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
 
 $rubriques = ['rubrique' => implode('|', array_keys(CampusSectionProposal::RUBRIQUES))];
@@ -40,9 +43,9 @@ Route::middleware(['auth', 'verified', 'administration', 'throttle:90,1,admin-ru
 Route::domain(config('espaces.hotes.ecole'))->middleware(['auth', 'verified', 'throttle:90,1,ecole-rubriques'])
     ->get(AdressesEcole::prefixe().'/{numero}/lieux', [MaPageController::class, 'lieuxDeMaPage'])->where('numero', '[1-9][0-9]{5}')->name('ecole.page.lieux');
 
-// Adresses lisibles par numéro de site (`/mon-ecole/{numero}/ma-page/…` en mono-hôte, `/{numero}/ma-page/…` sur `ecole.ntanova.com`).
+// Adresses lisibles par numéro de site (`/mon-ecole/{numero}/page-publique/…` en mono-hôte, `/{numero}/page-publique/…` sur `ecole.ntanova.com`).
 Route::domain(config('espaces.hotes.ecole'))->middleware(['auth', 'verified', 'throttle:90,1,ecole-rubriques'])
-    ->prefix(AdressesEcole::prefixe().'/{numero}/ma-page')->where(['numero' => '[1-9][0-9]{5}'])->group(function () use ($slugs) {
+    ->prefix(AdressesEcole::prefixe().'/{numero}/page-publique')->where(['numero' => '[1-9][0-9]{5}'])->group(function () use ($slugs) {
         Route::get('/', [MaPageController::class, 'hub'])->name('ecole.page.hub');
         Route::get('/apercu', [MaPageController::class, 'apercu'])->name('ecole.page.apercu');
         Route::get('/historique', [MaPageController::class, 'historique'])->name('ecole.page.historique');
@@ -57,6 +60,20 @@ Route::domain(config('espaces.hotes.ecole'))->middleware(['auth', 'verified', 't
             Route::post('/{slug}/retirer', 'retirer')->where($slugs)->name('retirer');
         });
         Route::get('/{slug}', [RubriqueController::class, 'site'])->where($slugs)->name('ecole.page.rubrique');
+    });
+
+// Compatibilité des anciennes adresses `/ma-page/…` vers `/page-publique/…`.
+Route::domain(config('espaces.hotes.ecole'))->middleware(['auth', 'verified', 'throttle:90,1,ecole-rubriques'])
+    ->prefix(AdressesEcole::prefixe().'/{numero}/ma-page')->where(['numero' => '[1-9][0-9]{5}'])->group(function () {
+        Route::get('/{suite?}', function (Request $request, ResoudreMandatSite $resolution, string $numero, string $suite = '') {
+            $mandatSouhaite = $request->query('mandat');
+            $resolution->pourPermission($request->user(), $numero, PermissionEcole::ProposerSite, is_string($mandatSouhaite) ? $mandatSouhaite : null);
+
+            $cible = AdressesEcole::prefixe().'/'.$numero.'/page-publique'.($suite !== '' ? '/'.$suite : '');
+            $qs = $request->getQueryString();
+
+            return redirect($cible.($qs ? '?'.$qs : ''), 301);
+        })->where('suite', '.*')->name('ecole.page.ancien-ma-page');
     });
 
 // Compatibilité des anciennes adresses UUID (`mandats/{mandat}/sites/{site}/...`).

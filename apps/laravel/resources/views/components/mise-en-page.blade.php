@@ -22,7 +22,7 @@
         <link rel="icon" href="/favicon.svg" type="image/svg+xml">
         <link rel="icon" href="/favicon-48.png" sizes="48x48">
         <link rel="apple-touch-icon" href="/apple-touch-icon.png">
-        @vite(['resources/css/app.css', 'resources/js/public.js', ...($commeLeSite ? ['resources/css/vitrine.css', 'resources/css/compte.css'] : [])])
+        @vite(['resources/css/app.css', 'resources/js/public.js', ...($cadre && ! $commeLeSite ? ['resources/css/page-publique.css', 'resources/js/page-publique.js'] : []), ...($commeLeSite ? ['resources/css/vitrine.css', 'resources/css/compte.css'] : [])])
         @if ($aVerifier)
             <meta name="csrf-token" content="{{ csrf_token() }}">
             @vite('resources/js/app.js')
@@ -37,7 +37,15 @@
             <x-public.entete vitrine :racine="$siteRacine" :compte="[route('mon-compte'), 'Mon compte', $cadre !== null]"/>
         @endif
         @if ($cadre)
+            @php
+                $interventionActive = $mandat?->estIntervention()
+                    ? $mandat->intervention
+                    : ($cadre->espace === 'ecole' ? \App\Support\InterventionAdmin::active(request(), auth()->user()) : null);
+            @endphp
             <x-ui.cadre :cadre="$cadre">
+                @if ($interventionActive)
+                    <x-bandeau-intervention :intervention="$interventionActive"/>
+                @endif
                 @include('components.mise-en-page.contenu')
             </x-ui.cadre>
         @elseif ($commeLeSite)

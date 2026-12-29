@@ -6,7 +6,7 @@ use App\Support\AdressesEcole;
 use Illuminate\Support\Facades\Route;
 
 Route::domain(config('espaces.hotes.ecole'))->middleware(['auth', 'verified', 'throttle:50,1'])->controller(AccordController::class)
-    ->prefix(AdressesEcole::prefixe().'/{numero}/ma-page')->where(['numero' => '[1-9][0-9]{5}'])->group(function () {
+    ->prefix(AdressesEcole::prefixe().'/{numero}/page-publique')->where(['numero' => '[1-9][0-9]{5}'])->group(function () {
         Route::match(['get', 'post'], '/confirmer', 'fiche')->name('ecole.page.confirmer');
         Route::get('/accords/{rubrique}', 'index')->name('ecole.page.accords.index');
         Route::post('/accords/{rubrique}', 'donner')->name('ecole.page.accords.donner');

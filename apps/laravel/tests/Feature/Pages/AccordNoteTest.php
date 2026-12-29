@@ -23,7 +23,7 @@ require_once dirname(__DIR__).'/Admin/demandes.php';
 
 beforeEach(function () {
     $this->travelTo(now('Africa/Brazzaville')->setDate(2026, 12, 23)->setTime(10, 0));
-    $this->site = Campus::factory()->publiee()->create(['public_slug' => 'atelier', 'public_number' => 700306, 'city' => 'Ouesso']);
+    $this->site = Campus::factory()->publiee()->enRelecture()->create(['public_slug' => 'atelier', 'public_number' => 700306, 'city' => 'Ouesso']);
     $this->site->institution->update(['name' => 'Atelier des métiers fictif']);
     CampusCycle::factory()->for($this->site)->create(['cycle' => 'technique']);
     $this->page = $this->site->adressePublique().'/';
@@ -260,7 +260,7 @@ test('l’école qui ouvre un compte voit l’accord en ligne sans le nom ni la 
     $this->get($this->page)->assertSeeText(fcfa('25 000 FCFA par mois'));
 
     $this->actingAs($mandat->user)->get(route('ecole.page.espace', $this->site->public_number))->assertOk()
-        ->assertSeeTextInOrder(['À confirmer', 'Frais de scolarité', 'Ma page'])->assertSee(($this->ecole)('frais'));
+        ->assertSeeTextInOrder(['À confirmer', 'Frais de scolarité', 'Page publique'])->assertSee(($this->ecole)('frais'));
     $this->get(route('ecole.page.hub', $this->site->public_number))->assertOk()
         ->assertSeeTextInOrder(['À confirmer (1)', fcfa('25 000 FCFA par mois'), '22 décembre 2026', 'Direction', 'Appel', 'Confirmer cet accord'])
         ->assertDontSee('Madame Exemple')->assertDontSee('Message vocal')->assertDontSee($this->fondateur->email);
@@ -359,6 +359,6 @@ test('un numéro déjà masqué n’est plus dit en ligne, et l’obstacle nomme
     ($this->ouvrirCompte)();
     $this->site->update(['label' => 'Site du port']);
     $this->get(($this->ecran)('frais'))->assertOk()->assertDontSeeText('« Site du port »');
-    Campus::factory()->publiee()->for($this->site->institution)->create(['public_slug' => 'atelier-2', 'public_number' => 700307, 'city' => 'Ouesso', 'label' => 'Site du marché']);
+    Campus::factory()->publiee()->enRelecture()->for($this->site->institution)->create(['public_slug' => 'atelier-2', 'public_number' => 700307, 'city' => 'Ouesso', 'label' => 'Site du marché']);
     $this->get(($this->ecran)('frais'))->assertOk()->assertSeeText('« Site du port »');
 });

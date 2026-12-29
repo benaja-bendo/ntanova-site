@@ -17,7 +17,7 @@ function ligneDeFrais(array $champs = []): array
 }
 
 test('la direction approuve une grille complète datée, une ancienne réponse ne confirme pas de nouvelles conditions', function () {
-    $site = Campus::factory()->publiee()->create(['label' => 'Centre', 'public_number' => 615932, 'public_slug' => 'les-palmiers']);
+    $site = Campus::factory()->publiee()->enRelecture()->create(['label' => 'Centre', 'public_number' => 615932, 'public_slug' => 'les-palmiers']);
     $mandat = SchoolMembership::factory()->directeurDuSite($site)->create();
     $decideur = agentInterne('decideur');
     $publication = agentInterne('publication');
@@ -65,8 +65,8 @@ test('la direction approuve une grille complète datée, une ancienne réponse n
 });
 
 test('la délégation téléphone, une page et un accord de la direction sur le site voisin ne valent aucun accord tarifaire', function () {
-    $site = Campus::factory()->publiee()->create();
-    $voisin = Campus::factory()->for($site->institution)->publiee()->create();
+    $site = Campus::factory()->publiee()->enRelecture()->create();
+    $voisin = Campus::factory()->for($site->institution)->publiee()->enRelecture()->create();
     $mandat = SchoolMembership::factory()->directeurEtablissement($site->institution)->create();
     $page = SchoolMembership::factory()->for($mandat->user)->gestionnaire($site)->create(['can_authorize_public_phone' => true]);
     $this->actingAs($mandat->user);

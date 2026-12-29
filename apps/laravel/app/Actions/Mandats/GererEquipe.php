@@ -7,6 +7,7 @@ use App\Enums\StatutMandat;
 use App\Exceptions\MandatImpossible;
 use App\Models\SchoolMembership;
 use App\Models\User;
+use App\Support\InterventionAdmin;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
@@ -17,7 +18,9 @@ class GererEquipe
     public function handle(User $acteur, string $id, string $cible, string $geste, int $version, string $motif): void
     {
         DB::transaction(function () use ($acteur, $id, $cible, $geste, $version, $motif): void {
-            $direction = SchoolMembership::query()->disponibles($acteur)->where('role', RoleEcole::Directeur)->sharedLock()->findOrFail($id);
+            $direction = ($intervention = InterventionAdmin::parIdPour($acteur, $id))
+                ? InterventionAdmin::mandatVirtuel($intervention)
+                : SchoolMembership::query()->disponibles($acteur)->where('role', RoleEcole::Directeur)->sharedLock()->findOrFail($id);
             $membre = SchoolMembership::query()->equipe($direction)->lockForUpdate()->findOrFail($cible);
             abort_if($membre->revision !== $version || $membre->revoked_at || ($membre->ends_at && ! $membre->ends_at->isFuture()), 409);
             try {

@@ -580,6 +580,9 @@ final class AdressesEcole
     private static function parametresSite(Campus $site, SchoolMembership $mandat, array $extra = []): array
     {
         $parametres = ['numero' => (string) $site->public_number] + $extra;
+        if ($mandat->estIntervention()) {
+            return $parametres;
+        }
         $plusieurs = SchoolMembership::query()
             ->open()
             ->where('user_id', $mandat->user_id)

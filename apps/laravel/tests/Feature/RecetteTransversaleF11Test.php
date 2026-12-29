@@ -3,7 +3,6 @@
 use App\Actions\Invitations\InviterDansUneEcole;
 use App\Actions\Pages\ChangerPublication;
 use App\Actions\Pages\ConstaterPublicationBrouillon;
-use App\Actions\Pages\PublierBrouillon;
 use App\Actions\Relais\GererPaieRelais;
 use App\Actions\Rubriques\ConstaterRubrique;
 use App\Actions\Rubriques\ProposerRubrique;
@@ -53,22 +52,10 @@ it('F11.1 : saisie documentée sans compte -> brouillon -> 1re publication D1 sa
             'source_reference' => 'F11-SIB-01',
             'source_date' => now('Africa/Brazzaville')->toDateString(),
         ])->assertRedirect(route('admin.catalogue.site', $site = Campus::query()->whereHas('institution', fn ($q) => $q->where('name', 'Collège Transversal F111'))->sole()));
-    expect($site->publication)->toBe(Publication::Brouillon)->and($site->public_number)->toBeNull();
-
-    // Ajout d'un cycle sur le brouillon
-    CampusCycle::factory()->for($site)->create(['cycle' => 'college']);
-
-    // 2. Première publication en 2 gestes distincts D1 (préparer puis décider/publier)
-    $pub = app(PublierBrouillon::class);
-    $prop = $pub->preparer($fondateur, $site->id, [
-        'source_origin' => 'institutionnel',
-        'source_label' => 'Répertoire fictif F11',
-        'source_date' => now('Africa/Brazzaville')->toDateString(),
-        'scope_note' => 'Identité, ville, quartier et cycle collège vérifiés',
-        'reason' => 'Vérification documentaire complète',
-    ]);
-    $site = $pub->deciderEtPublier($fondateur, $prop->id, $prop->revision, true);
     expect($site->publication)->toBe(Publication::Publiee)->and($site->public_number)->not->toBeNull();
+
+    // Ajout d'un cycle sur la fiche en ligne
+    CampusCycle::factory()->for($site)->create(['cycle' => 'college']);
 
     // 3. Recherche anonyme sans GPS : visible dans la liste et dans horsCarte, 0 point GPS
     $this->get('/ecoles/?ville=Sibiti')->assertOk()->assertHeaderMissing('Set-Cookie')->assertSeeText('Collège Transversal F111');
@@ -102,7 +89,7 @@ it('F11.1 : saisie documentée sans compte -> brouillon -> 1re publication D1 sa
 it('F11.2 : invitation direction -> délégation -> proposition -> précision -> publication -> constat anonyme indépendant + révocation en cours', function () {
     $this->seed(RoleSeeder::class);
     Notification::fake();
-    $site = Campus::factory()->publiee()->create(['public_number' => 799201, 'public_slug' => 'ecole-f112', 'city' => 'Dolisie', 'page_version' => 1]);
+    $site = Campus::factory()->publiee()->enRelecture()->create(['public_number' => 799201, 'public_slug' => 'ecole-f112', 'city' => 'Dolisie', 'page_version' => 1]);
     $admin = agentInterne('administrateur');
     $relecteur = agentInterne('decideur');
     $publieur = agentInterne('publication');

@@ -14,7 +14,7 @@ use Illuminate\Support\Facades\Storage;
 
 beforeEach(function () {
     Storage::fake('local');
-    $this->site = Campus::factory()->publiee()->create(['public_slug' => 'centre-test', 'public_number' => 610001, 'label' => 'Site Principal']);
+    $this->site = Campus::factory()->publiee()->enRelecture()->create(['public_slug' => 'centre-test', 'public_number' => 610001, 'label' => 'Site Principal']);
     $this->mandat = SchoolMembership::factory()->directeurDuSite($this->site)->create();
 });
 
@@ -188,7 +188,7 @@ test('une photo en attente ne s’ouvre que pour son école et NTanova, puis dis
     $this->get($adresse)->assertOk()->assertHeader('Content-Type', 'image/webp')->assertHeader('Cache-Control', 'no-store, private');
 
     // Une autre école, avec ses propres droits : ni par l'adresse de cette école, ni en passant par la sienne.
-    $autreSite = Campus::factory()->publiee()->create(['public_slug' => 'autre-ecole', 'public_number' => 610002]);
+    $autreSite = Campus::factory()->publiee()->enRelecture()->create(['public_slug' => 'autre-ecole', 'public_number' => 610002]);
     $autre = SchoolMembership::factory()->directeurDuSite($autreSite)->create();
     $this->actingAs($autre->user)->get($adresse)->assertNotFound();
     $this->get(route('ecole.page.rubrique.apercu', [$autreSite->public_number, $item]))->assertNotFound();
@@ -229,7 +229,7 @@ test('plusieurs photos partent une par une, avec les mêmes contrôles, et une p
         ->assertSeeText('Vos 2 photos sont envoyées. NTanova les vérifiera. Votre page ne change pas avant.')
         ->assertSee(['data-envoi-photos', 'data-envoi-simple'], false);
 
-    $etranger = SchoolMembership::factory()->directeurDuSite(Campus::factory()->publiee()->create())->create();
+    $etranger = SchoolMembership::factory()->directeurDuSite(Campus::factory()->publiee()->enRelecture()->create())->create();
     $this->actingAs($etranger->user)->post($url, ['kind' => 'gallery', 'controle_personnes' => '1', 'fichier' => creerImageTest()], ['Accept' => 'application/json'])->assertNotFound();
     expect(CampusSectionProposal::count())->toBe(2);
 });

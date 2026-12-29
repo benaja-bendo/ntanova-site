@@ -1,14 +1,14 @@
 @use('App\Support\AdressesEcole')
 @use('App\Enums\Publication')
 @use('App\Support\Enseignement')
-{{-- Un lieu de l'école : où en est sa page, et deux liens au plus. Tout le reste se fait depuis « Ma page ». --}}
+{{-- Un lieu de l'école : où en est sa page, et deux liens au plus. Tout le reste se fait depuis « Page publique ». --}}
 @php
     $nomDuLieu = $site->displayName($sites);
     $ouverte = $enLigne->contains($site->id);
     $liens = array_filter(match (true) {
-        $ouverte && in_array($site->id, $modifiables, true) => [['Gérer ma page', AdressesEcole::maPage($site, $mandat)], $plusieurs ? ['Voir ma page', $site->adressePublique().'/'] : null],
-        $ouverte => [['Horaires et suivi', route('horaires.fiche', [$mandat, $site])], $plusieurs ? ['Voir ma page', $site->adressePublique().'/'] : null],
-        default => [$pagesProposees->has($site->id) ? ['Voir où en est ma page', AdressesEcole::maPage($site, $mandat)] : null, ['Horaires et suivi', route('horaires.fiche', [$mandat, $site])]],
+        $ouverte && in_array($site->id, $modifiables, true) => [['Gérer la page publique', AdressesEcole::maPage($site, $mandat)], $plusieurs ? ['Voir la page en ligne', $site->adressePublique().'/'] : null],
+        $ouverte => [['Horaires et suivi', route('horaires.fiche', [$mandat, $site])], $plusieurs ? ['Voir la page en ligne', $site->adressePublique().'/'] : null],
+        default => [$pagesProposees->has($site->id) ? ['Voir où en est la page', AdressesEcole::maPage($site, $mandat)] : null, ['Horaires et suivi', route('horaires.fiche', [$mandat, $site])]],
     });
 @endphp
 <article class="lieu-ecole">

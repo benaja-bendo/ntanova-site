@@ -32,7 +32,7 @@ it('F09.1 : chaque nombre de l’accueil concorde avec sa liste, et les soldes i
 
     // 1 brouillon, 1 publié, 1 retiré
     $brouillon = Campus::factory()->brouillon()->create(['city' => 'Pointe-Noire']);
-    $publie = Campus::factory()->publiee()->create(['public_number' => 790101, 'public_slug' => 'ecole-f091', 'city' => 'Pointe-Noire']);
+    $publie = Campus::factory()->publiee()->enRelecture()->create(['public_number' => 790101, 'public_slug' => 'ecole-f091', 'city' => 'Pointe-Noire']);
     Campus::factory()->retiree()->create(['city' => 'Pointe-Noire']);
 
     // 1 urgence en attente
@@ -118,8 +118,8 @@ it('F09.2 : un rôle restreint ne voit aucune demande ni aucun nombre hors de se
 });
 
 it('F09.3 : l’espace école sépare questions à traiter, questions non lues et précisions attendues sur son seul périmètre', function () {
-    $site = Campus::factory()->publiee()->create(['public_number' => 790301, 'public_slug' => 'ecole-f093']);
-    $autreSite = Campus::factory()->publiee()->create(['public_number' => 790302, 'public_slug' => 'autre-f093']);
+    $site = Campus::factory()->publiee()->enRelecture()->create(['public_number' => 790301, 'public_slug' => 'ecole-f093']);
+    $autreSite = Campus::factory()->publiee()->enRelecture()->create(['public_number' => 790302, 'public_slug' => 'autre-f093']);
     $directeur = SchoolMembership::factory()->directeurDuSite($site)->create();
     $visiteur = User::factory()->create();
 
@@ -163,7 +163,7 @@ it('F09.4 (non-régression Test 4) : après diffusion d’un retrait urgent, les
     $decideur = agentInterne('decideur');
     $publieur = agentInterne('publication');
 
-    $site = Campus::factory()->publiee()->create([
+    $site = Campus::factory()->publiee()->enRelecture()->create([
         'public_number' => 790401,
         'public_slug' => 'ecole-urgence-f094',
         'city' => 'Pointe-Noire',
@@ -205,7 +205,7 @@ it('F09.4 (non-régression Test 4) : après diffusion d’un retrait urgent, les
 });
 
 it('F09.5 : chaque lien affiché sur /admin est accessible (HTTP 200) pour chacun des 7 rôles internes sans aucun 403 ni compteur hors périmètre', function () {
-    $site = Campus::factory()->publiee()->create(['public_number' => 790501, 'public_slug' => 'ecole-f095', 'city' => 'Pointe-Noire']);
+    $site = Campus::factory()->publiee()->enRelecture()->create(['public_number' => 790501, 'public_slug' => 'ecole-f095', 'city' => 'Pointe-Noire']);
     $decideur = agentInterne('decideur');
     $publieur = agentInterne('publication');
 
@@ -274,7 +274,7 @@ it('F09.5 : chaque lien affiché sur /admin est accessible (HTTP 200) pour chacu
 it('F09.6 : l’historique pagine au-delà de 60 entrées sans perte et conserve le filtre urgent', function () {
     $admin = agentInterne('administrateur');
     $decideur = agentInterne('decideur');
-    $site = Campus::factory()->publiee()->create(['public_number' => 790601, 'public_slug' => 'ecole-f096', 'city' => 'Pointe-Noire']);
+    $site = Campus::factory()->publiee()->enRelecture()->create(['public_number' => 790601, 'public_slug' => 'ecole-f096', 'city' => 'Pointe-Noire']);
 
     for ($i = 1; $i <= 65; $i++) {
         $p = new CampusSectionProposal;
@@ -311,7 +311,7 @@ it('F09.6 : l’historique pagine au-delà de 60 entrées sans perte et conserve
 
 it('F09.7 : l’accueil reste borné en nombre de requêtes SQL même sur un catalogue chargé', function () {
     $fondateur = agentInterne('fondateur');
-    Campus::factory()->count(15)->publiee()->create();
+    Campus::factory()->count(15)->publiee()->enRelecture()->create();
 
     DB::enableQueryLog();
     DB::flushQueryLog();

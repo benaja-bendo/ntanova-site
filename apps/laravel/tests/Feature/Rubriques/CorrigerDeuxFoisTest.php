@@ -26,7 +26,7 @@ beforeEach(function () {
     Notification::fake();
     $this->travelTo(now('Africa/Brazzaville')->setTime(10, 0));
     $this->jour = ContenuRubrique::jour();
-    $this->site = Campus::factory()->create(['city' => 'Brazzaville', 'district' => 'Moungali', 'neighbourhood' => null, 'landmark' => 'Portail gris']);
+    $this->site = Campus::factory()->enRelecture()->create(['city' => 'Brazzaville', 'district' => 'Moungali', 'neighbourhood' => null, 'landmark' => 'Portail gris']);
     $this->site->institution->update(['name' => 'École fictive du Fleuve', 'kind' => 'privee']);
     CampusCycle::factory()->for($this->site)->create(['cycle' => 'primaire']);
     $this->fondateur = agentInterne('fondateur');

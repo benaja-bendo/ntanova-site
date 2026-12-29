@@ -11,6 +11,7 @@ use App\Actions\Ecoles\SimulerOperationStructurelle;
 use App\Actions\Ecoles\VerifierRepresentationSite;
 use App\Actions\Messages\Formulaire;
 use App\Actions\Messages\MenerAUneEcole;
+use App\Actions\Pages\AttribuerAdressePublique;
 use App\Actions\Pages\NiveauDePage;
 use App\Actions\Pages\NoterOui;
 use App\Actions\Pages\RenseignementsPublics;
@@ -23,6 +24,7 @@ use App\Actions\Recherche\TexteRecherche;
 use App\Actions\Recherche\TrouverEcole;
 use App\Enums\Publication;
 use App\Http\Controllers\Controller;
+use App\Models\AdminIntervention;
 use App\Models\Campus;
 use App\Models\CampusPublicationProposal;
 use App\Models\CampusSectionProposal;
@@ -249,6 +251,13 @@ final class CatalogueController extends Controller
             'change' => collect([$rubriques, $formations, $accords])->flatten(1)->max('published_at'),
         ] : [];
 
+        $interventions = AdminIntervention::query()
+            ->where('institution_id', $site->institution_id)
+            ->with('admin:id,name')
+            ->latest('started_at')
+            ->limit(5)
+            ->get();
+
         return view('admin.catalogue-site', $dossier->handle($site, $request->user(), $request, $adresse) + compact(
             'peutNoterOui',
             'niveau',
@@ -267,10 +276,11 @@ final class CatalogueController extends Controller
             'peutDeplacer',
             'deplacement',
             'fusion',
+            'interventions',
         ));
     }
 
-    public function creer(Request $request, ReconnaitreEcole $reconnaitre, MenerAUneEcole $messages): RedirectResponse
+    public function creer(Request $request, ReconnaitreEcole $reconnaitre, MenerAUneEcole $messages, AttribuerAdressePublique $adresser): RedirectResponse
     {
         $reference = $request->validate(['message' => ['nullable', 'string', 'max:11']])['message'] ?? null;
         $venue = array_filter([Place::ECOLES => Place::recherche($request->query(Place::ECOLES))]);
@@ -310,7 +320,7 @@ final class CatalogueController extends Controller
         ]);
 
         try {
-            $fait = DB::transaction(function () use ($request, $champs, $reconnaitre, $messages, $reference): Campus|PublicRequest {
+            $fait = DB::transaction(function () use ($request, $champs, $reconnaitre, $messages, $reference, $adresser): Campus|PublicRequest {
                 $message = $reference !== null ? $messages->reserver($request->user(), $reference) : null;
                 if ($message?->campus_id) {
                     return $message;
@@ -346,7 +356,7 @@ final class CatalogueController extends Controller
                 $site->city = trim($champs['ville']);
                 $site->district = isset($champs['quartier']) && trim((string) $champs['quartier']) !== '' ? trim((string) $champs['quartier']) : null;
                 $site->landmark = Str::squish((string) ($champs['repere'] ?? '')) ?: null;
-                $site->publication = Publication::Brouillon;
+                $site->publication = Publication::Publiee;
                 $site->origin = ($champs['source_origin'] ?? null) === 'relais' ? 'relais' : 'administration';
                 if (! empty($champs['source_origin'])) {
                     $site->profile_source = (string) $champs['source_origin'];
@@ -366,10 +376,12 @@ final class CatalogueController extends Controller
                     $site->provenance_notes = [$provenance];
                 }
                 $site->registration_key = $this->cle($champs, $existante);
+                $site->setRelation('institution', $ecole);
+                $adresser->handle($site);
                 $site->save();
 
                 activity('ecoles')->causedBy($request->user())->performedOn($site)->event('creation_catalogue')
-                    ->withProperties(['ecole' => $ecole->id])->log('Site créé au catalogue (brouillon)');
+                    ->withProperties(['ecole' => $ecole->id, 'numero' => $site->public_number])->log('Site créé et mis en ligne au catalogue');
                 $reconnaitre->tracer($request->user(), $site, $proches, (string) ($champs['raison'] ?? ''));
 
                 return $message ? $messages->rattacher($request->user(), $message, $site, creee: true) : $site;
@@ -382,9 +394,9 @@ final class CatalogueController extends Controller
         }
 
         return $fait instanceof PublicRequest
-            ? $this->retourAuMessage($fait, 'Ce message a son école. Rien ne paraît sans ta relecture.')
+            ? $this->retourAuMessage($fait, 'Ce message a son école. Elle est en ligne : tu peux compléter sa page publique.')
             : to_route('admin.catalogue.site', ['site' => $fait] + $venue)->with('status', empty($champs['institution_id'])
-                ? 'École ajoutée : '.$fait->institution?->name.'. Les familles ne la voient pas encore.' : 'Lieu ajouté : '.$fait->nomEtVille().'. Les familles ne le voient pas encore.');
+                ? 'École ajoutée et mise en ligne : '.$fait->institution?->name.' (nº '.$fait->public_number.').' : 'Lieu ajouté et mis en ligne : '.$fait->nomEtVille().' (nº '.$fait->public_number.').');
     }
 
     private function retourAuMessage(PublicRequest $message, string $fait): RedirectResponse

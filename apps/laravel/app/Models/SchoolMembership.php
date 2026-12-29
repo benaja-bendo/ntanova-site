@@ -37,6 +37,14 @@ class SchoolMembership extends Model
 
     protected $attributes = ['revision' => 1];
 
+    /** Session d'intervention admin attachée à un mandat virtuel (jamais persisté dans school_memberships). */
+    public ?AdminIntervention $intervention = null;
+
+    public function estIntervention(): bool
+    {
+        return $this->intervention !== null;
+    }
+
     public function etatLisible(): string
     {
         return match (true) {
@@ -74,6 +82,10 @@ class SchoolMembership extends Model
 
     public function libelle(): string
     {
+        if ($this->estIntervention()) {
+            return $this->intervention->estSupport() ? 'Support NTanova' : 'Administration NTanova';
+        }
+
         return $this->fonction->name ?? $this->role->libelle();
     }
 

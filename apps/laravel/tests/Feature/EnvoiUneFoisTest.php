@@ -13,7 +13,7 @@ use Dom\HTMLDocument;
 use Illuminate\Support\Facades\Process;
 
 beforeEach(function () {
-    $this->site = Campus::factory()->publiee()->create([
+    $this->site = Campus::factory()->publiee()->enRelecture()->create([
         'public_slug' => 'les-manguiers', 'public_number' => 620021, 'label' => null,
     ]);
     CampusCycle::factory()->for($this->site)->create(['cycle' => 'primaire']);

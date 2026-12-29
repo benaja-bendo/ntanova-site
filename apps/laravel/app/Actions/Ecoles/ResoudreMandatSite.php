@@ -7,6 +7,7 @@ use App\Enums\RoleEcole;
 use App\Models\Campus;
 use App\Models\SchoolMembership;
 use App\Models\User;
+use App\Support\InterventionAdmin;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Str;
 
@@ -25,6 +26,9 @@ final class ResoudreMandatSite
         bool $publieUniquement = true,
     ): array {
         $site = $this->site($numero, $publieUniquement);
+        if ($intervention = InterventionAdmin::pourInstitution($acteur, $site->institution_id)) {
+            return [$site, InterventionAdmin::mandatVirtuel($intervention)];
+        }
         $requete = SchoolMembership::query()
             ->disponibles($acteur)
             ->covering($site)
@@ -42,6 +46,9 @@ final class ResoudreMandatSite
         bool $publieUniquement = true,
     ): array {
         $site = $this->site($numero, $publieUniquement);
+        if ($intervention = InterventionAdmin::pourInstitution($acteur, $site->institution_id)) {
+            return [$site, InterventionAdmin::mandatVirtuel($intervention)];
+        }
         $requete = SchoolMembership::query()
             ->disponibles($acteur)
             ->covering($site)
@@ -58,6 +65,9 @@ final class ResoudreMandatSite
         ?string $mandatSouhaite = null,
     ): array {
         $site = $this->site($numero, false);
+        if ($intervention = InterventionAdmin::pourInstitution($acteur, $site->institution_id)) {
+            return [$site, InterventionAdmin::mandatVirtuel($intervention)];
+        }
         $requete = SchoolMembership::query()
             ->disponibles($acteur)
             ->covering($site)
@@ -69,7 +79,7 @@ final class ResoudreMandatSite
     private function site(string $numero, bool $publieUniquement): Campus
     {
         $requete = $publieUniquement
-            ? Campus::query()->publiques()->ouvert()
+            ? Campus::query()->active()->whereNotNull('public_number')
             : Campus::query()->ouvert();
 
         return $requete->with('institution')->where('public_number', $numero)->firstOrFail();

@@ -10,6 +10,7 @@ use App\Models\ProgramProposal;
 use App\Models\SchoolFunction;
 use App\Models\SchoolMembership;
 use App\Models\User;
+use App\Support\InterventionAdmin;
 use Illuminate\Contracts\Encryption\DecryptException;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
@@ -40,7 +41,13 @@ final class ProposerFormation
 
             return [$site, null];
         }
-        $site = Campus::query()->publiques()->ouvert()->with('institution')
+        if ($intervention = InterventionAdmin::parIdPour($acteur, $mandatId)) {
+            $site = Campus::query()->active()->where('institution_id', $intervention->institution_id)->with('institution')
+                ->when($verrou, fn ($q) => $q->lockForUpdate())->findOrFail($siteId);
+
+            return [$site, InterventionAdmin::mandatVirtuel($intervention)];
+        }
+        $site = Campus::query()->active()->ouvert()->with('institution')
             ->when($verrou, fn ($q) => $q->lockForUpdate())->findOrFail($siteId);
         $mandat = SchoolMembership::query()->disponibles($acteur)->covering($site)->with(['institution', 'campus'])
             ->when($verrou, fn ($q) => $q->sharedLock())->findOrFail($mandatId);
@@ -159,20 +166,37 @@ final class ProposerFormation
         return DB::transaction(function () use ($acteur, $dossier, $formulaire, $contenu): ProgramProposal {
             $cible = $this->verrouiller($acteur, $dossier['contexte']);
             abort_unless($cible['mandat'] || $cible['demande'], 403);
+            $estIntervention = $cible['mandat'] !== null && $cible['mandat']->estIntervention();
+            if ($cible['mandat'] !== null && ! $estIntervention && ! $cible['site']->optionActive('formations')) {
+                throw ValidationException::withMessages(['formation' => 'La rubrique Formations est actuellement désactivée par l’administration NTanova pour cette école.']);
+            }
             $existant = ProgramProposal::query()->where('request_id', $formulaire['envoi'])->first();
             if ($existant) {
                 abort_unless($existant->author_id === $acteur->id && $existant->payload == $contenu, 409);
 
                 return $existant;
             }
-            $proposition = $cible['demande'] ?? $this->initialiser($formulaire, $cible);
+            $direct = $estIntervention || ($cible['mandat'] !== null && $cible['site']->peutPublierDirectement(false));
+            $proposition = $cible['demande'] ?? $this->initialiser($formulaire, $cible, $estIntervention);
             if ($cible['demande']) {
                 // La réponse est rédigée sur la version en ligne aujourd'hui, pas sur celle du jour de la question.
                 $proposition->base_version = $cible['site']->page_version;
                 $proposition->base_revision = $cible['contexte']['revision'];
                 $proposition->revision++;
             }
-            $proposition->forceFill(['payload' => $contenu, 'proposed_at' => now(), 'status' => 'envoyee', 'follow_up_on' => $contenu['revoir']]);
+            $proposition->forceFill([
+                'payload' => $contenu,
+                'proposed_at' => now(),
+                'status' => 'envoyee',
+                'direct_publication' => $direct,
+                'follow_up_on' => $contenu['revoir'],
+            ]);
+            if ($direct) {
+                $proposition->save();
+                app(PublierFormation::class)->appliquerDirectement($proposition, $cible['site'], $acteur, $estIntervention);
+
+                return $proposition;
+            }
             // L'école a eu son compte pendant que NTanova écrivait : la demande part chez elle.
             if (! $cible['mandat'] && $this->representation->ecoleConfirme($cible['site'])) {
                 $proposition->envoyerAEcole();
@@ -272,15 +296,17 @@ final class ProposerFormation
 
     /** @param array<string,mixed> $formulaire
      * @param array<string,mixed> $cible */
-    private function initialiser(array $formulaire, array $cible): ProgramProposal
+    private function initialiser(array $formulaire, array $cible, bool $estIntervention = false): ProgramProposal
     {
         $c = $cible['contexte'];
+        $mandatReel = $estIntervention ? null : $c['mandat'];
 
         return (new ProgramProposal)->forceFill([
             'request_id' => $formulaire['envoi'], 'campus_id' => $c['site'], 'institution_id' => $cible['site']->institution_id,
             'operation' => $c['operation'], 'program_id' => $c['formation'], 'session_code' => $c['groupe'],
-            'author_id' => $c['auteur'], 'confirmed_by' => $c['mandat'] ? $c['auteur'] : null,
-            'membership_id' => $c['mandat'], 'membership_revision' => $c['revision_mandat'], 'function_revision' => $c['fonction'],
+            'author_id' => $c['auteur'], 'confirmed_by' => $mandatReel ? $c['auteur'] : null,
+            'membership_id' => $mandatReel, 'membership_revision' => $mandatReel ? $c['revision_mandat'] : null,
+            'function_revision' => $mandatReel ? $c['fonction'] : null,
             'base_version' => $cible['site']->page_version, 'base_revision' => $c['revision'],
         ]);
     }

@@ -72,3 +72,26 @@
         @endif
     </section>
 @endif
+
+@if (isset($interventions) && $interventions->isNotEmpty())
+    <section class="mt-4" aria-labelledby="titre-interventions">
+        <h2 id="titre-interventions">Interventions NTanova récentes</h2>
+        <div class="dossier">
+            <div class="admin-synthese-groupe">
+                @foreach ($interventions as $intervention)
+                    <div class="admin-synthese-ligne">
+                        <strong>
+                            {{ $intervention->admin?->name ?? 'Administrateur' }}
+                            · <x-ui.etat :ton="$intervention->estSupport() ? 'attente' : 'publie'">{{ $intervention->estSupport() ? 'Support' : 'Gestion' }}</x-ui.etat>
+                            @if ($intervention->estActive())<x-ui.etat ton="publie">En cours</x-ui.etat>@endif
+                        </strong>
+                        <span>
+                            {{ $intervention->started_at?->timezone('Africa/Brazzaville')->format('d/m/Y H:i') }}
+                            @if (filled($intervention->reason)) · « {{ $intervention->reason }} »@endif
+                        </span>
+                    </div>
+                @endforeach
+            </div>
+        </div>
+    </section>
+@endif

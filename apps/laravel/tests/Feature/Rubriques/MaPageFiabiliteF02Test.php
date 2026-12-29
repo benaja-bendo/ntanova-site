@@ -29,9 +29,9 @@ use Illuminate\Support\Str;
 
 it('F02.1 : portée commune sur multisite (ETB-03), statut exact sur brouillon et date d’accord jamais pré-remplie', function () {
     $ecole = Institution::factory()->create(['name' => 'Université Multisite ETB-03', 'kind' => 'privee']);
-    $centre = Campus::factory()->publiee()->for($ecole)->create(['label' => 'Centre', 'public_number' => 720101, 'public_slug' => 'etb03-centre', 'city' => 'Pointe-Noire']);
-    $nord = Campus::factory()->publiee()->for($ecole)->create(['label' => 'Nord', 'public_number' => 720102, 'public_slug' => 'etb03-nord', 'city' => 'Pointe-Noire']);
-    $temoin = Campus::factory()->publiee()->create(['label' => 'Témoin Extérieur', 'public_number' => 720103, 'public_slug' => 'temoin-ext', 'city' => 'Brazzaville']);
+    $centre = Campus::factory()->publiee()->enRelecture()->for($ecole)->create(['label' => 'Centre', 'public_number' => 720101, 'public_slug' => 'etb03-centre', 'city' => 'Pointe-Noire']);
+    $nord = Campus::factory()->publiee()->enRelecture()->for($ecole)->create(['label' => 'Nord', 'public_number' => 720102, 'public_slug' => 'etb03-nord', 'city' => 'Pointe-Noire']);
+    $temoin = Campus::factory()->publiee()->enRelecture()->create(['label' => 'Témoin Extérieur', 'public_number' => 720103, 'public_slug' => 'temoin-ext', 'city' => 'Brazzaville']);
 
     $dirSite = SchoolMembership::factory()->directeurDuSite($centre)->create();
     $dirGeneral = SchoolMembership::factory()->directeurEtablissement($ecole)->create();
@@ -87,7 +87,7 @@ it('F02.1 : portée commune sur multisite (ETB-03), statut exact sur brouillon e
 it('F02.2 : aperçu fidèle (Conversation, 18 h 30, Groupe complet, prévisualisation brouillon) et constat sans faux succès', function () {
     // En milieu de journée : tard le soir, le prochain contrôle tombe demain et la phrase dit « le … à ».
     $this->travelTo(now('Africa/Brazzaville')->setTime(12, 0));
-    $site = Campus::factory()->publiee()->create([
+    $site = Campus::factory()->publiee()->enRelecture()->create([
         'label' => 'Centre Anglais ETB-02',
         'public_number' => 720201,
         'public_slug' => 'centre-anglais-etb02',
@@ -182,7 +182,7 @@ it('F02.2 : aperçu fidèle (Conversation, 18 h 30, Groupe complet, prévisualis
 });
 
 it('F02.3 : une proposition d’horaires en échec ne bloque pas une formation ni une rubrique, les compteurs concordent et un contrôle tardif ne recouvre pas un retrait', function () {
-    $site = Campus::factory()->publiee()->create([
+    $site = Campus::factory()->publiee()->enRelecture()->create([
         'public_number' => 720301,
         'public_slug' => 'ecole-f023',
         'city' => 'Pointe-Noire',
@@ -278,7 +278,7 @@ it('F02.3 : une proposition d’horaires en échec ne bloque pas une formation n
 });
 
 it('F02.4 : historique filtrable admin/école et simulation séparée des trois modèles de publication', function () {
-    $site = Campus::factory()->publiee()->create(['public_number' => 720401, 'public_slug' => 'ecole-f024', 'city' => 'Pointe-Noire']);
+    $site = Campus::factory()->publiee()->enRelecture()->create(['public_number' => 720401, 'public_slug' => 'ecole-f024', 'city' => 'Pointe-Noire']);
     $mandat = SchoolMembership::factory()->directeurDuSite($site)->create();
     $relecteur = agentInterne('relecteur');
 
@@ -298,7 +298,7 @@ it('F02.4 : historique filtrable admin/école et simulation séparée des trois 
     $this->actingAs($mandat->user)
         ->get(route('ecole.page.historique', $site->public_number))
         ->assertOk()
-        ->assertSeeText('Historique de Ma page')
+        ->assertSeeText('Historique de la page publique')
         ->assertSeeText('Localisation');
 
     // Simulation séparée des 3 modèles (F02-C) sans altérer le circuit C19/V20 actif
