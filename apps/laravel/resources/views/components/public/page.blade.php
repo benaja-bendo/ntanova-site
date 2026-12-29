@@ -57,8 +57,8 @@
     </main>
     @if (! $avant && ($etape = App\Actions\Trafic\ParcoursPublic::etape(request())))
         <details class="cadre" data-parcours="{{ $etape }}" hidden>
-            <summary>Aider NTanova à améliorer la navigation <span data-etat-parcours></span></summary>
-            <p>Avec votre accord, nous comptons les passages entre deux étapes, par exemple de la recherche à une page d’école. Seule la dernière étape est gardée dans cet onglet, pendant 30 minutes sans activité. Aucun nom, texte de recherche ou numéro d’école n’est envoyé avec ces passages.</p>
+            <summary>Mesure des passages entre les pages · <span data-etat-parcours></span></summary>
+            <p>Avec votre accord, nous comptons les passages entre deux étapes, par exemple de la recherche à une page d’école. Cet onglet garde la catégorie de la dernière étape et l’heure d’expiration du choix. La mesure s’arrête après 30 minutes sans nouvelle étape. Aucun nom, texte de recherche ou numéro d’école n’est envoyé avec ces passages.</p>
             <p>Ce choix est facultatif. Vous pouvez le modifier ici à tout moment. <a href="/confidentialite/#visiteurs">Comment sont comptées les visites</a></p>
             <p><button class="bouton secondaire" type="button" data-choix-parcours>Autoriser dans cet onglet</button></p>
             <p role="status" class="note" data-message-parcours></p>

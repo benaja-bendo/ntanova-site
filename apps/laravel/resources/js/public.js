@@ -44,29 +44,32 @@ window.addEventListener('pageshow', (event) => {
 
 import { accord, choisir, etape } from './parcours/mesurer.js';
 
-const choixParcours = document.querySelector('[data-parcours]');
+const choixParcours = document.querySelector('[data-parcours], [data-retrait-parcours]');
 if (choixParcours && window.fetch) {
     const page = choixParcours.dataset.parcours;
     const bouton = choixParcours.querySelector('[data-choix-parcours]');
     const message = choixParcours.querySelector('[data-message-parcours]');
     const actualiser = () => {
         const actif = accord();
-        choixParcours.querySelector('[data-etat-parcours]').textContent = actif ? '· Activé' : '';
+        choixParcours.querySelector('[data-etat-parcours]').textContent = actif ? 'Activée' : 'Désactivée';
+        bouton.hidden = !actif && !page;
+        bouton.dataset.action = actif ? 'retirer' : 'autoriser';
         bouton.textContent = actif ? 'Arrêter et effacer mon choix' : 'Autoriser dans cet onglet';
     };
     choixParcours.hidden = false;
-    etape(page);
+    if (page) etape(page);
     actualiser();
     choixParcours.addEventListener('toggle', actualiser);
     bouton.addEventListener('click', () => {
-        const ok = choisir(!accord(), page);
+        // Si l’accord a expiré entre l’affichage et le clic, « Arrêter » doit toujours retirer le choix.
+        const ok = choisir(bouton.dataset.action === 'autoriser' && !!page, page);
         actualiser();
         message.textContent = !ok ? 'Votre navigateur ne permet pas de garder ce choix.'
             : accord() ? 'La mesure des passages est activée dans cet onglet.' : 'La mesure des passages est arrêtée.';
     });
     window.addEventListener('pageshow', (event) => {
         if (event.persisted) {
-            etape(page);
+            if (page) etape(page);
             message.textContent = '';
             actualiser();
         }

@@ -139,7 +139,9 @@ it('réserve le tableau de trafic à l’administration en 2FA et affiche les to
     $this->get('/confidentialite/')
         ->assertOk()
         ->assertSeeText('compteurs quotidiens agrégés côté serveur')
-        ->assertSeeText('sans cookie')->assertSeeText('les mots que l’annuaire connaît déjà');
+        ->assertSeeText('sans cookie')->assertSeeText('les mots que l’annuaire connaît déjà')
+        ->assertSeeText('désactivée par défaut')->assertSee('data-retrait-parcours')
+        ->assertSeeText('Arrêter et effacer mon choix')->assertDontSee('data-parcours=', false);
 });
 
 it('sépare les rubriques et les canaux sans doubler les vues ni mémoriser de texte libre', function () {

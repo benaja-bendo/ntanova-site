@@ -46,9 +46,18 @@
         <section class="ed-section" id="visiteurs">
             <h2>Quand vous consultez l’annuaire</h2>
             <p>Vous pouvez lire les fiches et les pages d’orientation sans compte. Votre navigateur transmet au serveur votre adresse IP, les pages demandées et les recherches que vous lancez. Ne saisissez aucune information privée dans la recherche.</p>
-            <p>Pour mesurer l’utilité de l’annuaire sans suivi individuel, NTanova tient uniquement des compteurs quotidiens agrégés côté serveur (visites de pages, recherches, partages, clics sur le menu des rubriques et sur les moyens de contact ou l’itinéraire), sans cookie, sans adresse IP enregistrée et sans conserver le texte des recherches. D’une recherche, il compte seulement les mots que l’annuaire connaît déjà, comme une ville, un niveau ou une matière.</p>
-            <p>La direction d’une école peut consulter les totaux de sa page sur les trente derniers jours complets. Ces chiffres ne permettent pas de suivre le parcours d’une personne.</p>
-            <p>Si vous choisissez « Aider NTanova à améliorer la navigation » en bas de l’annuaire, nous comptons aussi les passages entre deux étapes. L’onglet retient la dernière étape pendant 30 minutes sans activité. NTanova reçoit uniquement deux catégories, sans identifiant ni école. Vous pouvez arrêter cette mesure au même endroit. Les totaux déjà comptés restent dans les statistiques.</p>
+            <h3>Les compteurs de l’annuaire</h3>
+            <p>NTanova tient des compteurs quotidiens agrégés côté serveur, sans cookie de mesure ni Google Analytics. Ils additionnent les pages vues, recherches, partages et clics sur les rubriques d’une fiche, les contacts et les itinéraires. Un clic sur le téléphone ne dit pas si vous avez appelé.</p>
+            <p>Ces compteurs ne gardent ni votre adresse IP, ni votre compte, ni le texte de vos recherches. Ils comptent seulement les mots que l’annuaire connaît déjà, comme une ville, un niveau ou une matière. La direction d’une école peut consulter les totaux de sa page sur les trente derniers jours complets. NTanova conserve les totaux quotidiens au-delà de cette période.</p>
+            <h3>Mesure facultative des passages entre les pages</h3>
+            <p>Elle est désactivée par défaut. Si vous l’autorisez au bas de l’annuaire, nous comptons les passages entre deux étapes, par exemple de la recherche à une fiche. La mesure transmet deux catégories, sans identifiant de visiteur ni numéro d’école. Nous n’enregistrons pas votre écran.</p>
+            <p>La mémoire de session de cet onglet garde la dernière catégorie et l’heure d’expiration. Après 30 minutes sans nouvelle étape, le choix expire et l’onglet l’efface à la prochaine lecture. Vous pouvez arrêter cette mesure ici ou en bas de l’annuaire. Les totaux déjà comptés restent dans les statistiques.</p>
+            <div data-retrait-parcours hidden>
+                <p>Mesure dans cet onglet · <strong data-etat-parcours></strong></p>
+                <button type="button" class="bouton secondaire" data-choix-parcours hidden>Arrêter et effacer mon choix</button>
+                <p role="status" class="note" data-message-parcours></p>
+            </div>
+            <h3>Orientation et recherche à proximité</h3>
             <p>Vos réponses aux six activités d’orientation restent dans la page. Si vous ouvrez une liste proposée, le serveur reçoit le filtre choisi comme pour toute autre recherche.</p>
             <p>La recherche autour de votre position nécessite votre autorisation. Les demandes de fond de carte correspondent à la zone consultée. Le lien d’une fiche indique le site de l’école. Pour revenir à vos résultats, l’onglet mémorise la dernière recherche consultée et le numéro de fiche. Ce raccourci est valable quinze minutes. Fermez l’onglet sur un appareil partagé.</p>
             <h3>Quand vous nous écrivez</h3>

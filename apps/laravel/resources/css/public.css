@@ -40,6 +40,9 @@
 }
 @layer components {
     .cadre { width: min(100% - clamp(2rem, 8vw, 7rem), 72rem); margin-inline: auto; }
+    [data-parcours] { margin-block: 1.25rem; border-top: 1px solid var(--trait); font-size: .9375rem; }
+    [data-parcours] summary { padding-block: .8rem; color: var(--marque); cursor: pointer; font-weight: 600; }
+    [data-parcours] p { max-width: 68ch; margin-block: 0 .75rem; }
     .note, .doux { color: var(--texte-doux); }
     .note { font-size: .9rem; }
     .etiquette { font-size: .86rem; font-weight: 700; }
