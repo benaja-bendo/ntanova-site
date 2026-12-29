@@ -227,7 +227,7 @@ test.describe('abandonner une fiche en cours', () => {
         .getByRole('alertdialog')
         .getByRole('button', { name: 'Oui, abandonner la fiche', exact: true })
         .click();
-      await expect(page.getByRole('heading', { name: /Bonjour/ })).toBeVisible();
+      await expect(page.getByRole('region', { name: 'Cette semaine' })).toBeVisible();
       await expect(page.getByRole('button', { name: 'Ajouter une école' })).toBeVisible();
       expect(await fichesDuTelephone(page)).toBe(0);
     });

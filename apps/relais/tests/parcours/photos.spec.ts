@@ -15,7 +15,7 @@ const niveaux = (page: Page) => page.getByRole('group', { name: 'Niveaux affich�
 async function arriverALEtape1(page: Page, context: BrowserContext) {
   await context.setGeolocation({ latitude: -4.8, longitude: 11.9, accuracy: 8 });
   await seConnecter(page, '/');
-  await expect(page.getByRole('heading', { name: /Bonjour/ })).toBeVisible();
+  await expect(page.getByRole('region', { name: 'Cette semaine' })).toBeVisible();
   await page.getByRole('button', { name: 'Ajouter une école' }).click();
   await expect(page.getByRole('heading', { name: 'Photo et lieu' })).toBeVisible();
   await page.locator('input[type=file]').first().setInputFiles(photo);
@@ -176,7 +176,7 @@ test.describe('les photos d’une fiche', () => {
   }) => {
     await context.setGeolocation({ latitude: -4.8, longitude: 11.9, accuracy: 8 });
     await seConnecter(page, '/');
-    await expect(page.getByRole('heading', { name: /Bonjour/ })).toBeVisible();
+    await expect(page.getByRole('region', { name: 'Cette semaine' })).toBeVisible();
     await page.getByRole('button', { name: 'Ajouter une école' }).click();
     await expect(page.getByRole('heading', { name: 'Photo et lieu' })).toBeVisible();
 
@@ -227,7 +227,7 @@ test.describe('les photos d’une fiche', () => {
     });
     await context.setGeolocation({ latitude: -4.8, longitude: 11.9, accuracy: 8 });
     await seConnecter(page, '/');
-    await expect(page.getByRole('heading', { name: /Bonjour/ })).toBeVisible();
+    await expect(page.getByRole('region', { name: 'Cette semaine' })).toBeVisible();
     await page.getByRole('button', { name: 'Ajouter une école' }).click();
     await expect(page.getByRole('heading', { name: 'Photo et lieu' })).toBeVisible();
 
@@ -299,7 +299,7 @@ test.describe('hors ligne', () => {
       test.setTimeout(90_000);
       await context.setGeolocation({ latitude: -4.8, longitude: 11.9, accuracy: 8 });
       await seConnecter(page, '/');
-      await expect(page.getByRole('heading', { name: /Bonjour/ })).toBeVisible();
+      await expect(page.getByRole('region', { name: 'Cette semaine' })).toBeVisible();
       await attendreLaLecture(page);
       await page.waitForFunction(() => navigator.serviceWorker.controller !== null);
 
@@ -354,7 +354,7 @@ test.describe('hors ligne', () => {
     // L'école publiée du faux serveur est en (-4,79105 ; 11,925) : on se tient à une vingtaine de mètres.
     await context.setGeolocation({ latitude: -4.79123, longitude: 11.925, accuracy: 8 });
     await seConnecter(page, '/');
-    await expect(page.getByRole('heading', { name: /Bonjour/ })).toBeVisible();
+    await expect(page.getByRole('region', { name: 'Cette semaine' })).toBeVisible();
     await attendreLaLecture(page);
     await page.waitForFunction(() => navigator.serviceWorker.controller !== null);
 

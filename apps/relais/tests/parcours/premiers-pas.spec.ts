@@ -9,7 +9,7 @@ const photo = new URL('./fichiers/enseigne.jpg', import.meta.url).pathname;
 
 async function ouvrirLesPremiersPas(page: Page) {
   await seConnecter(page, '/');
-  await expect(page.getByRole('heading', { name: /Bonjour/ })).toBeVisible();
+  await expect(page.getByRole('region', { name: 'Cette semaine' })).toBeVisible();
   // Lot H : les tests du téléphone sont dans « Compte » (« Mon téléphone est prêt »), plus sur l'accueil.
   await page.goto('/#/compte');
   await page.getByRole('region', { name: 'Mon téléphone' }).getByRole('button').click();
@@ -43,7 +43,7 @@ test.describe('les premiers pas', () => {
     page,
   }) => {
     await seConnecter(page, '/');
-    await expect(page.getByRole('heading', { name: /Bonjour/ })).toBeVisible();
+    await expect(page.getByRole('region', { name: 'Cette semaine' })).toBeVisible();
     // Plus de carte « Premiers pas » sur l'accueil (planche « Relais · Missions »).
     await expect(sectionDe(page, 'Premiers pas')).toHaveCount(0);
     await page.getByRole('link', { name: 'Compte' }).click();
@@ -54,7 +54,7 @@ test.describe('les premiers pas', () => {
     // Rien d'obligatoire : « J'ai terminé » attend les trois tests, « Passer » est toujours là.
     await expect(page.getByRole('button', { name: 'J’ai terminé' })).toBeDisabled();
     await page.getByRole('button', { name: 'Passer ces tests' }).click();
-    await expect(page.getByRole('heading', { name: /Bonjour/ })).toBeVisible();
+    await expect(page.getByRole('region', { name: 'Cette semaine' })).toBeVisible();
   });
 
   test('la position refusée : l’aide du téléphone, le journal, puis le test se relance tout seul', async ({
@@ -191,7 +191,7 @@ test.describe('les premiers pas', () => {
     // Tout marche : aucun appel à l'aide.
     await expect(page.getByRole('link', { name: 'Écrire à NTanova' })).toHaveCount(0);
     await page.getByRole('button', { name: 'J’ai terminé' }).click();
-    await expect(page.getByRole('heading', { name: /Bonjour/ })).toBeVisible();
+    await expect(page.getByRole('region', { name: 'Cette semaine' })).toBeVisible();
     // Lot H : « Compte » le dit, les trois tests sur une ligne.
     await page.goto('/#/compte');
     const telephone = sectionDe(page, 'Mon téléphone');

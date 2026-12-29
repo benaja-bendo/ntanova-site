@@ -63,7 +63,7 @@ test.describe('espace relais', () => {
       test.setTimeout(90_000);
       await page.goto('/');
       await page.getByRole('button', { name: 'Continuer avec mon compte Google' }).click();
-      await expect(page.getByRole('heading', { name: /Bonjour/ })).toBeVisible();
+      await expect(page.getByRole('region', { name: 'Cette semaine' })).toBeVisible();
       // Le secteur et les écoles connues sont gardés dans le téléphone, pour servir hors ligne : on attend qu'ils y
       // soient avant de couper le réseau.
       await attendreLaLecture(page);
