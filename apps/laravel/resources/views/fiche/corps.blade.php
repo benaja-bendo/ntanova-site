@@ -2,6 +2,7 @@
 {{-- La page d'une école, telle que les familles la lisent. L'aperçu de l'école inclut ce même fichier ; « racine » y mène au site public. --}}
 @php
     $racine ??= '';
+    $issueAnnuaire = $site->registry_source === 'meppsa' && $niveau->niveau === App\Enums\NiveauPage::Ajoutee;
     $cheminContact = $racine.'/contact/fiche/'.$numero.'/?'.Arr::query(['depuis' => 'fiche', 'sujet' => 'donnees', ...$choixPublic]);
     $choisie = !$indisponible && ($detail || $classe);
     $avecFrais = isset($rubriques['frais']) || $grille;

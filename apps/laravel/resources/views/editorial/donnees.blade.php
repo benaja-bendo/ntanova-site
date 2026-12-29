@@ -98,6 +98,9 @@
                 <h3>Réutilisation des données de NTanova</h3>
                 <p>Les conditions s’appliquent aussi aux données chargées par le navigateur pour consulter la carte et les fiches. Sans convention écrite avec NTanova, vous ne pouvez pas effectuer de copie systématique ou automatique pour republier, revendre ou constituer une autre base.</p>
                 <p>N’utilisez pas les numéros pour du démarchage commercial. Ne présentez pas NTanova comme un service de l’État ni les fiches comme validées par une administration. N’attribuez pas à NTanova des données modifiées.</p>
+                <h3>Établissements recensés par le ministère</h3>
+                <p>Pour repérer des établissements, NTanova utilise aussi l’<a href="https://annuaire.meppsa.cg/" rel="noreferrer">annuaire e-MEPPSA</a>. Les conditions ci-dessus portent sur le travail de NTanova. Seul l’éditeur de la source peut préciser les conditions de réutilisation de son annuaire.</p>
+                <p>La présence d’une école dans cet annuaire ne vaut ni visite sur place ni validation de la fiche NTanova par le ministère ou par l’école. <a href="{{ route('methode') }}/#m-corriger">Signaler une erreur ou une fermeture</a>.</p>
                 <h3>Limites géographiques</h3>
                 <p>Les limites de quartiers, d’arrondissements et de villes issues d’OpenStreetMap restent réutilisables selon leur propre licence, y compris après simplification. © Les contributeurs d’<a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>, sous licence <a href="https://opendatacommons.org/licenses/odbl/1-0/">ODbL 1.0</a>. Conservez le crédit et la même licence pour une base dérivée.</p>
                 <h3>Limites des données</h3>

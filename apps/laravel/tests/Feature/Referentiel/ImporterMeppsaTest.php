@@ -209,7 +209,9 @@ test('l’import e-MEPPSA exclut les candidats libres, dédoublonne, n’invente
         $this->get($lycee->adressePublique().'/')
             ->assertOk()
             ->assertSeeText('Lycée d’enseignement général : séries à confirmer auprès de l’établissement (généralement A, C ou D).')
-            ->assertSeeText('Établissement référencé depuis l’annuaire général');
+            ->assertSeeText('Établissement référencé depuis l’annuaire général')
+            ->assertSeeText('Adresse à confirmer')->assertSee('href="#source"', false)
+            ->assertSee('https://annuaire.meppsa.cg/')->assertSee('/#m-corriger');
 
         DB::enableQueryLog();
         $this->get('/')

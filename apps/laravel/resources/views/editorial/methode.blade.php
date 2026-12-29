@@ -30,6 +30,7 @@
             <section id="m-entrees" class="cadre ed-section">
                 <h2 id="titre-entrees">Qui fournit les informations ?</h2>
                 <p>Les informations viennent des relais, des établissements et des recherches de NTanova au Congo-Brazzaville.</p>
+                <p>L’<a href="https://annuaire.meppsa.cg/" rel="noreferrer">annuaire e-MEPPSA</a> du ministère permet de repérer des écoles dans les localités où nos relais ne sont pas encore passés. La mention « Adresse à confirmer » invite à vérifier l’emplacement avant le départ. Une école peut apparaître dans la liste sans point sur la carte.</p>
                 <p>Chaque adresse a sa propre page. NTanova vérifie les sources et recherche les doublons.</p>
             </section>
         </div>

@@ -21,7 +21,11 @@
                 @if($resume && !$choisie)<p class="resume">{{ $resume }}</p>@endif
                 <p class="preuves">
                     <a class="niveau-lien" href="{{ $racine }}{{ route('methode', absolute: false) }}/#mentions"><x-niveau :niveau="$niveau->niveau"/><span class="hors-ecran"> : comprendre les quatre niveaux</span></a>
-                    <span>{{ $niveau->precision() }}</span>
+                    @if($issueAnnuaire && !$position)
+                        <span>Annuaire du ministère · <a href="#source">Adresse à confirmer</a></span>
+                    @else
+                        <span>{{ $niveau->precision() }}</span>
+                    @endif
                     @if($niveau->ligneDeVisite())<span>{{ $niveau->ligneDeVisite() }}</span>@endif
                 </p>
             </div>

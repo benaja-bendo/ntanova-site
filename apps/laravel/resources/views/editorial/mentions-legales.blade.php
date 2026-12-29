@@ -43,6 +43,7 @@
                 <dt>Dessins et icônes</dt>
                 <dd>Illustrations de NTanova avec des objets de Phosphor Icons (licence MIT), icônes de Lucide (licence ISC) et de Tabler Icons (licence MIT).</dd>
                 <dt>Fiches, sources et dates</dt>
+                <dd>Pour certains établissements de l’enseignement général, la source initiale est l’<a href="https://annuaire.meppsa.cg/" rel="noreferrer">annuaire e-MEPPSA du ministère</a>. NTanova édite ses fiches de façon indépendante.</dd>
                 <dd>Les données de NTanova relèvent des <a href="{{ route('donnees') }}/#conditions">conditions de réutilisation de l’annuaire</a>.</dd>
             </dl>
         </section>
