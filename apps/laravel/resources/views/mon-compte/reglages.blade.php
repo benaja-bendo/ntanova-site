@@ -8,6 +8,7 @@
         $refusProfil->has('name') => 'nom',
         default => null,
     };
+    $adresseConfirmable = App\Support\Demonstration::adresseConfirmable();
     $minimum = Password::default()->appliedRules()['min'];
 @endphp
 <section class="co-groupe" aria-labelledby="identite">
@@ -26,10 +27,12 @@
             </form>
         </x-reglage-compte>
         <x-reglage-compte name="reglages-compte" id="reglage-adresse" titre="Adresse e-mail" icone="message" :ouvert="$ouvert === 'adresse'"
-            :action="$adresseEnAttente ? 'À confirmer' : ($personne->password ? 'Modifier' : 'En savoir plus')">
+            :action="$adresseEnAttente ? 'À confirmer' : ($personne->password && $adresseConfirmable ? 'Modifier' : 'En savoir plus')">
             <x-slot:valeur>{{ $personne->email }}</x-slot:valeur>
             <x-erreur champ="adresse" viser/>
-            @if ($personne->password)
+            @if (! $adresseConfirmable)
+                <p>Le changement d’adresse sera disponible lorsque le site pourra envoyer un lien de confirmation.</p>
+            @elseif ($personne->password)
                 @if ($adresseEnAttente)
                     <x-ui.message>Si vous recevez un lien à l’adresse <strong>{{ $adresseEnAttente }}</strong>, ouvrez-le dans l’heure. Sinon, vérifiez l’adresse et les courriers indésirables.</x-ui.message>
                 @endif
@@ -89,7 +92,9 @@
                     <button type="submit">Changer mon mot de passe</button>
                 </form>
             @else
-                @if (config('espaces.demonstration') && ! App\Support\Demonstration::courrielsPartent())
+                @if (! $adresseConfirmable)
+                    <p>Vous entrez avec Google. L’ajout d’un mot de passe nécessite un lien par e-mail, indisponible pour le moment.</p>
+                @elseif (config('espaces.demonstration') && ! App\Support\Demonstration::courrielsPartent())
                     <p>Vous entrez avec Google. Aucun e-mail de création de mot de passe ne part de ce site de test.</p>
                 @else
                     <p>Vous entrez avec Google. Pour ajouter un mot de passe, déconnectez-vous et choisissez « Mot de passe oublié ? » à la connexion.</p>

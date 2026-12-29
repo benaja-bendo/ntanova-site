@@ -1,3 +1,4 @@
+@props(['separateur' => true])
 {{-- Fermée : rien. Simulée : sur ce Mac seulement, et dite. Ouverte : le bouton au dessin demandé par Google. --}}
 @if(App\Actions\Fortify\CompteGoogle::disponible())
     @if(config('espaces.simulation'))
@@ -15,5 +16,5 @@
         @endif
     @endif
     <x-erreur champ="google"/>
-    <p class="acces-ou"><span>ou par e-mail</span></p>
+    @if($separateur)<p class="acces-ou"><span>ou par e-mail</span></p>@endif
 @endif

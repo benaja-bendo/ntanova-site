@@ -197,3 +197,31 @@ test('l’inscription Google ne prend pas la place d’un compte classique', fun
     expect($classique->refresh()->google_subject)->toBeNull();
     $this->assertDatabaseCount('users', 1);
 });
+
+test('sans livraison de courrier, le serveur ouvert garde Google et refuse les comptes à confirmer', function () {
+    config(['app.env' => 'production', 'mail.default' => 'array', 'espaces.demonstration' => false, 'services.google.registration' => true]);
+    simulerGoogle('nouveau-visiteur', 'exemple-fictif@gmail.com');
+    $this->get(route('register'))->assertOk()->assertSeeText('Continuer avec Google')
+        ->assertSeeText('inscription par e-mail est indisponible')
+        ->assertDontSee('name="password"', false)->assertDontSeeText('ou par e-mail');
+    $this->post(route('register.store'), [
+        'name' => 'Essai', 'email' => 'essai@example.test',
+        'password' => 'Un mot de passe de test 42!', 'password_confirmation' => 'Un mot de passe de test 42!',
+    ])->assertSessionHasErrors('email');
+    $this->assertDatabaseCount('users', 0);
+    $this->get(route('login'))->assertSee('name="password"', false);
+    $this->get(route('google.retour'))->assertRedirect(route('mon-compte'));
+    $this->assertAuthenticatedAs(User::sole());
+    $this->get(route('mon-compte.profil'))->assertDontSeeText('Mot de passe oublié')->assertSeeText('Vous entrez avec Google');
+    config(['mail.default' => 'smtp']);
+    $this->post(route('logout'));
+    $this->get(route('register'))->assertSee('name="password"', false)->assertSeeText('ou par e-mail');
+});
+
+test('un compte existant peut garder son mot de passe sans demander un changement d’adresse impossible', function () {
+    config(['app.env' => 'production', 'mail.default' => 'array', 'espaces.demonstration' => false]);
+    $compte = User::factory()->create();
+    $this->actingAs($compte)->get(route('mon-compte.profil'))->assertDontSee('name="email"', false)->assertSeeText('Changer mon mot de passe');
+    $this->put(route('user-profile-information.update'), ['email' => 'suite@example.test', 'current_password' => 'password'])
+        ->assertSessionHasErrorsIn('updateProfileInformation', 'email');
+});

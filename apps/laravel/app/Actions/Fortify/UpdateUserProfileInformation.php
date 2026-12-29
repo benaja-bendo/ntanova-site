@@ -4,6 +4,7 @@ namespace App\Actions\Fortify;
 
 use App\Actions\Identite\ChangerAdresse;
 use App\Models\User;
+use App\Support\Demonstration;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Support\Str;
@@ -33,6 +34,10 @@ class UpdateUserProfileInformation implements UpdatesUserProfileInformation
         $avecAdresse = array_key_exists('email', $input);
         $nouvelle = Str::lower(trim((string) ($input['email'] ?? '')));
         $change = $avecAdresse && $nouvelle !== Str::lower($user->email);
+
+        if ($change && ! Demonstration::adresseConfirmable()) {
+            throw ValidationException::withMessages(['email' => 'Le changement d’adresse est indisponible pour le moment.'])->errorBag('updateProfileInformation');
+        }
 
         $champs = Validator::make($input, [
             'name' => [Rule::requiredIf(! $avecAdresse), 'string', 'max:255'],

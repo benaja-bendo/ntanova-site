@@ -16,6 +16,12 @@ final class Demonstration
         return config('espaces.simulation') || (app()->isLocal() && ! config('annuaire.indexable'));
     }
 
+    /** Les simulations conservent leur parcours fictif. Un vrai compte doit pouvoir être confirmé. */
+    public static function adresseConfirmable(): bool
+    {
+        return config('app.env') !== 'production' || self::active() || self::courrielsPartent();
+    }
+
     /** Aucun écran ne promet un e-mail que ce serveur garde pour lui. */
     public static function courrielsPartent(): bool
     {

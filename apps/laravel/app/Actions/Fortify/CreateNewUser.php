@@ -23,6 +23,10 @@ class CreateNewUser implements CreatesNewUsers
      */
     public function create(array $input): User
     {
+        if (! Demonstration::adresseConfirmable()) {
+            throw ValidationException::withMessages(['email' => 'L’inscription par e-mail est indisponible pour le moment.']);
+        }
+
         Validator::make($input, [
             'name' => ['required', 'string', 'max:255'],
             'email' => [
