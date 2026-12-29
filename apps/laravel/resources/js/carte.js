@@ -29,13 +29,15 @@ async function explorer(bloc) {
     }
     const sites = donnees.features;
     const horsCarte = Array.isArray(donnees.horsCarte) ? donnees.horsCarte : [];
+    const horsCarteTotal = Number.isInteger(donnees.horsCarteTotal) ? donnees.horsCarteTotal : horsCarte.length;
     // Le total de la liste et celui de la carte diffèrent quand une fiche n’a pas de point : le dire là où on compte.
-    const bilan = sites.length + ' avec un point' + (horsCarte.length ? ' · ' + horsCarte.length + ' sans point' : '');
+    const bilan = sites.length + ' avec un point' + (horsCarteTotal ? ' · ' + horsCarteTotal + ' sans point' : '');
     info.textContent = el('fond') ? bilan : '';
 
-    if (horsCarte.length && el('hors-carte') && el('hors-carte-liste')) {
+    if (horsCarteTotal && el('hors-carte') && el('hors-carte-liste')) {
         el('hors-carte').hidden = false;
-        el('hors-carte-titre').textContent = 'Sans point, dans la liste seulement (' + horsCarte.length + ')';
+        const suffixe = horsCarteTotal > horsCarte.length ? ' — aperçu des ' + horsCarte.length + ' premières' : '';
+        el('hors-carte-titre').textContent = 'Sans point, dans la liste seulement (' + horsCarteTotal + suffixe + ')';
         el('hors-carte-liste').replaceChildren(...horsCarte.map(ligneSansPoint));
     }
 
@@ -45,7 +47,7 @@ async function explorer(bloc) {
         return;
     }
 
-    const total = sites.length + horsCarte.length;
+    const total = sites.length + horsCarteTotal;
     const titre = document.querySelector('#resultats');
     const titreComplet = titre.textContent;
     const parDistance = new URLSearchParams(location.search).get('tri') === 'proches';
@@ -88,7 +90,7 @@ async function explorer(bloc) {
         titre.textContent = trouves.length + (trouves.length > 1 ? ' résultats' : ' résultat') + portee;
         const absents = [
             trouves.length < sites.length && sites.length - trouves.length + ' plus loin',
-            horsCarte.length && horsCarte.length + ' sans point sur la carte',
+            horsCarteTotal && horsCarteTotal + ' sans point sur la carte',
         ].filter(Boolean).join(', ');
         el('distance').textContent = (trouves.length ? trouves.length + ' sur ' : 'Aucune école' + portee + ', sur ') + total + (total > 1 ? ' résultats' : ' résultat')
             + (trouves.length ? ', de la plus proche à la plus éloignée' : '') + '. ' + (absents ? 'Non comptées : ' + absents + '. ' : '')

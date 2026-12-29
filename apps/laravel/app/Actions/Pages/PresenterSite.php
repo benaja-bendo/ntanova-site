@@ -31,8 +31,9 @@ final readonly class PresenterSite
     {
         $ecole = $site->institution;
         $nom = $ecole->name;
-        $lieu = implode(' · ', array_unique(array_filter([$site->neighbourhood, $site->district, $site->city])));
-        $titre = implode(' — ', array_unique(array_filter([$nom, $site->label, $site->city])));
+        $localitePrincipale = $site->city ?: $site->department;
+        $lieu = implode(' · ', array_unique(array_filter([$site->neighbourhood, $site->district, $localitePrincipale])));
+        $titre = implode(' — ', array_unique(array_filter([$nom, $site->label, $localitePrincipale])));
         $cheminPage = $site->public_number && $site->public_slug
             ? route('annuaire.fiche', [$site->public_slug, $site->public_number], false).'/'
             : '/ecoles/';

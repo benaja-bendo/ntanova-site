@@ -59,7 +59,8 @@ if (section) {
             const total = villes[lien.dataset.cle] ?? 0;
             const libelle = total + (total > 1 ? ' résultats' : ' résultat');
             lien.toggleAttribute('hidden', !total);
-            lien.setAttribute('href', '/ecoles/?' + new URLSearchParams({ q: mots, ville: lien.dataset.ville }));
+            const cleFiltre = lien.dataset.critere || 'ville';
+            lien.setAttribute('href', '/ecoles/?' + new URLSearchParams({ q: mots, [cleFiltre]: lien.dataset.ville }));
             const nombre = lien.querySelector('[data-nombre]');
             if (nombre) nombre.textContent = libelle;
             else lien.setAttribute('aria-label', lien.dataset.ville + ' · ' + libelle);

@@ -52,7 +52,7 @@ class Campus extends Model
     use HasFactory, HasUuids, SoftDeletes;
 
     /** Ce qu'une lecture partielle doit rapporter pour que displayName() dise vrai. */
-    public const COLONNES_DU_NOM = 'id,institution_id,label,city,district,neighbourhood,public_number';
+    public const COLONNES_DU_NOM = 'id,institution_id,label,department,city,district,neighbourhood,public_number';
 
     /** Fonctionnalités de la page publique pilotables depuis l'administration (actives par défaut). */
     public const OPTIONS_PAGE = [
@@ -130,6 +130,12 @@ class Campus extends Model
     public function media(): HasMany
     {
         return $this->hasMany(CampusMedia::class);
+    }
+
+    /** @return HasMany<CampusExternalLink, $this> */
+    public function externalLinks(): HasMany
+    {
+        return $this->hasMany(CampusExternalLink::class);
     }
 
     /** Quelqu'un parle pour toute l'école : sa direction, ou celle du lieu quand il n'y en a qu'un. */

@@ -14,8 +14,8 @@ final class EmpreinteDePage
 {
     /** Ce que lit une famille. */
     public const SUIVIES = [
-        'campuses' => ['id', 'institution_id', 'label', 'shifts', 'page_version', 'public_number', 'city', 'district', 'neighbourhood', 'landmark',
-            'longitude', 'latitude', 'position_source', 'origin', 'located_at', 'curriculum_note', 'signboard_phone', 'public_phone',
+        'campuses' => ['id', 'institution_id', 'label', 'shifts', 'page_version', 'public_number', 'department', 'city', 'district', 'neighbourhood', 'landmark',
+            'longitude', 'latitude', 'position_source', 'origin', 'registry_source', 'located_at', 'curriculum_note', 'signboard_phone', 'public_phone',
             'public_phone_agreed_on', 'statement_body', 'statement_stated_on', 'teaching_languages', 'facts', 'contact_deadlines', 'admissions',
             'accreditations', 'posts', 'openings', 'class_sizes', 'show_openings_public', 'show_class_sizes_public', 'shifts_source',
             'shifts_declared_on', 'languages_source', 'languages_declared_on'],

@@ -12,7 +12,7 @@ use Illuminate\Support\Str;
 /** Un état d'annuaire partageable. La position du visiteur n'y entre jamais. */
 final readonly class Criteres
 {
-    public const FACETTES = ['niveau' => 'Niveau', 'ville' => 'Ville', 'arrondissement' => 'Arrondissement', 'quartier' => 'Quartier', 'type' => 'Statut', 'serie' => 'Série', 'diplome' => 'Diplôme', 'domaine' => 'Domaine', 'rythme' => 'Rythme', 'frais' => 'Frais par mois'];
+    public const FACETTES = ['niveau' => 'Niveau', 'departement' => 'Département', 'ville' => 'Ville', 'arrondissement' => 'Arrondissement', 'quartier' => 'Quartier', 'type' => 'Statut', 'serie' => 'Série', 'diplome' => 'Diplôme', 'domaine' => 'Domaine', 'rythme' => 'Rythme', 'frais' => 'Frais par mois'];
 
     public const NIVEAUX = ['M' => 'Crèche et maternelle', 'P' => 'Primaire', 'C' => 'Collège', 'L' => 'Lycée', 'T' => 'Technique et professionnel', 'S' => 'Supérieur et autres formations'];
 

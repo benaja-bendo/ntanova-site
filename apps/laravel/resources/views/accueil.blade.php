@@ -37,8 +37,9 @@
                     {{-- Toutes les villes sont écrites : au repos les huit premières se voient, le filtre montre aussi les suivantes. --}}
                     <div class="lieux">
                         @foreach($villes as $ville)
-                            <a href="{{ $ville['lien'] }}" data-lieu="{{ $ville['chemin'] }}" data-ville="{{ $ville['nom'] }}" data-cle="{{ $ville['cle'] }}" @if($loop->index >= 8) hidden @endif><strong>{{ $ville['nom'] }}</strong>
-                                <span data-nombre>{{ $ville['total'] }} {{ $ville['total'] > 1 ? 'sites' : 'site' }}</span>
+                            @php($critereLieu = array_key_first($ville['criteres']) ?? 'ville')
+                            <a href="{{ $ville['lien'] }}" data-lieu="{{ $ville['chemin'] }}" data-ville="{{ $ville['nom'] }}" data-cle="{{ $ville['cle'] }}" data-critere="{{ $critereLieu }}" @if($loop->index >= 8) hidden @endif><strong>{{ $ville['nom'] }}</strong>
+                                <span data-nombre>{{ number_format($ville['total'], 0, ',', "\u{A0}") }} {{ $ville['total'] > 1 ? 'sites' : 'site' }}@if($ville['situes'] > 0 && $ville['situes'] < $ville['total']) · {{ $ville['situes'] }} sur carte @endif</span>
                                 <x-public.icone nom="chevron"/>
                             </a>
                         @endforeach

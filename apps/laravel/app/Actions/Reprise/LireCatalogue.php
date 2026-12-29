@@ -131,6 +131,7 @@ final class LireCatalogue
                 'created_at' => CompteSupabase::horodatage($ligne->created_at),
                 'updated_at' => CompteSupabase::horodatage($ligne->updated_at),
                 'division_id' => $ligne->division_id,
+                'department' => $lieux[1] ?? null,
                 'city' => $lieux[2] ?? null,
                 'district' => $lieux[3] ?? null,
                 'neighbourhood' => $ligne->neighbourhood,

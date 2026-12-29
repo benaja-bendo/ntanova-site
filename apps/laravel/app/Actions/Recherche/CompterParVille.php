@@ -30,8 +30,11 @@ final readonly class CompterParVille
      */
     public function selon(Criteres $criteres): array
     {
-        return DB::query()->fromSub($this->recherche->requete($criteres)->reorder()->toBase(), 'site')->whereNotNull('city')
-            ->selectRaw(TexteRecherche::sql('city').' as cle, min(city) as nom, count(*) as total')
+        $zone = 'coalesce(city, department)';
+
+        return DB::query()->fromSub($this->recherche->requete($criteres)->reorder()->toBase(), 'site')
+            ->whereRaw("$zone is not null")
+            ->selectRaw(TexteRecherche::sql($zone)." as cle, min($zone) as nom, count(*) as total")
             ->groupByRaw('1')->orderByDesc('total')->orderBy('nom')->get()
             ->mapWithKeys(fn (object $ville) => [$ville->cle => ['nom' => (string) $ville->nom, 'total' => (int) $ville->total]])->all();
     }

@@ -19,6 +19,9 @@ final class CarteController extends Controller
 {
     public const TUILES = 'annuaire/congo.pmtiles';
 
+    /** Au-delà, la carte envoie seulement le compteur exact et un aperçu borné pour rester légère en 3G. */
+    public const MAX_HORS_CARTE = 40;
+
     public static function urlTuiles(): ?string
     {
         $externe = config('espaces.tuiles_url');
@@ -41,18 +44,28 @@ final class CarteController extends Controller
     public function ecoles(Request $request, ChercherSites $recherche, CorrigerRecherche $correction, NiveauDePage $calcul): JsonResponse
     {
         $criteres = $correction->retenir(Criteres::depuis($request));
-        $sites = $recherche->requete($criteres)->avecLogo()->get();
-        $niveaux = $calcul->pour($sites);
-        $points = $sites->map(fn (Campus $site, int $index) => ResultatPublic::point($site, $criteres, $index, $niveaux[$site->id]->niveau));
-        [$situes,$autres] = $points->partition(fn ($point) => $point['geometry'] !== null);
+        $base = $recherche->requete($criteres);
+        $situes = (clone $base)->whereNotNull('campuses.latitude')->whereNotNull('campuses.longitude')->avecLogo()->get();
+        $sansPoint = (clone $base)->where(fn ($q) => $q->whereNull('campuses.latitude')->orWhereNull('campuses.longitude'));
+        $horsCarteTotal = (clone $sansPoint)->count();
+        $autres = $horsCarteTotal > 0 ? $sansPoint->avecLogo()->limit(self::MAX_HORS_CARTE)->get() : collect();
 
-        return response()->json(['type' => 'FeatureCollection', 'features' => $situes->values(), 'total' => $points->count(),
-            'horsCarte' => $autres->pluck('properties')->values()], 200, ['X-Robots-Tag' => 'noindex']);
+        $niveaux = $calcul->pour($situes->concat($autres));
+        $features = $situes->values()->map(fn (Campus $site, int $index) => ResultatPublic::point($site, $criteres, $index, $niveaux[$site->id]->niveau));
+        $horsCarte = $autres->values()->map(fn (Campus $site, int $index) => ResultatPublic::point($site, $criteres, $situes->count() + $index, $niveaux[$site->id]->niveau)['properties']);
+
+        return response()->json([
+            'type' => 'FeatureCollection',
+            'features' => $features,
+            'total' => $situes->count() + $horsCarteTotal,
+            'horsCarte' => $horsCarte,
+            'horsCarteTotal' => $horsCarteTotal,
+        ], 200, ['X-Robots-Tag' => 'noindex']);
     }
 
     public function index(Request $request, ChercherSites $recherche, CorrigerRecherche $correction): JsonResponse
     {
-        $sites = $recherche->requete($correction->retenir(Criteres::depuis($request)))->with(['programs' => fn ($q) => $q->actifs()])->get();
+        $sites = $recherche->requete($correction->retenir(Criteres::depuis($request)))->with(['programs' => fn ($q) => $q->actifs()])->limit(500)->get();
 
         return response()->json($sites->toBase()->map(fn (Campus $site): array => [
             'i' => $site->public_number, 'n' => $site->institution->name, 'e' => $site->label, 'u' => $site->adressePublique().'/',

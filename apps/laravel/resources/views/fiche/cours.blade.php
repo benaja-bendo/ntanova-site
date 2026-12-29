@@ -27,6 +27,9 @@
                 </li>
             @endforeach
         </ul>
+        @if(isset($cycles['lycee']) && $formations->where('cycle', 'lycee')->isEmpty())
+            <p class="note">Lycée d’enseignement général : séries à confirmer auprès de l’établissement (généralement A, C ou D).</p>
+        @endif
     @endif
     @if($formations->isNotEmpty())
         @if($suivantes->isNotEmpty())
