@@ -29,7 +29,6 @@ final class ConsequencesCompte
             $ajout ? 'Confirmer et donner' : 'Confirmer le retrait',
             array_values(array_filter([
                 $restent,
-                $ajout && ! $compte->hasEnabledTwoFactorAuthentication() ? 'Avant d’entrer, cette personne devra activer la double vérification.' : null,
                 'Ses accès dans des écoles ne changent pas.',
             ])),
             $ajout || $autres !== [] ? null : 'C’est sa seule fonction : cette personne n’entrera plus dans l’administration.',

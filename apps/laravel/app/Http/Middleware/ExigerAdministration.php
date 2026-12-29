@@ -10,7 +10,7 @@ use Symfony\Component\HttpFoundation\Response;
 
 class ExigerAdministration
 {
-    /** Clé de session : compte et heure du dernier second facteur réussi. */
+    /** Clé de session : compte et heure de la dernière preuve d’identité (connexion, ou second facteur s’il est activé). */
     public const CLE_SESSION = 'second_facteur_verifie';
 
     /** Vrai quand la personne peut ouvrir l'accueil de l'administration : la page de refus le lit sans interroger la base. */
@@ -25,8 +25,9 @@ class ExigerAdministration
     }
 
     /**
-     * Le rôle est relu à chaque requête ; le second facteur doit avoir été prouvé
-     * dans la session courante, quelle que soit la façon dont la personne s’est connectée.
+     * Le rôle est relu à chaque requête. La double vérification est facultative :
+     * si la personne l’a activée, le code doit avoir été donné dans la session courante ;
+     * sinon la connexion fait foi. Dans les deux cas, pas plus de 2 heures.
      */
     public function handle(Request $request, Closure $next, string $geste = 'entrer'): Response
     {
@@ -38,12 +39,7 @@ class ExigerAdministration
         $request->attributes->set(self::PEUT_ENTRER, true);
         abort_unless($compte->peutEnInterne($geste), 403);
 
-        if (! $compte->hasEnabledTwoFactorAuthentication()) {
-            return redirect()->route('mon-compte.profil')
-                ->with('status', 'L’administration exige la double vérification : activez-la ici, puis revenez.');
-        }
-
-        if (! $this->secondFacteurProuve($request, $compte)) {
+        if (! $this->connexionProuvee($request, $compte)) {
             Auth::logout();
             $request->session()->invalidate();
             $request->session()->regenerateToken();
@@ -53,7 +49,9 @@ class ExigerAdministration
             }
 
             return redirect()->route('login')
-                ->with('status', 'Pour entrer dans l’administration, reconnectez-vous et saisissez le code de la double vérification.');
+                ->with('status', $compte->hasEnabledTwoFactorAuthentication()
+                    ? 'Pour entrer dans l’administration, reconnectez-vous et saisissez le code de la double vérification.'
+                    : 'Pour entrer dans l’administration, reconnectez-vous.');
         }
 
         $reponse = $next($request);
@@ -64,7 +62,7 @@ class ExigerAdministration
         return $reponse;
     }
 
-    private function secondFacteurProuve(Request $request, User $compte): bool
+    private function connexionProuvee(Request $request, User $compte): bool
     {
         if (Auth::viaRemember()) {
             return false;

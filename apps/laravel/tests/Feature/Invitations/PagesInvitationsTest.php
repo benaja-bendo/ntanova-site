@@ -62,8 +62,9 @@ it('réserve /admin/invitations à l\'administration, comme /admin', function ()
     $this->actingAs($directeur)->get('/admin/invitations')->assertForbidden();
     $this->actingAs($directeur)->post('/admin/invitations', [])->assertForbidden();
 
-    $sansSecondFacteur = compteAdministrateur();
-    $this->actingAs($sansSecondFacteur)->get('/admin/invitations')->assertRedirect(route('mon-compte.profil'));
+    // Une session posée sans connexion réelle ne vaut pas.
+    $sansConnexion = compteAdministrateur();
+    $this->actingAs($sansConnexion)->get('/admin/invitations')->assertRedirect(route('login'));
 });
 
 it('montre à l\'administrateur le formulaire, les sites de chaque école et les invitations, adresse comprise', function () {

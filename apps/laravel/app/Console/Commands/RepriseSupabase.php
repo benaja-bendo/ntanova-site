@@ -48,7 +48,7 @@ Ce qui n'est PAS repris
   Comptes supprimés, bannis, anonymes, sans adresse, sans moyen de connexion vérifié
     (à rapprocher auprès du fournisseur avant toute reprise) ou au hash illisible.
   Relais en attente (comptés, sans rôle : ils se portent à nouveau candidats).
-  Le TOTP de Supabase : les administrateurs réactivent leur double vérification dans Laravel
+  Le TOTP de Supabase : les administrateurs peuvent réactiver leur double vérification dans Laravel
     (two_factor_* reste nul). Prévenir chaque administrateur avant la bascule.
   Les invitations en attente (à renvoyer), les historiques et journaux de l'ancien système (à garder
     dans la sauvegarde), les sessions, les brouillons de vitrine et les photos de travail.

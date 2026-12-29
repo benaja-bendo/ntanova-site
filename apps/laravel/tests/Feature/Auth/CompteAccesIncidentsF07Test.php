@@ -109,8 +109,8 @@ it('F07.3 : la seule direction active demande une fermeture : vacance anticipée
         ->assertDontSee($directeur->user->email)
         ->assertDontSeeText('Complexe F073');
 
-    // Une promotion en administrateur exige toujours la 2FA et la session courte de 2 h
+    // Une promotion en administrateur exige de se reconnecter : la session ouverte avant ne suffit pas.
     Role::Administrateur->preparer();
     $directeur->user->assignRole(Role::Administrateur->value);
-    $this->actingAs($directeur->user)->get(route('admin'))->assertRedirect(route('mon-compte.profil'));
+    $this->actingAs($directeur->user)->get(route('admin'))->assertRedirect(route('login'));
 });

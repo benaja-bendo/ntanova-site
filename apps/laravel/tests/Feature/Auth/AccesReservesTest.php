@@ -38,20 +38,32 @@ test('un administrateur n’entre pas dans l’espace relais sans ce rôle', fun
     $this->actingAs(administrateur())->get('/relais')->assertForbidden();
 });
 
-test('un administrateur sans double vérification est renvoyé vers Mon compte', function () {
+test('un administrateur sans double vérification entre avec son mot de passe', function () {
     $admin = administrateur(avecTotp: false);
 
-    $this->actingAs($admin)->get('/admin')
-        ->assertRedirect(route('mon-compte.profil'))
-        ->assertSessionHas('status');
-    $this->assertAuthenticatedAs($admin);
+    $this->post(route('login.store'), ['email' => $admin->email, 'password' => 'password'])->assertRedirect();
+    $this->get('/admin')->assertOk()->assertSee('Administration');
 });
 
-test('un administrateur dont le TOTP est en attente de confirmation est aussi renvoyé vers Mon compte', function () {
+test('une activation commencée mais non confirmée ne bloque pas l’entrée', function () {
     $admin = administrateur(avecTotp: false);
     $admin->forceFill(['two_factor_secret' => encrypt('SECRET')])->save();
 
-    $this->actingAs($admin)->get('/admin')->assertRedirect(route('mon-compte.profil'));
+    $this->post(route('login.store'), ['email' => $admin->email, 'password' => 'password'])->assertRedirect();
+    $this->get('/admin')->assertOk();
+});
+
+test('sans double vérification aussi, l’administration se referme après 2 heures', function () {
+    $this->freezeTime();
+    config(['session.lifetime' => 43200]);
+    $admin = administrateur(avecTotp: false);
+    $this->post(route('login.store'), ['email' => $admin->email, 'password' => 'password']);
+
+    $this->travel(119)->minutes();
+    $this->get('/admin')->assertOk();
+    $this->travel(1)->minute();
+    $this->get('/admin')->assertRedirect(route('login'));
+    $this->assertGuest();
 });
 
 test('un administrateur sans preuve du second facteur dans la session est déconnecté puis renvoyé à la connexion', function () {
