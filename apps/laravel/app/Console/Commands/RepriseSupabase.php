@@ -35,9 +35,15 @@ Ce qui est repris
   Images autorisées des sites publiés. Si la copie en contient, préciser --medias=/chemin/vers/releves
     dès l'essai à blanc. Les images et leurs aperçus WebP vont sur le disque local privé avec --ecrire.
     Un rejeu compare les empreintes des fichiers présents et refuse toute différence.
+    En cas d'interruption, conserver le marqueur privé .reprise-en-cours et les pièces.
+    Isoler la cible puis rapprocher l'instantané, le journal et les fichiers avant toute nouvelle tentative.
   Formulaires historiques du public et suivi, chiffrés dans la destination.
   Relevés rattachables, séparés du catalogue. Les références ambiguës restent isolées. Un site
     « prêt » est repris en brouillon ; un site à la corbeille reste à la corbeille.
+  Attentes simples des relais actifs vérifiés, originaux privés et contacts documentés.
+  Gains automatiques rattachés au relevé accepté, avec relecteur inconnu si aucune révision.
+  Gains manuels, versements et annulations avec auteur documenté. Le journal de console reste distinct.
+  Arrêt sur révision incohérente, ancienne semaine payée, prime, mission rémunérée ou essai.
   Relais suspendus : la suspension, sans le rôle. L'administration peut rétablir.
   Mandats : responsable devient responsable_de_page, tient_la_page devient gestionnaire_de_page ; statut et dates
     copiés avec le droit de confirmer un téléphone. Aucun droit de direction. granted_by vide. Un mandat incohérent n'est pas forcé : compté et signalé par identifiant.
@@ -51,7 +57,10 @@ Ce qui n'est PAS repris
   Le TOTP de Supabase : les administrateurs peuvent réactiver leur double vérification dans Laravel
     (two_factor_* reste nul). Prévenir chaque administrateur avant la bascule.
   Les invitations en attente (à renvoyer), les historiques et journaux de l'ancien système (à garder
-    dans la sauvegarde), les sessions, les brouillons de vitrine et les photos de travail.
+    dans la sauvegarde), les sessions, les brouillons de vitrine et les médias privés du catalogue.
+    Les originaux et contacts hors des attentes sont seulement inventoriés.
+    --medias exige une copie dédiée du bucket. Son inventaire complet entre dans l’empreinte,
+    y compris les fichiers hors transfert. Contrôler ses écarts avant toute bascule.
 
 Une identité Google unique, vérifiée et cohérente conserve le sujet stable et son UUID, même sans mot de passe.
 Une source qui change après la reprise exige une nouvelle cible vierge. --reprendre ne synchronise aucun retrait.

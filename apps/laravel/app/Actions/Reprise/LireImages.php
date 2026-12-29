@@ -18,6 +18,15 @@ final class LireImages
      */
     public function handle(Connection $source, RapportDeReprise $rapport, array $sites, CopierImages $copies): array
     {
+        if ($source->scalar(<<<'SQL'
+            select exists(
+                select from prive.media_cleanup_queue q
+                join (select storage_path from public.public_campus_media
+                    union all select storage_path from public.public_campus_photos) p using (storage_path)
+            )
+            SQL)) {
+            throw new RepriseImpossible('Une image annoncée publique figure parmi les suppressions. Vérifier le retrait avant reprise.');
+        }
         $medias = $codes = $proprietaires = [];
         $ecoles = array_fill_keys(array_column(array_filter($sites, CatalogueLu::publie(...)), 'institution_id'), true);
         $galerie = $source->table('public.public_campus_media')->select('id', 'campus_id', 'institution_id',

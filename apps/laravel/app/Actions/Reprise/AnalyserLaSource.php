@@ -20,7 +20,7 @@ class AnalyserLaSource
 {
     public function __construct(
         private LireCatalogue $catalogue, private LireReleves $releves, private LireMessages $messages,
-        private InventorierLeSolde $inventaire,
+        private InventorierLeSolde $inventaire, private LireAttentes $attentes, private LirePaie $paie, private InventorierLesMedias $medias,
     ) {}
 
     public const LOT = 500;
@@ -44,18 +44,26 @@ class AnalyserLaSource
             $administrateurs = $this->administrateurs($source, $rapport, $comptes);
             [$mandats,$conflits] = $this->mandats($source, $rapport, $comptes, $catalogue, $progres);
             [$releves, $ecarts] = $this->releves->handle($source, $rapport, $catalogue, $comptes);
+            $terrain = $this->attentes->handle($source, $releves, $relais, $copies, $rapport);
+            [$gains, $versements, $soldes] = $this->paie->handle($source, $comptes, $administrateurs, $releves, $rapport);
+            $tables = [...$terrain, 'relay_payout_credits' => $gains, 'relay_payout_transfers' => $versements];
+            foreach (ComplementRelais::FAMILLES as $table => $famille) {
+                $rapport->compter($famille.'.lus', count($tables[$table]));
+            }
+            $complement = new ComplementRelais($tables, $soldes);
             $messages = $this->messages->handle($source, $rapport, $catalogue->sites);
             $this->inventaire->handle($source, $rapport, $mandats);
+            $inventaireMedias = $this->medias->handle($source, $rapport, $copies->dossier);
         } catch (RepriseImpossible $arret) {
             throw $arret;
         } catch (Throwable $erreur) {
             // Une table, un schéma ou une colonne absents : la source n'est pas une copie de Supabase.
-            throw $erreur instanceof QueryException && in_array($erreur->getCode(), ['42P01', '42703', '3F000'], true)
+            throw $erreur instanceof QueryException && in_array($erreur->getCode(), ['42P01', '42703', '3F000', '42883'], true)
                 ? RepriseImpossible::sourceIllisible()
                 : $erreur;
         }
 
-        return new PlanDeReprise($comptes, $relais, $administrateurs, $catalogue, $mandats, $suspendus, $releves, [...$catalogue->ecarts, ...$ecarts, ...$conflits], $messages);
+        return new PlanDeReprise($comptes, $relais, $administrateurs, $catalogue, $mandats, $suspendus, $releves, [...$catalogue->ecarts, ...$ecarts, ...$conflits], $messages, $complement, $inventaireMedias);
     }
 
     /**

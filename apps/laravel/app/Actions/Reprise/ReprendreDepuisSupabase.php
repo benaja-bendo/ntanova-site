@@ -16,10 +16,14 @@ use Throwable;
  */
 class ReprendreDepuisSupabase
 {
-    /** Les tables que la reprise remplit : elles doivent être vides, sauf avec $reprendre. */
+    /** Une décision locale ne se perd pas dans un rejeu, même si les projections semblent identiques. */
+    public const TABLES_HORS_REPRISE = ['relay_missions', 'publication_decisions', 'publication_agreements', 'campus_section_proposals'];
+
+    /** Cible dédiée, aucune écriture locale pendant le rapprochement. */
     public const TABLES_CIBLES = ['users', 'model_has_roles', 'model_has_permissions', 'institutions', 'campuses', 'school_memberships', 'school_invitations',
         'field_submissions', 'campus_aliases', 'geo_divisions', 'import_exceptions', 'campus_public_numbers',
-        'relay_applications', 'public_requests', 'education_domains', 'campus_cycles', 'campus_programs', 'campus_fees', 'campus_media'];
+        'relay_applications', 'public_requests', 'education_domains', 'campus_cycles', 'campus_programs', 'campus_fees', 'campus_media',
+        'school_reports', 'school_report_photos', 'school_report_contacts', 'relay_payout_credits', 'relay_payout_transfers', ...self::TABLES_HORS_REPRISE];
 
     public function __construct(
         private VerifierInstantane $instantane,
@@ -67,9 +71,15 @@ class ReprendreDepuisSupabase
     private function ecrireOuEssayer(Connection $source, PlanDeReprise $plan, RapportDeReprise $rapport, bool $ecrire, bool $reprendre, Closure $progres, CopierImages $copies): void
     {
         $niveau = DB::transactionLevel();
+        $validationEnCours = false;
         DB::beginTransaction();
 
         try {
+            // La cible est dédiée. Figer les décisions et écritures entre les deux rapprochements.
+            DB::statement('lock table '.implode(', ', self::TABLES_CIBLES).' in share row exclusive mode');
+            if (! $reprendre) {
+                $this->exigerDesCiblesVides();
+            }
             $dejaImporte = $this->instantane->handle($source, $plan, $reprendre);
             if ($dejaImporte) {
                 $this->rapprochement->handle($source, $plan);
@@ -78,7 +88,7 @@ class ReprendreDepuisSupabase
 
             $this->rapprochement->handle($source, $plan);
             $rendus = $copies->installer($dejaImporte);
-            $attendu = count($plan->catalogue->tables['campus_media']) * 2;
+            $attendu = count($plan->catalogue->tables['campus_media']) * 2 + count($plan->complement->tables['school_report_photos']);
             if ($rendus !== $attendu) {
                 throw new RepriseImpossible('Le nombre de fichiers ne correspond pas au nombre de médias.');
             }
@@ -86,18 +96,30 @@ class ReprendreDepuisSupabase
             $rapport->compter('fichiers.'.($dejaImporte ? 'deja_presents' : 'repris'), $rendus);
             if ($ecrire) {
                 $this->journaliser($rapport, $reprendre);
+                $validationEnCours = true;
                 DB::commit();
             } else {
                 DB::rollBack();
             }
         } catch (Throwable $erreur) {
-            $copies->annuler();
-            if (DB::transactionLevel() > $niveau) {
-                DB::rollBack();
+            try {
+                // La base peut déjà avoir validé le COMMIT quand la connexion tombe.
+                if (! $validationEnCours) {
+                    $copies->annuler();
+                }
+            } finally {
+                if (DB::transactionLevel() > $niveau) {
+                    DB::rollBack();
+                }
+            }
+
+            if ($validationEnCours) {
+                throw new RepriseImpossible('Validation SQL à confirmer. Conserver la cible et toutes les pièces pour rapprochement.');
             }
 
             throw $erreur;
         }
+        $copies->terminer();
     }
 
     /**

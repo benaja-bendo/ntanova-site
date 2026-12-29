@@ -204,6 +204,14 @@ final class LireCatalogue
                 continue;
             }
 
+            // Le stockage d'un alias ne démontre pas qu'il atteint FicheController ou LieuController.
+            $forme = $ligne->kind === 'geographique'
+                ? '~^(?:congo|tie-tie|ngoyo)(?:/[a-z0-9-]+){1,6}$~D'
+                : '~^(?:[a-z0-9-]+-)?[1-9][0-9]{5}$~D';
+            if (! preg_match($forme, $ligne->address_path)) {
+                $rapport->compter('adresses.hors_route');
+                $rapport->signaler('ancienne adresse à vérifier avant bascule', $site['id']);
+            }
             $adresses[] = [
                 'id' => hash('sha256', $ligne->address_path), 'address_path' => $ligne->address_path,
                 'kind' => $ligne->kind, 'campus_id' => $site['id'],

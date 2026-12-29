@@ -21,12 +21,15 @@ use App\Models\SchoolReport;
 use App\Models\User;
 use Dom\HTMLDocument;
 use Illuminate\Database\QueryException;
+use Illuminate\Filesystem\FilesystemAdapter;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Routing\Route as Adresse;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Route;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Testing\TestResponse;
 use PragmaRX\Google2FA\Google2FA;
 use Tests\Concurrence\ConcurrenceTestCase;
@@ -113,6 +116,18 @@ function lancerLaReprise(array $options = []): array
     $code = Artisan::call('reprise:supabase', $options);
 
     return [$code, Artisan::output()];
+}
+
+/** Disque factice hors d’un dossier synchronisé (iCloud/Desktop peut poser des liens physiques transitoires). */
+function copieLocaleDeTest(string $disque = 'copie'): FilesystemAdapter
+{
+    $racine = (realpath(sys_get_temp_dir()) ?: sys_get_temp_dir()).'/ntanova-reprise-'.$disque.'-'.getmypid();
+    File::deleteDirectory($racine);
+    File::ensureDirectoryExists($racine);
+    $adaptateur = Storage::build(['driver' => 'local', 'root' => $racine]);
+    Storage::set($disque, $adaptateur);
+
+    return $adaptateur;
 }
 
 function codeActuel(User $user): string

@@ -36,7 +36,16 @@ final class SuiviReleves
             ]);
         });
         // Les témoins historiques restent les originaux de l'import. Aucune réouverture d'une décision.
-        $anciens = DB::table('field_submissions')->where('relay_id', $auteur->id)->orderByDesc('received_at')->get()
+        $anciens = DB::table('field_submissions')->where('relay_id', $auteur->id)
+            ->whereNotExists(fn ($requete) => $requete
+                ->selectRaw('1')
+                ->from('school_reports')
+                ->where('field_submissions.origin', 'import')
+                ->where('field_submissions.status', 'a_valider')
+                ->where('school_reports.origin', 'relais')
+                ->whereColumn('school_reports.request_id', 'field_submissions.id')
+                ->whereColumn('school_reports.author_id', 'field_submissions.relay_id'))
+            ->orderByDesc('received_at')->get()
             ->map(function (object $ancien) use ($numeros): array {
                 $donnees = json_decode($ancien->payload, true, flags: JSON_THROW_ON_ERROR);
 

@@ -41,7 +41,7 @@ class RapportDeReprise
     {
         $bilan = [];
         foreach (['divisions', 'etablissements', 'sites', 'numeros', 'adresses', ...array_values(CatalogueLu::FAMILLES),
-            ...array_values(LireVitrine::FAMILLES), 'fichiers', 'comptes', 'relais', 'admins', 'mandats', 'releves', 'messages'] as $famille) {
+            ...array_values(LireVitrine::FAMILLES), 'fichiers', 'comptes', 'relais', 'admins', 'mandats', 'releves', 'messages', ...array_values(ComplementRelais::FAMILLES)] as $famille) {
             $ligne = [];
             foreach (['lus', 'repris', 'deja_presents', 'a_part'] as $cle) {
                 $ligne[$cle] = $this->nombre($famille.'.'.$cle);
@@ -94,7 +94,7 @@ class RapportDeReprise
         }
 
         $lignes[] = '';
-        $lignes[] = 'Inventaire complémentaire de la source, sans transfert ni réactivation';
+        $lignes[] = 'Inventaire source, dont pièces et écritures détaillées dans le bilan';
         $indisponibles = [];
         foreach (InventorierLeSolde::SOURCES as $cle => [$table, $libelle]) {
             if ($this->nombre('indisponible.'.$cle)) {
@@ -187,7 +187,31 @@ class RapportDeReprise
             'Établissements et sites' => [
                 'etablissements.repris' => 'établissements repris',
                 'sites.repris' => 'sites repris',
+                'adresses.hors_route' => 'Adresses à vérifier hors des routes historiques',
                 'sites.prets_en_brouillon' => '  dont prêts à la source, repris en brouillon',
+            ],
+            'Copie du bucket, par chemin distinct. Tout écart reste à rapprocher avant bascule.' => [
+                'stock.non_mesure' => 'Inventaire physique indisponible (1 si absent)',
+                'stock.fichiers' => 'Fichiers locaux',
+                'stock.catalogue_prive' => 'Originaux hors des vues publiques du catalogue',
+                'stock.originaux_hors_attentes' => 'Originaux de terrain hors attentes',
+                'stock.sans_releve' => 'Pièces sans relevé',
+                'stock.miniatures' => 'Miniatures source non recopiées',
+                'stock.absents' => 'Références sans fichier hors suppressions',
+                'stock.suppressions' => 'Chemins signalés pour suppression',
+                'stock.retraits_presents' => 'Fichiers retirés encore présents',
+                'stock.sans_reference' => 'Fichiers locaux sans référence connue',
+                'stock.hors_registre' => 'Références absentes du registre visible',
+                'stock.objets_seuls' => 'Objets enregistrés sans référence métier',
+            ],
+            'Relecture et paie' => [
+                'attentes.sans_photo' => 'Attentes sans photo enregistrée',
+                'attentes.sans_enseigne' => 'Attentes sans enseigne en photo',
+                'attentes.alertes_historiques' => 'Alertes historiques sur sites déjà arbitrés',
+                'paie.avec_revision' => 'Gains automatiques avec révision datée',
+                'paie.sans_revision' => 'Gains automatiques sans relecteur connu',
+                'paie.annulations' => 'Annulations conservées',
+                'paie.soldes' => 'Soldes rapprochés par relais',
             ],
             'Mandats' => [
                 'mandats.lus' => 'lus dans la source',

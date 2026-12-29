@@ -56,6 +56,16 @@ class EcrireLaReprise
             $rapport->compter($famille.'.deja_presents', count($titulaires) - $repris);
         }
         $this->inserer('field_submissions', $plan->releves, $rapport, 'releves', $reprendre);
+        foreach (ComplementRelais::FAMILLES as $table => $famille) {
+            $lignes = $plan->complement->tables[$table];
+            if (isset(ComplementRelais::CHIFFRES[$table])) {
+                foreach (array_chunk($lignes, AnalyserLaSource::LOT) as $lot) {
+                    $this->inserer($table, array_map(fn (array $ligne): array => ComplementRelais::destination($table, $ligne), $lot), $rapport, $famille, $reprendre);
+                }
+            } else {
+                $this->inserer($table, $lignes, $rapport, $famille, $reprendre);
+            }
+        }
         foreach (array_chunk($plan->messages, AnalyserLaSource::LOT) as $lot) {
             $this->inserer('public_requests', array_map(LireMessages::destination(...), $lot), $rapport, 'messages', $reprendre);
         }

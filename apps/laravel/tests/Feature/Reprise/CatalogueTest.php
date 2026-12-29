@@ -46,6 +46,7 @@ test('homonymes, second site, position et relevé survivent à deux passages san
     $source->table('field_submissions')->insert([
         'id' => $releve, 'relay_id' => $relais, 'campus_id' => $second, 'status' => 'accepte',
         'position' => '(11.88945,-4.8813)', 'accuracy_m' => 6.5, 'sign_name' => 'Autre nom observé',
+        'payable' => false, // Ce témoin de catalogue ne porte aucune décision de rémunération.
         'levels' => '{primaire}', 'taken_at' => '2026-10-10 12:00:00+00',
     ]);
     $avant = Source::instantane($source);
@@ -125,7 +126,7 @@ test('des coordonnées GPS à 15 chiffres significatifs passent l’écriture et
     ]);
     $releve = (string) Str::uuid();
     $source->table('field_submissions')->insert([
-        'id' => $releve, 'relay_id' => $relais, 'campus_id' => $site, 'status' => 'accepte',
+        'id' => $releve, 'relay_id' => $relais, 'campus_id' => $site, 'status' => 'accepte', 'payable' => false,
         'position' => '(11.8951578309528,-4.76152387879303)', 'accuracy_m' => 4.25, 'sign_name' => 'GPS Précis',
         'levels' => '{primaire}', 'taken_at' => '2026-10-10 12:00:00+00',
     ]);

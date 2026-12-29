@@ -43,6 +43,7 @@ final class SourceSupabaseDeTest
         $source->unprepared(self::SCHEMA);
         $source->unprepared(CatalogueSupabaseDeTest::SCHEMA);
         $source->unprepared(MessagesSupabaseDeTest::SCHEMA);
+        self::terrain($source);
 
         return $source;
     }
@@ -168,6 +169,54 @@ final class SourceSupabaseDeTest
 
         if ($existe === false) {
             $pdo->exec('create database '.self::BASE.' owner '.$config['username']);
+        }
+    }
+
+    /** Les fonctions SQL sont celles des migrations Astro, sur une source fictive. */
+    private static function terrain(Connection $source): void
+    {
+        $source->unprepared(<<<'SQL'
+            drop table if exists public.lots, public.payout_rates, public.payout_batches, public.payout_lines,
+                public.payout_statements, public.payout_transfers, public.payout_credits, public.submission_reviews cascade;
+            create table public.submission_reviews (submission_id uuid primary key, reviewed_at timestamptz, reviewed_by uuid, changes jsonb);
+            alter table public.field_submissions add column decided_at timestamptz, add column payable boolean default true,
+                add column direction_seen text, add column corrects_submission_id uuid, add column landmark text,
+                add column batch_id uuid, add column contact_confirmed_at timestamptz, add column contact_role text,
+                add column trial_validated_at timestamptz;
+            alter table public.field_submission_photos add column mime text, add column bytes integer,
+                add column width smallint, add column height smallint, add column taken_at timestamptz, add column shows text[],
+                add column is_public boolean not null default false, add column received_at timestamptz default now();
+            create table prive.media_cleanup_queue (storage_path text);
+            create table prive.direction_contacts (id uuid primary key default gen_random_uuid(), submission_id uuid, campus_id uuid,
+                kind text default 'personne', source text default 'relais', role text, role_detail text, name text,
+                whatsapp text, contact_agreement boolean default false, agreement_at timestamptz, said_note text, corrected_at timestamptz,
+                received_at timestamptz default now());
+            alter table public.missions add column closed_by_submission_id uuid, add column pay_xaf integer;
+            create table public.lots (id uuid primary key, essai boolean);
+            create table public.payout_rates (valid_from date, per_submission_xaf integer, per_contact_xaf integer,
+                trial_size integer, trial_total_xaf integer);
+            insert into public.payout_rates values ('2026-11-13', 500, 0, 3, 1500);
+            create table public.payout_batches (id uuid primary key);
+            create table public.payout_lines (relay_id uuid, kind text, submission_id uuid, amount_xaf integer);
+            create table public.payout_statements (relay_id uuid, paid_at timestamptz, total_xaf integer, reference text);
+            create table public.payout_transfers (id uuid primary key default gen_random_uuid(), relay_id uuid, paid_on date,
+                amount_xaf integer, reference text, recorded_at timestamptz default now(), recorded_by uuid, cancelled_at timestamptz,
+                cancelled_by uuid, cancel_reason text, note text);
+            create table public.payout_credits (id uuid primary key default gen_random_uuid(), relay_id uuid, earned_on date,
+                amount_xaf integer, reason text, recorded_at timestamptz default now(), recorded_by uuid, cancelled_at timestamptz,
+                cancelled_by uuid, cancel_reason text);
+            SQL);
+
+        $migrations = base_path('../../supabase/migrations/');
+        foreach (['alertes_de_publication' => '20261127100200_publication_et_refus_de_la_direction', 'payable_items_for' => '20261113100000_paie_des_missions',
+            'relay_earned_items' => '20261119120000_paie_versements',
+            'relay_received' => '20261119120000_paie_versements'] as $nom => $migration) {
+            $sql = file_get_contents($migrations.$migration.'.sql');
+            $motif = '~^create (?:or replace )?function prive\.'.$nom.'\(.*?^\$\$;~ms';
+            if (preg_match($motif, $sql, $fonction) !== 1) {
+                throw new \RuntimeException('Fonction historique introuvable.');
+            }
+            $source->unprepared($fonction[0]);
         }
     }
 

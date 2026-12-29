@@ -26,6 +26,13 @@ final class RapprocherLaReprise
         }
         $this->verifier('import_exceptions', $plan->ecarts);
         $this->verifier('field_submissions', $plan->releves);
+        foreach ($plan->complement->tables as $table => $lignes) {
+            $this->verifier($table, $lignes);
+        }
+        LirePaie::rapprocher($plan->complement);
+        foreach (ReprendreDepuisSupabase::TABLES_HORS_REPRISE as $table) {
+            $this->effectif($table, 0);
+        }
         $this->verifier('school_memberships', $plan->mandats);
         $this->effectif('public_requests', count($plan->messages));
         foreach (array_chunk($plan->messages, AnalyserLaSource::LOT) as $lot) {
@@ -91,10 +98,21 @@ final class RapprocherLaReprise
         if ($lignes === []) {
             return;
         }
+        if (isset(ComplementRelais::CHIFFRES[$table])) {
+            $objets = DB::table($table)->whereIn('id', array_column($lignes, 'id'))->get()->keyBy('id');
+            foreach ($lignes as $attendu) {
+                $objet = $objets->get($attendu['id']);
+                if (! $objet || ! ComplementRelais::identique($table, $attendu, $objet)) {
+                    throw new RepriseImpossible("Écart de contenu dans $table. Préserver la décision et les preuves.");
+                }
+            }
+
+            return;
+        }
         // Les champs comparés sont ceux du plan normalisé, jamais des noms fournis par l'opérateur.
         $champs = implode(', ', array_map(fn (string $nom): string => '"'.$nom.'"', array_keys($lignes[0])));
         foreach ($lignes as &$ligne) {
-            foreach (['payload', 'source_record', 'shifts', 'teaching_languages', 'facts', 'contact_deadlines',
+            foreach (['payload', 'subjects', 'source_record', 'shifts', 'teaching_languages', 'facts', 'contact_deadlines',
                 'admissions', 'accreditations', 'posts', 'openings', 'class_sizes', 'schedules', 'sessions'] as $json) {
                 if (isset($ligne[$json])) {
                     $ligne[$json] = json_decode($ligne[$json], flags: JSON_THROW_ON_ERROR);

@@ -29,5 +29,7 @@ class PlanDeReprise
         public readonly array $releves,
         public readonly array $ecarts,
         public readonly array $messages,
+        public readonly ComplementRelais $complement,
+        public readonly string $inventaireMedias,
     ) {}
 }
