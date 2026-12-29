@@ -1,4 +1,5 @@
 import './formulaires';
+import './reponses-pretes';
 
 const menu = document.querySelector('.menu');
 if (menu) {

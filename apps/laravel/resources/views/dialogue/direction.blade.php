@@ -1,11 +1,13 @@
 {{-- La même messagerie que la famille, vue de l'école : une conversation par personne et par lieu, sans son nom. --}}
 @php
     $ouverte = $fil !== null;
-    $tete = $ouverte ? $fil->last() : null;
+    // Le titre suit le dernier message, comme la ligne de la liste.
+    $tete = $ouverte ? $fil->sortByDesc(fn ($q) => $q->dateDernierMessage()->getTimestamp())->first() : null;
     $titre = $tete ? ($tete->context_label ?: \App\Models\SchoolEnquiry::SUJETS[$tete->topic]) : null;
     $close = $ouverte && $fil->every(fn ($q) => $q->estClos());
     $signalee = $ouverte && $fil->contains(fn ($q) => $q->abuse_reported_at !== null);
-    $plusieurs = $conversations->getCollection()->groupBy(fn (array $c) => $c['groupe']);
+    $liste = \App\Support\AdressesEcole::questions($mandat);
+    $vers = fn (?string $vue) => $vue ? $liste.(str_contains($liste, '?') ? '&' : '?').'voir='.$vue : $liste;
 @endphp
 <x-mise-en-page :mandat="$mandat" :titre="$titre ?? 'Questions reçues'" :ecole="$mandat->institution"
     :retour="$ouverte ? ['adresse' => \App\Support\AdressesEcole::questions($mandat), 'libelle' => 'Toutes les questions'] : null">
@@ -14,7 +16,7 @@
     </x-slot:entete>
     @unless ($ouverte)<x-contexte :mandat="$mandat"/>@endunless
 
-    @if ($conversations->total() === 0)
+    @if ($conversations->total() === 0 && $voir === null)
         <div class="messagerie-vide">
             <span class="messagerie-vide-image"><x-public.icone nom="message"/></span>
             <h2>Aucune question pour le moment</h2>
@@ -23,18 +25,20 @@
     @else
         <div @class(['messagerie', 'messagerie-ouverte' => $ouverte])>
             <nav class="conv-liste" aria-label="Conversations">
-                @if (! $plusieurs->has('À répondre') && $conversations->onFirstPage())
-                    <p class="conv-rien">Aucune question n’attend votre réponse.</p>
+                <div class="conv-onglets">
+                    @foreach ([null => 'Toutes', 'a-repondre' => 'À répondre', 'terminees' => 'Terminées'] as $vue => $nom)
+                        <a href="{{ $vers($vue ?: null) }}" @if ((string) $voir === (string) $vue) aria-current="true" @endif>{{ $nom }}@if ($vue === 'a-repondre' && $aRepondre) <b>{{ $aRepondre }}</b>@endif</a>
+                    @endforeach
+                </div>
+                @if ($conversations->total() === 0)
+                    <p class="conv-rien">{{ $voir === 'terminees' ? 'Aucune conversation terminée.' : 'Rien à répondre.' }}</p>
                 @endif
-                @foreach ($plusieurs as $groupe => $lignes)
-                    <h2>{{ $groupe }}</h2>
-                    <ul>
-                        @foreach ($lignes as $conversation)
-                            <x-dialogue.conversation-ecole :conversation="$conversation" :mandat="$mandat" :lieu="$plusieursLieux"
-                                :ouverte="$tete !== null && $conversation['cle'] === $tete->user_id.'|'.$tete->campus_id"/>
-                        @endforeach
-                    </ul>
-                @endforeach
+                <ul>
+                    @foreach ($conversations as $conversation)
+                        <x-dialogue.conversation-ecole :conversation="$conversation" :mandat="$mandat" :lieu="$plusieursLieux" :voir="$voir"
+                            :ouverte="$tete !== null && $conversation['cle'] === $tete->user_id.'|'.$tete->campus_id"/>
+                    @endforeach
+                </ul>
                 {{ $conversations->links() }}
             </nav>
 
@@ -53,7 +57,7 @@
                                 @unless ($close)
                                     <details class="conv-geste-menu">
                                         <summary><x-public.icone nom="acces"/>Terminer la conversation</summary>
-                                        <p>Personne ne pourra plus répondre à ces questions. Elles restent lisibles des deux côtés.</p>
+                                        <p>Définitif. Les messages restent lisibles.</p>
                                         <form method="post" action="{{ \App\Support\AdressesEcole::questionClore($mandat, $tete) }}">
                                             @csrf
                                             <button type="submit">Oui, terminer</button>
@@ -80,7 +84,7 @@
                         <x-dialogue.fil :questions="$fil" :retours="$retours" :nouveau="$nouveau" pour="ecole"/>
                     </div>
 
-                    <x-dialogue.saisie-ecole :fil="$fil" :mandat="$mandat" :liens="$liensMaPage" :erreur="$erreur" :reponse="$reponse" :choisie="$choisie"/>
+                    <x-dialogue.saisie-ecole :fil="$fil" :mandat="$mandat" :liens="$liensMaPage" :pretes="$pretes" :erreur="$erreur" :reponse="$reponse" :choisie="$choisie"/>
                 </section>
             @else
                 <div class="conv-aucune">

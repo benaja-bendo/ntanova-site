@@ -14,7 +14,7 @@ beforeEach(function () {
     $this->site = Campus::factory()->publiee()->create(['public_number' => 524310, 'public_slug' => 'les-palmiers']);
     $this->site->cycles()->create(['cycle' => 'autre_formation']);
     $this->programme = CampusProgram::factory()->for($this->site)->create(['cycle' => 'autre_formation', 'title' => 'Anglais', 'public_code' => 'anglais',
-        'sessions' => [['code' => 'debutants', 'title' => 'Débutants', 'slots' => [['day' => 'lundi', 'start' => '18:30', 'end' => '20:00']]]]]);
+        'sessions' => [['code' => 'debutants', 'title' => 'Débutants', 'slots' => [['day' => 1, 'start' => '18:30', 'end' => '20:00']]]]]);
     $this->direction = SchoolMembership::factory()->directeurDuSite($this->site)->create();
     $this->parent = User::factory()->create(['name' => 'Prénom Secret', 'email' => 'secret@exemple.test']);
     $this->poser = fn (array $etat = []): SchoolEnquiry => SchoolEnquiry::factory()->pourSite($this->site)->create(['user_id' => $this->parent->id, ...$etat]);
@@ -37,7 +37,10 @@ test('les questions qui attendent viennent d’abord, relance comprise, avec le 
     $doc = ($this->page)(route('ecole.page.questions.index', 524310));
     $fils = array_map(fn ($a) => basename($a->getAttribute('href')), iterator_to_array($doc->querySelectorAll('main a.choix-conv')));
     expect(array_slice($fils, 0, 2))->toEqualCanonicalizing([$nouvelle->id, $relancee->id])->and(array_slice($fils, 2))->toBe([$repondue->id, $close->id])
-        ->and(array_map(fn ($h) => ($this->mots)($h), iterator_to_array($doc->querySelectorAll('main .conv-liste h2'))))->toBe(['À répondre', 'Vous avez répondu', 'Échanges terminés']);
+        ->and(array_map(fn ($a) => ($this->mots)($a), iterator_to_array($doc->querySelectorAll('.conv-onglets a'))))->toBe(['Toutes', 'À répondre 2', 'Terminées']);
+    $ids = fn (string $vue) => array_map(fn ($a) => basename(parse_url($a->getAttribute('href'), PHP_URL_PATH)),
+        iterator_to_array(($this->page)(route('ecole.page.questions.index', [524310, 'voir' => $vue]))->querySelectorAll('a.choix-conv')));
+    expect($ids('a-repondre'))->toEqualCanonicalizing([$nouvelle->id, $relancee->id])->and($ids('terminees'))->toBe([$close->id]);
     $main = ($this->mots)($doc->querySelector('main'));
     expect($main)->toContain('Anglais · Débutants')->not->toContain('Secret')->not->toContain('secret@exemple.test');
 });
@@ -153,3 +156,17 @@ test('terminer ou signaler vaut pour toute la conversation, et elle se voit term
         ->and($doc->querySelector('textarea[name="reponse"]'))->toBeNull()
         ->and(($this->mots)($doc->querySelector('.conv-pied')))->toContain('Conversation terminée');
 })->with(['clore', 'signaler']);
+
+test('selon le motif, l’école pose dans sa réponse ce que sa page dit déjà, sans rien inventer', function () {
+    $lire = fn (array $etat) => ($this->page)(route('ecole.page.questions.lire', [524310, SchoolEnquiry::factory()->pourSite($this->site)->create(['user_id' => User::factory()->create()->id, ...$etat])]));
+    $textes = fn (HTMLDocument $doc): array => array_map(fn ($b) => $b->getAttribute('data-inserer'), iterator_to_array($doc->querySelectorAll('.conv-pretes button')));
+
+    expect($textes($lire(['topic' => 'horaires'])))->toBe(['Anglais · Débutants : Lundi 18 h 30 – 20 h.'])
+        ->and($textes($lire(['topic' => 'autre'])))->toBe([]);
+    $sansPrix = $lire(['topic' => 'frais']);
+    expect($textes($sansPrix))->toBe([])->and($sansPrix->querySelector('.corriger-page a'))->not->toBeNull();
+
+    CampusFee::factory()->create(['campus_id' => $this->site->id, 'cycle' => 'autre_formation', 'program_id' => $this->programme->id, 'minimum' => 15000, 'maximum' => 15000, 'period' => 'mois']);
+    $prix = $textes($lire(['topic' => 'frais']));
+    expect($prix)->toHaveCount(1)->and($prix[0])->toStartWith('Anglais : ')->toContain("15\u{A0}000\u{A0}FCFA par mois");
+});

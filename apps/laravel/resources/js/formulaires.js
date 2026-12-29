@@ -201,6 +201,8 @@ const suivre = (evenement) => {
     const formulaire = evenement.target.form;
     if (!formulaire || !garde(formulaire)) return;
     touches.add(formulaire);
+    // Une messagerie ne le dit pas : la saisie reste gardée si l'on quitte la page.
+    if (formulaire.hasAttribute('data-sans-mention')) return;
     const mention = mentions.get(formulaire);
     if (!change(formulaire)) {
         mention?.remove();

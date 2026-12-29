@@ -23,7 +23,7 @@
             <details class="conv-rouvrir" @if ($erreur) open @endif>
                 <summary><x-public.icone nom="crayon"/>Écrire de nouveau</summary>
         @endif
-        <form method="post" action="{{ route('dialogue.message', $ancre) }}" class="conv-saisie" autocomplete="off" data-connecte>
+        <form method="post" action="{{ route('dialogue.message', $ancre) }}" class="conv-saisie" autocomplete="off" data-connecte data-sans-mention>
             @csrf
             @if ($envoi)<input type="hidden" name="envoi" value="{{ $envoi }}">@endif
             <p class="conv-choix">

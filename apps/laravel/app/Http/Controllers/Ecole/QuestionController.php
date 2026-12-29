@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Ecole;
 
+use App\Actions\Dialogue\ReponsesDeLaPage;
 use App\Actions\Dialogue\ResoudreContexteQuestion;
 use App\Actions\Dialogue\TraiterQuestion;
 use App\Actions\Ecoles\ResoudreMandatSite;
@@ -22,15 +23,20 @@ use Illuminate\Http\Response;
 use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Support\Str;
 
 class QuestionController extends Controller
 {
+    /** Ce que montre chaque onglet de la liste. */
+    private const VUES = ['a-repondre' => 'À répondre', 'terminees' => 'Échanges terminés'];
+
     public function __construct(
         private ResoudreMandatSite $resolution,
         private ResoudreContexteQuestion $contexte,
         private LignesDeMaPage $lignes,
+        private ReponsesDeLaPage $reponsesDeLaPage,
     ) {}
 
     public function index(Request $request): View|RedirectResponse
@@ -169,6 +175,10 @@ class QuestionController extends Controller
             })
             ->sortBy(fn (array $c) => [$rangs[$c['groupe']], -$c['questions']->max(fn (SchoolEnquiry $q) => $q->dateDernierMessage()->getTimestamp())])
             ->values();
+        $voir = self::VUES[$request->query('voir')] ?? null;
+        if ($voir !== null) {
+            $toutes = $toutes->where('groupe', $voir)->values();
+        }
         $page = LengthAwarePaginator::resolveCurrentPage();
 
         return new LengthAwarePaginator($toutes->forPage($page, 15)->values(), $toutes->count(), 15, $page,
@@ -191,8 +201,15 @@ class QuestionController extends Controller
         $retour = $visee ? $this->contexte->verifierRetour($visee) : [];
         $publique = $site && Campus::query()->publiques()->whereKey($site->id)->exists() ? $site->adressePublique().'/' : null;
 
+        // Une réponse prête par question qui attend : la saisie n'en montre qu'une à la fois.
+        $pretes = $site ? $fil->filter(fn (SchoolEnquiry $q) => $q->peutRepondreEcole())
+            ->mapWithKeys(fn (SchoolEnquiry $q) => [$q->id => $this->reponsesDeLaPage->handle($site, $q)])->all() : [];
+
         return view('dialogue.direction', $saisie + [
             'mandat' => $habilite,
+            'pretes' => $pretes,
+            'voir' => isset(self::VUES[$request->query('voir')]) ? (string) $request->query('voir') : null,
+            'aRepondre' => SchoolEnquiry::query()->pourDirection($habilite)->aTraiterParEcole()->count(DB::raw('distinct (user_id, campus_id)')),
             'conversations' => $this->conversations($request, $habilite),
             'plusieursLieux' => $plusieursLieux,
             'fil' => $fil,

@@ -58,8 +58,8 @@ body.app .conv-choix { display: flex; align-items: center; gap: .5rem; }
 body.app .conv-choix label { margin: 0; font-size: .85rem; font-weight: 700; color: #3e5a50; }
 body.app .conv-choix select { width: auto; max-width: 100%; min-height: 2.25rem; margin: 0; padding: .2rem 2rem .2rem .8rem; border: 1px solid #ead9a8; border-radius: 999px; background-color: #fbf3df; font-size: .9rem; font-weight: 700; }
 body.app .conv-saisie textarea { width: 100%; min-height: 2.875rem; max-height: 9rem; margin: 0; padding: .65rem 1rem; border-radius: 1.4rem; resize: none; field-sizing: content; line-height: 1.45; }
-body.app .conv-saisie button { display: inline-flex; align-items: center; justify-content: center; gap: .4rem; min-width: 2.875rem; min-height: 2.875rem; margin: 0; padding: 0 1.1rem; border-radius: 999px; }
-.conv-saisie button svg { width: 1.15rem; height: 1.15rem; }
+body.app .conv-saisie > button { display: inline-flex; align-items: center; justify-content: center; gap: .4rem; min-width: 2.875rem; min-height: 2.875rem; margin: 0; padding: 0 1.1rem; border-radius: 999px; }
+.conv-saisie > button svg { width: 1.15rem; height: 1.15rem; }
 .conv-aide { font-size: .76rem; color: #3e5a50; }
 /* Close : le fil s'éteint, la saisie laisse la place à ce qui est arrivé. */
 .conv-fil-clos .conv-defile { background: #efeee9; }
@@ -110,8 +110,8 @@ body.app .menu-local .menu-nouveaux { margin-left: auto; align-self: center; }
     .messagerie-ouverte .conv-fil { flex: 1; }
     .conv-tete, .conv-pied, body.app .conv-defile .fil-messages { padding-inline: 1rem; }
     .conv-pied { padding-bottom: max(.7rem, env(safe-area-inset-bottom)); }
-    .conv-saisie button span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
-    body.app .conv-saisie button { padding: 0; width: 2.875rem; }
+    .conv-saisie > button span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+    body.app .conv-saisie > button { padding: 0; width: 2.875rem; }
 }
 
 @media (hover: hover) {
@@ -140,3 +140,25 @@ body.app .conv-saisie .conv-choix label { flex: none; white-space: nowrap; }
 body.app .conv-saisie .conv-choix select { flex: 1 1 0; min-width: 0; max-width: 22rem; }
 /* Dans le menu, les gestes se lisent comme des lignes, pas comme des liens. */
 body.app .conv-geste-menu > summary { color: var(--texte); text-decoration: none; }
+
+/* La boîte de réception de l'école : un titre sur une ligne, des onglets, et la hauteur de l'écran. */
+body.app .conv-onglets { display: flex; gap: .25rem; padding: .5rem; border-bottom: 1px solid var(--trait); }
+body.app main .conv-onglets a { display: inline-flex; flex: 1 1 auto; align-items: center; justify-content: center; gap: .35rem; min-height: 2.25rem; padding: 0 .5rem; border-radius: .5rem; font-size: .86rem; font-weight: 700; color: #3e5a50; text-decoration: none; white-space: nowrap; }
+body.app main .conv-onglets a[aria-current] { background: var(--marque); color: #fff; }
+.conv-onglets b { min-width: 1.15rem; padding: 0 .3rem; border-radius: 999px; background: #c4401c; color: #fff; font-size: .72rem; line-height: 1.15rem; text-align: center; }
+body.app main a.choix-conv { grid-template-columns: minmax(0, 1fr); }
+body.app main a.choix-conv > * { grid-column: 1 / -1; }
+body.app .choix-conv .conv-haut strong { font: 700 .95rem/1.35 var(--police-texte); }
+.choix-conv.conv-attend .pastille-etat { color: #a5350f; font-weight: 700; }
+.conv-saisie > .conv-pretes { display: flex; flex-wrap: wrap; gap: .4rem; grid-column: 1 / -1; }
+.conv-saisie > .conv-pretes[hidden] { display: none; }
+body.app .conv-pretes button { max-width: 100%; min-height: 2.25rem; margin: 0; padding: .2rem .8rem; overflow: hidden; border: 1px solid var(--trait); border-radius: 999px; background: #fff; color: var(--texte); font-size: .85rem; font-weight: 700; text-overflow: ellipsis; white-space: nowrap; }
+body.app .conv-pied .corriger-page { text-align: left; }
+body.app .conv-pied .corriger-page a { margin: 0 .75rem 0 0; }
+@media (min-width: 64rem) {
+    /* L'école seulement : « Mon compte » garde son titre. */
+    body.app:not(.compte-perso) main:has(> .messagerie) { padding-bottom: 1rem; }
+    body.app:not(.compte-perso) main:has(> .messagerie) > :is(h1, .contexte) { display: inline-block; vertical-align: baseline; margin: 0 1rem .75rem 0; }
+    body.app:not(.compte-perso) main:has(> .messagerie) > h1.messagerie-titre { font-size: 1.5rem; }
+    body.app:not(.compte-perso) main > .messagerie { height: clamp(28rem, calc(100dvh - 12rem), 60rem); }
+}

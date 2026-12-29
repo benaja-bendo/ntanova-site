@@ -75,7 +75,7 @@ final class ResoudreContexteQuestion
                 }
 
                 $nomGroupe = (string) ($session['title'] ?? $session['label'] ?? $session['name'] ?? $groupe);
-                $horaire = $this->resumeSession($session);
+                $horaire = self::resumeSession($session);
                 $libelle = mb_substr($programme->title.' · '.$nomGroupe, 0, 160);
 
                 return [
@@ -196,7 +196,7 @@ final class ResoudreContexteQuestion
                 }
 
                 $snap = $message->context_snapshot ?? [];
-                $horaireActuel = $this->resumeSession($session);
+                $horaireActuel = self::resumeSession($session);
                 $statutActuel = ! empty($session['full']) ? 'complet' : (string) ($session['status'] ?? '');
                 $nomActuel = (string) ($session['title'] ?? $session['label'] ?? $session['name'] ?? $message->group_code);
                 $modifie = (isset($snap['statut']) && $snap['statut'] !== $statutActuel)
@@ -273,7 +273,7 @@ final class ResoudreContexteQuestion
     }
 
     /** @param array<string,mixed> $session */
-    private function resumeSession(array $session): string
+    public static function resumeSession(array $session): string
     {
         $parties = [];
         $formaterHeure = static function (string $h): string {
